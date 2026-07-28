@@ -412,6 +412,92 @@ button.block {
   color: var(--muted);
 }
 
+/* ---------------- Enquiry parsing / review ---------------- */
+
+.parse-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.parse-summary .pill {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+}
+
+.parse-summary .pill.ok {
+  background: #e4f3ea;
+  color: var(--ok);
+}
+
+.parse-summary .pill.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.parse-summary .pill.bad {
+  background: #fdeaea;
+  color: var(--accent);
+}
+
+.parse-group {
+  margin-top: 16px;
+}
+
+.parse-group h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+
+.parse-group summary {
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.parse-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.parse-row:last-child {
+  border-bottom: none;
+}
+
+.parse-row select {
+  flex: 0 0 auto;
+  max-width: 55%;
+}
+
+.parse-raw {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.parse-reason {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.qty-chip {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 /* ---------------- Discount panel ---------------- */
 
 .disc-row {

@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    // Composite projects must emit, but we only want the type check — send the
+    // output somewhere already ignored rather than littering the repo (which is
+    // what leaves stray vite.config.js/.d.ts files behind).
+    "outDir": "./node_modules/.cache/tsc-api",
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "types": ["node"]
+  },
+  "include": ["api"]
+}

@@ -29,9 +29,10 @@ import SignatorySelect from "./components/SignatorySelect";
 import CompanySelect from "./components/CompanySelect";
 import Totals from "./components/Totals";
 import ConfirmModal from "./components/ConfirmModal";
+import EnquiryPanel, { type EnquiryOutcome } from "./components/EnquiryPanel";
 import QuotationPrint, { type ResolvedTerms } from "./components/QuotationPrint";
 
-type Mode = "edit" | "preview";
+type Mode = "edit" | "preview" | "enquiry";
 type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
 
 export default function App() {
@@ -124,6 +125,22 @@ export default function App() {
     dispatch({ type: "SET_CUSTOMER_BULK", patch: record });
   }
 
+  // Drop a parsed enquiry into the quote, then hand over to the normal editor so
+  // the rep can adjust anything before generating.
+  function applyEnquiry(outcome: EnquiryOutcome) {
+    if (outcome.company) dispatch({ type: "SET_COMPANY", company: outcome.company });
+    if (Object.keys(outcome.customer).length > 0) {
+      dispatch({ type: "SET_CUSTOMER_BULK", patch: outcome.customer });
+    }
+    for (const { row, unit, qty, description } of outcome.lines) {
+      dispatch({ type: "ADD_LINE", row, unit, qty, description });
+    }
+    for (const patch of outcome.customLines) {
+      dispatch({ type: "ADD_CUSTOM_LINE", patch });
+    }
+    setMode("edit");
+  }
+
   // Intercept "Add line" to warn if the exact same catalogue line already exists.
   function requestAddLine(row: PriceRow, unit: LineItem["unit"], qty: number) {
     const desc = defaultDescription(row);
@@ -202,12 +219,34 @@ export default function App() {
 
   const pendingDesc = pendingLine ? defaultDescription(pendingLine.row) : "";
 
+  if (mode === "enquiry") {
+    return (
+      <div>
+        <header className="app-header no-print">
+          <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
+          <span className="sub">Quotation Generator</span>
+          <span className="spacer" style={{ flex: 1 }} />
+        </header>
+        <div style={{ maxWidth: 900, margin: "16px auto" }}>
+          <EnquiryPanel
+            prices={prices}
+            onApply={applyEnquiry}
+            onCancel={() => setMode("edit")}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <header className="app-header no-print">
         <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
         <span className="sub">Quotation Generator</span>
         <span className="spacer" style={{ flex: 1 }} />
+        <button className="ghost btn-sm" onClick={() => setMode("enquiry")}>
+          ✨ From enquiry
+        </button>
         <button className="ghost btn-sm" onClick={() => setMode("preview")}>
           → Preview
         </button>

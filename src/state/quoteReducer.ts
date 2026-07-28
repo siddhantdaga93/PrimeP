@@ -176,8 +176,19 @@ export type Action =
   | { type: "RESTORE"; payload: PersistedQuote }
   | { type: "SET_CUSTOMER"; field: keyof Customer; value: string }
   | { type: "SET_CUSTOMER_BULK"; patch: Partial<Customer> }
-  | { type: "ADD_LINE"; row: PriceRow; unit: LineItem["unit"]; qty: number }
-  | { type: "ADD_CUSTOM_LINE" }
+  // `description` overrides the catalogue wording. Used when quoting from a customer
+  // enquiry: our own quotes echo the customer's phrasing back at them (misspellings
+  // and all) so they can tick our quote off line-by-line against their RFQ.
+  | {
+      type: "ADD_LINE";
+      row: PriceRow;
+      unit: LineItem["unit"];
+      qty: number;
+      description?: string;
+    }
+  // `patch` prefills the blank line — used when a parsed enquiry asks for something
+  // we don't stock, so the rep gets the description filled in and only types a price.
+  | { type: "ADD_CUSTOM_LINE"; patch?: Partial<LineItem> }
   | { type: "UPDATE_LINE"; id: string; patch: Partial<LineItem> }
   | { type: "DELETE_LINE"; id: string }
   | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
@@ -284,7 +295,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         isCustom: false,
         sectionId: key,
         category: row.category,
-        description: defaultDescription(row),
+        description: action.description?.trim() || defaultDescription(row),
         qty: coerceQty(action.qty),
         unit,
         listPrice: row.listPricePerUnit,
@@ -306,10 +317,6 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         ];
       }
       const line: LineItem = {
-        id: nextId("custom"),
-        isCustom: true,
-        sectionId: CUSTOM_SECTION_ID,
-        category: CUSTOM_SECTION_ID,
         description: "",
         qty: 1,
         unit: "NOS",
@@ -318,6 +325,12 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         // like the original hardcoded ×6 (custom lines have no catalogue basis).
         priceUnitBasis: "PER_LENGTH_6M",
         discountPct: state.discountByCategory[CUSTOM_SECTION_ID] ?? 0,
+        ...action.patch,
+        // Identity and placement stay ours, whatever the patch asks for.
+        id: nextId("custom"),
+        isCustom: true,
+        sectionId: CUSTOM_SECTION_ID,
+        category: CUSTOM_SECTION_ID,
       };
       return { ...state, sections, lines: [...state.lines, line] };
     }
