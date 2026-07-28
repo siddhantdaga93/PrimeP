@@ -25,9 +25,23 @@ type Props = {
   terms: ResolvedTerms;
   signatoryName: string;
   quoteNumber: string;
+  /**
+   * Lets the preview double as a light editor — fix a description, qty or a
+   * custom line's price without leaving the print view. Omitted entirely on the
+   * printed/PDF output already (the toolbar that flips into preview never prints),
+   * and the inputs themselves are styled borderless under @media print as a second
+   * guard, so what actually prints is unchanged either way.
+   */
+  onUpdateLine?: (id: string, patch: Partial<LineItem>) => void;
+  onDeleteLine?: (id: string) => void;
 };
 
 const NUM_COLS = 6;
+
+/** "10" not "10.00", but "7.5" kept — discounts are negotiated to odd figures. */
+function formatPct(pct: number): string {
+  return String(Number(pct.toFixed(2)));
+}
 
 function Logo({ src, fallback }: { src: string; fallback: string }) {
   const [failed, setFailed] = useState(false);
@@ -54,6 +68,8 @@ export default function QuotationPrint({
   terms,
   signatoryName,
   quoteNumber,
+  onUpdateLine,
+  onDeleteLine,
 }: Props) {
   const info = COMPANIES[company];
   const orderedSections = sections.filter((s) =>
@@ -154,6 +170,7 @@ export default function QuotationPrint({
             <th style={{ width: "52px" }}>UNIT</th>
             <th style={{ width: "72px" }}>Basic Price (₹)</th>
             <th style={{ width: "88px" }}>AMOUNT (₹)</th>
+            {onDeleteLine && <th className="no-print" style={{ width: "28px" }}></th>}
           </tr>
         </thead>
         <tbody>
@@ -163,7 +180,13 @@ export default function QuotationPrint({
           {orderedSections.map((section) => {
             const rows = lines.filter((l) => l.sectionId === section.id);
             return (
-              <SectionRows key={section.id} section={section} rows={rows} />
+              <SectionRows
+                key={section.id}
+                section={section}
+                rows={rows}
+                onUpdateLine={onUpdateLine}
+                onDeleteLine={onDeleteLine}
+              />
             );
           })}
 
@@ -171,13 +194,23 @@ export default function QuotationPrint({
             <td colSpan={NUM_COLS}></td>
           </tr>
 
-          {/* Totals */}
+          {/* Totals — laid out as on the issued quote "Minimines Cleantech
+              Solutions 64": sub total, the negotiated discount on its own row,
+              GST on the discounted figure, then a round-off to a whole rupee. */}
           <tr className="q-totals">
             <td colSpan={NUM_COLS - 1} className="r">
-              Sub Total
+              SUB TOTAL
             </td>
             <td className="r">{money(totals.subTotal)}</td>
           </tr>
+          {totals.additionalDiscountPct > 0 && (
+            <tr className="q-totals">
+              <td colSpan={NUM_COLS - 1} className="r">
+                AFTER {formatPct(totals.additionalDiscountPct)}% ADDITIONAL DISCOUNT
+              </td>
+              <td className="r">{money(totals.afterDiscount)}</td>
+            </tr>
+          )}
           <tr className="q-totals">
             <td colSpan={NUM_COLS - 1} className="r">
               CGST&nbsp;&nbsp;@ 9%
@@ -190,9 +223,17 @@ export default function QuotationPrint({
             </td>
             <td className="r">{money(totals.sgst)}</td>
           </tr>
+          {totals.roundOff !== 0 && (
+            <tr className="q-totals">
+              <td colSpan={NUM_COLS - 1} className="r">
+                ROUND OFF({totals.roundOff > 0 ? "+" : "−"})
+              </td>
+              <td className="r">{money(Math.abs(totals.roundOff))}</td>
+            </tr>
+          )}
           <tr className="q-totals">
             <td colSpan={NUM_COLS - 1} className="r">
-              Grand Total
+              GRAND TOTAL
             </td>
             <td className="r">{rupees(totals.grandTotal)}</td>
           </tr>
@@ -247,25 +288,98 @@ export default function QuotationPrint({
   );
 }
 
-function SectionRows({ section, rows }: { section: Section; rows: LineItem[] }) {
+function SectionRows({
+  section,
+  rows,
+  onUpdateLine,
+  onDeleteLine,
+}: {
+  section: Section;
+  rows: LineItem[];
+  onUpdateLine?: (id: string, patch: Partial<LineItem>) => void;
+  onDeleteLine?: (id: string) => void;
+}) {
+  const editable = Boolean(onUpdateLine);
   return (
     <>
       {section.header && (
         <tr className="q-section">
           <td className="c">{section.letter}</td>
           <td colSpan={NUM_COLS - 1}>{section.header}</td>
+          {onDeleteLine && <td className="no-print"></td>}
         </tr>
       )}
       {rows.map((row, i) => (
         <tr key={row.id}>
           <td className="c">{i + 1}</td>
-          <td>{row.description}</td>
-          <td className="c">{row.qty}</td>
-          <td className="c">{row.unit}</td>
+          <td>
+            {editable ? (
+              <input
+                className="q-edit q-edit-desc"
+                value={row.description}
+                onChange={(e) => onUpdateLine!(row.id, { description: e.target.value })}
+              />
+            ) : (
+              row.description
+            )}
+          </td>
+          <td className="c">
+            {editable ? (
+              <input
+                type="number"
+                min={1}
+                step={1}
+                className="q-edit q-edit-num"
+                value={row.qty}
+                onChange={(e) => onUpdateLine!(row.id, { qty: Number(e.target.value) })}
+              />
+            ) : (
+              row.qty
+            )}
+          </td>
+          <td className="c">
+            {editable && row.isCustom ? (
+              <select
+                className="q-edit"
+                value={row.unit}
+                onChange={(e) =>
+                  onUpdateLine!(row.id, { unit: e.target.value as LineItem["unit"] })
+                }
+              >
+                <option value="NOS">NOS</option>
+                <option value="MTR">MTR</option>
+                <option value="LENGTH">LENGTH</option>
+                <option value="LTR">LTR</option>
+              </select>
+            ) : (
+              row.unit
+            )}
+          </td>
           <td className="r">
-            {money(netBasic(row.listPrice, row.unit, row.discountPct, row.priceUnitBasis, row.category))}
+            {editable && row.isCustom ? (
+              <input
+                type="number"
+                min={0}
+                className="q-edit q-edit-num"
+                value={row.listPrice}
+                onChange={(e) => onUpdateLine!(row.id, { listPrice: Number(e.target.value) })}
+              />
+            ) : (
+              money(netBasic(row.listPrice, row.unit, row.discountPct, row.priceUnitBasis, row.category))
+            )}
           </td>
           <td className="r">{money(lineAmount(row))}</td>
+          {onDeleteLine && (
+            <td className="no-print">
+              <button
+                className="q-edit-delete"
+                title="Delete line"
+                onClick={() => onDeleteLine(row.id)}
+              >
+                🗑
+              </button>
+            </td>
+          )}
         </tr>
       ))}
     </>

@@ -85,10 +85,14 @@ export default function App() {
       terms: state.terms,
       signatory: state.signatory,
       discountByCategory: state.discountByCategory,
+      additionalDiscountPct: state.additionalDiscountPct,
     });
   }, [state]);
 
-  const totals = useMemo(() => computeTotals(state.lines), [state.lines]);
+  const totals = useMemo(
+    () => computeTotals(state.lines, state.additionalDiscountPct),
+    [state.lines, state.additionalDiscountPct]
+  );
   const validation = validateForGenerate(state);
 
   // Only highlight empty required customer fields once a Generate was attempted.
@@ -211,6 +215,8 @@ export default function App() {
             terms={resolvedTerms}
             signatoryName={signatoryName}
             quoteNumber={state.quoteNumber}
+            onUpdateLine={(id, patch) => dispatch({ type: "UPDATE_LINE", id, patch })}
+            onDeleteLine={(id) => dispatch({ type: "DELETE_LINE", id })}
           />
         </div>
       </div>
@@ -327,7 +333,12 @@ export default function App() {
         </div>
 
         <div className="col-side">
-          <Totals totals={totals} />
+          <Totals
+            totals={totals}
+            onAdditionalDiscount={(pct) =>
+              dispatch({ type: "SET_ADDITIONAL_DISCOUNT", pct })
+            }
+          />
           <TermsPanel
             config={state.config}
             terms={state.terms}

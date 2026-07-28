@@ -97,12 +97,64 @@ describe("totals", () => {
     expect(t.subTotal).toBe(205410);
     expect(t.cgst).toBe(round2(205410 * 0.09));
     expect(t.sgst).toBe(round2(205410 * 0.09));
-    expect(t.grandTotal).toBe(round2(205410 + t.cgst + t.sgst));
+    // Issued quotes go out at a whole rupee — 242383.80 is presented as 242384
+    // with the 0.20 shown on its own ROUND OFF line.
+    expect(t.grandTotal).toBe(Math.round(205410 + t.cgst + t.sgst));
   });
 
   it("empty quote yields 0 totals (no NaN)", () => {
     const t = computeTotals([]);
-    expect(t).toEqual({ subTotal: 0, cgst: 0, sgst: 0, grandTotal: 0 });
+    expect(t).toEqual({
+      subTotal: 0,
+      additionalDiscountPct: 0,
+      afterDiscount: 0,
+      cgst: 0,
+      sgst: 0,
+      roundOff: 0,
+      grandTotal: 0,
+    });
+  });
+
+  it("rounds the grand total to a whole rupee and shows the difference", () => {
+    // 205410 + 9% + 9% = 242383.80 -> 242384, round off +0.20
+    const items = [
+      line({ listPrice: 345, unit: "LENGTH", discountPct: 45, qty: 50 }),
+      line({ listPrice: 692, unit: "LENGTH", discountPct: 45, qty: 65 }),
+    ];
+    const t = computeTotals(items);
+    expect(t.grandTotal).toBe(242384);
+    expect(t.roundOff).toBe(0.2);
+    expect(Number.isInteger(t.grandTotal)).toBe(true);
+  });
+
+  describe("against the issued quote Minimines Cleantech Solutions 64", () => {
+    // One line standing in for that quote's whole item list, so the totals chain
+    // can be checked end to end against a document actually sent to a customer.
+    const items = [line({ listPrice: 2358400, unit: "NOS", discountPct: 0, qty: 1 })];
+
+    it("applies the additional discount after the category discounts", () => {
+      const t = computeTotals(items, 10);
+      expect(t.subTotal).toBe(2358400);
+      expect(t.afterDiscount).toBe(2122560);
+    });
+
+    it("charges GST on the discounted figure, not the sub total", () => {
+      const t = computeTotals(items, 10);
+      expect(t.cgst).toBe(191030.4);
+      expect(t.sgst).toBe(191030.4);
+    });
+
+    it("reaches the printed grand total of 25,04,621", () => {
+      const t = computeTotals(items, 10);
+      expect(t.roundOff).toBe(0.2);
+      expect(t.grandTotal).toBe(2504621);
+    });
+
+    it("leaves the sub total untouched when no additional discount is given", () => {
+      const t = computeTotals(items);
+      expect(t.afterDiscount).toBe(t.subTotal);
+      expect(t.additionalDiscountPct).toBe(0);
+    });
   });
 });
 

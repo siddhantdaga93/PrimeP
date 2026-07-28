@@ -46,6 +46,12 @@ export type QuoteState = {
   // only present once a discount has been explicitly set — absence means "blank" in
   // the UI (0 for math). All lines of a category always show this one value.
   discountByCategory: Record<string, number>;
+  /**
+   * A negotiated discount on the whole quote, applied after the per-category ones
+   * (those track oil prices and are set by hand). Printed as its own line, e.g.
+   * "AFTER 10% ADDITIONAL DISCOUNT" on the Minimines quote.
+   */
+  additionalDiscountPct: number;
   config: Config;
 };
 
@@ -163,6 +169,7 @@ export function makeInitialState(config: Config = EMPTY_CONFIG): QuoteState {
     terms: termsFromConfig(config),
     signatory: { choice: "", custom: "" }, // no default — spec §5.6
     discountByCategory: {},
+    additionalDiscountPct: 0,
     config,
   };
 }
@@ -192,6 +199,7 @@ export type Action =
   | { type: "UPDATE_LINE"; id: string; patch: Partial<LineItem> }
   | { type: "DELETE_LINE"; id: string }
   | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
+  | { type: "SET_ADDITIONAL_DISCOUNT"; pct: number }
   | { type: "SET_SECTION_HEADER"; id: string; header: string }
   | { type: "SET_TERMS"; patch: Partial<Terms> }
   | { type: "SET_SIGNATORY"; patch: Partial<Signatory> }
@@ -362,6 +370,9 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
 
     case "SET_CATEGORY_DISCOUNT":
       return applyCategoryDiscount(state, action.category, action.pct);
+
+    case "SET_ADDITIONAL_DISCOUNT":
+      return { ...state, additionalDiscountPct: clampDiscount(action.pct) };
 
     case "SET_SECTION_HEADER": {
       const sections = state.sections.map((s) =>

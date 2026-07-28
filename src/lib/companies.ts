@@ -50,6 +50,9 @@ export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
     msmeNo: MSME,
     bank: { ...BANK },
     footerCompanyLine: "For Prime Pipes & Fittings Private Limited",
+    // Confirmed from an issued PPF quote (Minimines Cleantech Solutions 64) — this
+    // tagline isn't Rishi-only, it's just wearing each company's own name.
+    footerNote: ["PRIME PIPES - THE NAME THAT SPELLS QUALITY"],
   },
   RISHI: {
     key: "RISHI",
@@ -144,6 +147,9 @@ const TERMS_OVERRIDES: Record<Exclude<CompanyKey, "PPF">, Partial<Terms>> = {
 
 /** Apply a company's Terms overrides on top of the current (Config-driven) baseline. */
 export function applyCompanyTerms(company: CompanyKey, base: Terms): Terms {
-  if (company === "PPF") return { ...base, validity: "" };
+  // PPF's own quotes do carry a Validity line (e.g. "Today Only" on Minimines
+  // Cleantech Solutions 64) — it's set by hand per quote like the rest of Terms,
+  // not forced blank the way it was before.
+  if (company === "PPF") return base;
   return { ...base, ...TERMS_OVERRIDES[company] };
 }

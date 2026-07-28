@@ -76,19 +76,39 @@ export function lineAmount(item: LineItem): number {
 }
 
 export type Totals = {
+  /** Sum of line amounts — category discounts are already applied per line. */
   subTotal: number;
+  /** Whole-quote discount negotiated on top of the category discounts. */
+  additionalDiscountPct: number;
+  /** Sub total less the additional discount; GST is charged on this. */
+  afterDiscount: number;
   cgst: number;
   sgst: number;
+  /** Paise added to bring the grand total to a whole rupee. */
+  roundOff: number;
   grandTotal: number;
 };
 
-/** Sub total, CGST 9%, SGST 9%, grand total — all to 2 decimals. */
-export function computeTotals(items: LineItem[]): Totals {
+/**
+ * The quote's money, verified against the issued quote "Minimines Cleantech
+ * Solutions 64": sub total 23,58,400 less 10% = 21,22,560, GST 1,91,030.40 each
+ * side, total 25,04,620.80, rounded off by +0.20 to a flat 25,04,621.
+ *
+ * Category discounts are already baked into each line (they move with oil prices
+ * and are set by hand); the additional discount is a single negotiated figure
+ * applied to the whole quote after them.
+ */
+export function computeTotals(items: LineItem[], additionalDiscountPct = 0): Totals {
   const subTotal = round2(items.reduce((sum, it) => sum + lineAmount(it), 0));
-  const cgst = round2(subTotal * CGST_RATE);
-  const sgst = round2(subTotal * SGST_RATE);
-  const grandTotal = round2(subTotal + cgst + sgst);
-  return { subTotal, cgst, sgst, grandTotal };
+  const pct = clampDiscount(additionalDiscountPct);
+  const afterDiscount = round2(subTotal * (1 - pct / 100));
+  const cgst = round2(afterDiscount * CGST_RATE);
+  const sgst = round2(afterDiscount * SGST_RATE);
+  const beforeRounding = round2(afterDiscount + cgst + sgst);
+  // Quotes always go out at a whole rupee, with the difference shown.
+  const grandTotal = Math.round(beforeRounding);
+  const roundOff = round2(grandTotal - beforeRounding);
+  return { subTotal, additionalDiscountPct: pct, afterDiscount, cgst, sgst, roundOff, grandTotal };
 }
 
 /** Clamp a discount to 0..100; blank/invalid -> 0; negative rejected. */

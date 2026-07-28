@@ -534,6 +534,12 @@ button.block {
   font-weight: 800;
   font-size: 16px;
 }
+.disc-input {
+  width: 48px;
+  margin: 0 4px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 
 .live-preview {
   background: #f3f5f8;
@@ -721,6 +727,40 @@ button.block {
   font-weight: bold;
   background: #f4f4f4;
 }
+
+/* Editable preview — same font/size as the printed cell so nothing reflows when
+   toggling; @media print below strips these back to plain text either way. */
+.q-edit {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+.q-edit:hover,
+.q-edit:focus {
+  background: #fff8d6;
+  outline: 1px dashed var(--border-strong);
+}
+.q-edit-num {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.q-items td.r .q-edit-num {
+  text-align: right;
+}
+.q-edit-delete {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0 2px;
+  opacity: 0.5;
+}
+.q-edit-delete:hover {
+  opacity: 1;
+}
 .q-totals td {
   font-weight: bold;
   text-align: right;
@@ -756,6 +796,14 @@ button.block {
 @media print {
   .no-print {
     display: none !important;
+  }
+  /* Second guard on top of .no-print: even if an editable cell weren't in a
+     no-print column, it must never look like a form field on the printed page. */
+  .q-edit {
+    outline: none !important;
+    background: transparent !important;
+    -webkit-appearance: none;
+    appearance: none;
   }
   body {
     background: #fff;
