@@ -1,0 +1,232 @@
+// Turns the model's picks into real catalogue rows.
+//
+// This is the only path from a parsed request to a price, and it only ever returns
+// rows that exist in the price list — so a hallucinated product or price cannot reach
+// a quote. Every line lands in exactly one of three buckets:
+//
+//   matched      one catalogue row, ready to quote
+//   ambiguous    several plausible rows, the rep picks one
+//   unavailable  we don't sell it; the rep drops it or adds a manual line
+//
+// Matching runs in tiers, strictest first, because the model is told to copy sizes
+// verbatim from the digest: an exact hit is the normal case and the looser tiers only
+// catch near-misses (e.g. the model writing "50x40mm" for '2x1-1/2" (50x40mm)').
+import type { PriceRow, LineUnit } from "../data/types";
+import type { ParsedLine, ParsedRequest } from "./parseTypes";
+import { getCategoryConfig } from "../data/categoryConfig";
+import { sizeLabel } from "./catalogueDigest";
+
+export type Resolution =
+  | {
+      status: "matched";
+      line: ParsedLine;
+      row: PriceRow;
+      qty: number;
+      unit: LineUnit;
+      /** Set when we had to correct something the model got wrong, e.g. a bogus unit. */
+      notes: string[];
+    }
+  | {
+      status: "ambiguous";
+      line: ParsedLine;
+      candidates: PriceRow[];
+      notes: string[];
+    }
+  | {
+      status: "unavailable";
+      line: ParsedLine;
+      reason: string;
+      /** Closest things we do sell, to offer as an alternative. */
+      nearest: PriceRow[];
+    };
+
+const MAX_CANDIDATES = 12;
+const MAX_NEAREST = 4;
+
+// --- normalisation -------------------------------------------------------
+
+/** Lower-case, strip quotes/brackets/spaces, so '4" (110mm)' ~ '4"(110 mm)'. */
+export function norm(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[""''"]/g, "")
+    .replace(/[()\[\],]/g, "")
+    .replace(/\s+/g, "")
+    .trim();
+}
+
+/**
+ * Every number in a size string, with fractions resolved, sorted.
+ * '2x1-1/2" (50x40mm)' -> [1.5, 2, 40, 50]
+ * Lets us compare sizes that are written in a different order or notation.
+ */
+export function sizeNumbers(value: string): number[] {
+  let s = value.toLowerCase().replace(/[""''"]/g, "");
+  const nums: number[] = [];
+
+  // Mixed fractions first ("1-1/2" or "1 1/2" -> 1.5), then bare ("3/4" -> 0.75).
+  s = s.replace(/(\d+)[\s-](\d+)\/(\d+)/g, (_m, whole, n, d) => {
+    nums.push(Number(whole) + Number(n) / Number(d));
+    return " ";
+  });
+  s = s.replace(/(\d+)\/(\d+)/g, (_m, n, d) => {
+    nums.push(Number(n) / Number(d));
+    return " ";
+  });
+  for (const m of s.matchAll(/\d+(?:\.\d+)?/g)) nums.push(Number(m[0]));
+
+  return Array.from(new Set(nums)).sort((a, b) => a - b);
+}
+
+function sameNumbers(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+function isSubset(small: number[], big: number[]): boolean {
+  return small.length > 0 && small.every((v) => big.includes(v));
+}
+
+// --- matching ------------------------------------------------------------
+
+function matchesFamily(row: PriceRow, family: string): boolean {
+  const a = norm(row.productFamily);
+  const b = norm(family);
+  if (a === b) return true;
+  // The model may shorten ("Coupler" for "Coupler (Ring Socket)") or lengthen.
+  return a.includes(b) || b.includes(a);
+}
+
+/**
+ * Narrow by product family, exact names first.
+ * Without the exact tier, "Coupler" would also drag in "Coupler 4KG" and
+ * "Repair Coupler (6KG)" and turn a clean match into a needless choice — while
+ * "Bend 87.5 Door" still correctly finds both the Ring and Pasting variants.
+ */
+function filterByFamily(rows: PriceRow[], family: string): PriceRow[] {
+  const exact = rows.filter((r) => norm(r.productFamily) === norm(family));
+  if (exact.length > 0) return exact;
+  return rows.filter((r) => matchesFamily(r, family));
+}
+
+/** Narrow rows down by size, strictest tier that still yields something. */
+function filterBySize(rows: PriceRow[], size: string): PriceRow[] {
+  const exact = rows.filter((r) => norm(sizeLabel(r)) === norm(size));
+  if (exact.length > 0) return exact;
+
+  const wanted = sizeNumbers(size);
+  if (wanted.length === 0) return [];
+
+  const equal = rows.filter((r) => sameNumbers(sizeNumbers(sizeLabel(r)), wanted));
+  if (equal.length > 0) return equal;
+
+  const subset = rows.filter((r) => isSubset(wanted, sizeNumbers(sizeLabel(r))));
+  return subset;
+}
+
+/** Validate the model's unit against what the category is actually sold in. */
+function resolveUnit(row: PriceRow, requested: LineUnit | undefined, notes: string[]): LineUnit {
+  const allowed = getCategoryConfig(row.category)?.unitOptions ?? [];
+  if (allowed.length === 0) return requested ?? row.unit;
+  if (requested && allowed.includes(requested)) return requested;
+  const fallback = allowed[0];
+  if (requested) {
+    // Real RFQs carry nonsense units — a pipe in "Tin", a coupler in "Lth".
+    notes.push(`unit "${requested}" isn't valid here — using ${fallback}`);
+  }
+  return fallback;
+}
+
+function nearestRows(rows: PriceRow[], line: ParsedLine): PriceRow[] {
+  const family = line.productFamily;
+  const pool = family ? rows.filter((r) => matchesFamily(r, family)) : rows;
+  return pool.slice(0, MAX_NEAREST);
+}
+
+/** Resolve one parsed line against the price list. */
+export function resolveLine(line: ParsedLine, prices: PriceRow[]): Resolution {
+  const notes: string[] = [];
+
+  // 1. Category. An unknown key means the model invented one — fall back to
+  //    searching everything rather than failing outright.
+  let rows = prices;
+  if (line.category) {
+    const inCategory = prices.filter((r) => r.category === line.category);
+    if (inCategory.length > 0) rows = inCategory;
+    else notes.push(`unknown category "${line.category}" — searched the whole catalogue`);
+  }
+  const categoryRows = rows;
+
+  // 2. Product family.
+  if (line.productFamily) {
+    const byFamily = filterByFamily(rows, line.productFamily);
+    if (byFamily.length === 0) {
+      return {
+        status: "unavailable",
+        line,
+        reason: `we don't make "${line.productFamily}"`,
+        nearest: [],
+      };
+    }
+    rows = byFamily;
+  }
+  const familyRows = rows;
+
+  // 3. Size.
+  if (line.size) {
+    const bySize = filterBySize(rows, line.size);
+    if (bySize.length === 0) {
+      return {
+        status: "unavailable",
+        line,
+        reason: `${line.productFamily ?? "this item"} isn't available in ${line.size}`,
+        nearest: nearestRows(familyRows, line),
+      };
+    }
+    rows = bySize;
+  }
+
+  // 4. Spec/class — dropped rather than failed if it contradicts, since the rep can
+  //    see the alternatives and the size is the stronger signal.
+  if (line.spec && rows.length > 1) {
+    const bySpec = rows.filter((r) => norm(r.spec) === norm(line.spec!));
+    if (bySpec.length > 0) rows = bySpec;
+    else notes.push(`no "${line.spec}" in this size — showing the alternatives`);
+  }
+
+  if (rows.length === 0) {
+    return {
+      status: "unavailable",
+      line,
+      reason: "no matching product",
+      nearest: nearestRows(categoryRows, line),
+    };
+  }
+
+  if (rows.length === 1) {
+    const row = rows[0];
+    return {
+      status: "matched",
+      line,
+      row,
+      qty: line.qty > 0 ? line.qty : 1,
+      unit: resolveUnit(row, line.unit, notes),
+      notes,
+    };
+  }
+
+  return { status: "ambiguous", line, candidates: rows.slice(0, MAX_CANDIDATES), notes };
+}
+
+export function resolveRequest(request: ParsedRequest, prices: PriceRow[]): Resolution[] {
+  return request.lines.map((line) => resolveLine(line, prices));
+}
+
+/** Counts for the confirm screen's summary header. */
+export function summarise(resolutions: Resolution[]) {
+  return {
+    matched: resolutions.filter((r) => r.status === "matched").length,
+    ambiguous: resolutions.filter((r) => r.status === "ambiguous").length,
+    unavailable: resolutions.filter((r) => r.status === "unavailable").length,
+    total: resolutions.length,
+  };
+}

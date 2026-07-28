@@ -1,0 +1,184 @@
+// Fixtures are real lines from real customer requests: the SNC email RFQ, the
+// WhatsApp material list, and the Infosys BOQ. If these regress, quoting regresses.
+import { describe, it, expect } from "vitest";
+import { loadSeed } from "../data/sheet";
+import { resolveLine, resolveRequest, summarise, norm, sizeNumbers } from "./resolve";
+import type { ParsedLine } from "./parseTypes";
+
+const { prices } = loadSeed();
+
+function line(patch: Partial<ParsedLine>): ParsedLine {
+  return { raw: "test", qty: 1, ...patch };
+}
+
+describe("normalisation helpers", () => {
+  it("ignores quoting and spacing differences", () => {
+    expect(norm('4" (110mm)')).toBe(norm("4(110 mm)"));
+  });
+
+  it("resolves fractions so sizes compare numerically", () => {
+    expect(sizeNumbers('2x1-1/2" (50x40mm)')).toEqual([1.5, 2, 40, 50]);
+    expect(sizeNumbers('3/4" (20mm)')).toEqual([0.75, 20]);
+    expect(sizeNumbers("110mm")).toEqual([110]);
+  });
+});
+
+describe("matching a clean pick", () => {
+  it('quotes "110MM PVC COLLAR" once the model maps COLLAR -> Coupler', () => {
+    const r = resolveLine(
+      line({
+        raw: "110MM PVC COLLAR",
+        category: "SPECTRA_PVC_FITTING",
+        productFamily: "Coupler",
+        size: '4" (110mm)',
+        qty: 448,
+        unit: "NOS",
+      }),
+      prices
+    );
+    expect(r.status).toBe("matched");
+    if (r.status !== "matched") return;
+    expect(r.row.listPricePerUnit).toBe(92);
+    expect(r.qty).toBe(448);
+    expect(r.unit).toBe("NOS");
+  });
+
+  it("matches a size written in a different notation than the catalogue", () => {
+    // Model writes the mm pair; catalogue says '2x1-1/2" (50x40mm)'.
+    const r = resolveLine(
+      line({
+        category: "SPECTRA_UPVC_FITTING",
+        productFamily: "Reducing Tee",
+        size: "50x40mm",
+        qty: 5,
+      }),
+      prices
+    );
+    expect(r.status).toBe("matched");
+    if (r.status !== "matched") return;
+    expect(r.row.listPricePerUnit).toBe(114.1);
+  });
+});
+
+describe("things we do not sell", () => {
+  it('reports "75MM PVC SHOE" as unavailable rather than guessing', () => {
+    const r = resolveLine(
+      line({ raw: "75MM PVC SHOE", category: "SPECTRA_PVC_FITTING", productFamily: "Shoe", qty: 160 }),
+      prices
+    );
+    expect(r.status).toBe("unavailable");
+    if (r.status !== "unavailable") return;
+    expect(r.reason).toContain("Shoe");
+  });
+
+  it("rejects 200ml CPVC solvent and offers the sizes we stock", () => {
+    const r = resolveLine(
+      line({
+        raw: "200MLCPVC SOLVENT",
+        category: "SPECTRA_CPVC_FITTING",
+        productFamily: "Solvent",
+        size: "200ml",
+        qty: 152,
+      }),
+      prices
+    );
+    expect(r.status).toBe("unavailable");
+    if (r.status !== "unavailable") return;
+    const offered = r.nearest.map((n) => n.sizeInch);
+    expect(offered).toContain("237ml");
+    expect(offered.length).toBeGreaterThan(0);
+  });
+
+  it("rejects a pipe size we don't extrude (125mm PVC)", () => {
+    const r = resolveLine(
+      line({ category: "SPECTRA_PVC_PIPE", productFamily: "PVC Pipe", size: "125mm", qty: 5 }),
+      prices
+    );
+    expect(r.status).toBe("unavailable");
+  });
+});
+
+describe("ambiguity is surfaced, never guessed", () => {
+  it('leaves a bare "2 inch elbow" for the rep to choose', () => {
+    // Six categories carry a 2" elbow, from Rs 5.40 to Rs 910.
+    const r = resolveLine(line({ raw: "2 inch elbow", productFamily: "Elbow 90", size: '2" (50mm)', qty: 20 }), prices);
+    expect(r.status).toBe("ambiguous");
+    if (r.status !== "ambiguous") return;
+    expect(r.candidates.length).toBeGreaterThan(1);
+    const cats = new Set(r.candidates.map((c) => c.category));
+    expect(cats.size).toBeGreaterThan(1);
+  });
+
+  it("keeps Ring and Pasting socket bends distinct", () => {
+    const r = resolveLine(
+      line({ raw: "75MM PVC DOOR BEND", category: "SPECTRA_SWR_FITTING", productFamily: "Bend 87.5 Door", size: '2-1/2" (75mm)', qty: 144 }),
+      prices
+    );
+    expect(r.status).toBe("ambiguous");
+    if (r.status !== "ambiguous") return;
+    expect(r.candidates).toHaveLength(2);
+    expect(r.candidates.map((c) => c.productFamily).sort()).toEqual([
+      "Bend 87.5 Door (Pasting Socket)",
+      "Bend 87.5 Door (Ring Socket)",
+    ]);
+  });
+});
+
+describe("correcting the customer's paperwork", () => {
+  it("overrides a unit that makes no sense for the category", () => {
+    // Real WhatsApp RFQ priced a coupler in "Lth" and a pipe in "Tin".
+    const r = resolveLine(
+      line({
+        category: "SPECTRA_CPVC_FITTING",
+        productFamily: "Coupler",
+        size: '3/4" (20mm)',
+        qty: 96,
+        unit: "MTR",
+      }),
+      prices
+    );
+    expect(r.status).toBe("matched");
+    if (r.status !== "matched") return;
+    expect(r.unit).toBe("NOS");
+    expect(r.notes.join(" ")).toContain("isn't valid here");
+  });
+
+  it("falls back to a whole-catalogue search when the model invents a category", () => {
+    const r = resolveLine(
+      line({ category: "NOT_A_REAL_CATEGORY", productFamily: "Nahani Trap", size: '4x2" (110x63mm)', qty: 35 }),
+      prices
+    );
+    expect(r.status).toBe("matched");
+    if (r.status !== "matched") return;
+    expect(r.row.listPricePerUnit).toBe(98.2);
+    expect(r.notes.join(" ")).toContain("unknown category");
+  });
+
+  it("still quotes when the requested class doesn't exist in that size", () => {
+    const r = resolveLine(
+      line({ category: "SPECTRA_PVC_PIPE", productFamily: "PVC Pipe", size: "20mm (1/2\")", spec: "Class 1 (2.5KG)", qty: 10 }),
+      prices
+    );
+    // 20mm has no Class 1; the rep should see what 20mm does come in.
+    expect(["matched", "ambiguous"]).toContain(r.status);
+    if (r.status === "ambiguous") expect(r.notes.join(" ")).toContain("alternatives");
+  });
+});
+
+describe("a whole request", () => {
+  it("sorts a mixed WhatsApp list into the three buckets", () => {
+    const resolutions = resolveRequest(
+      {
+        customer: { name: "SNC" },
+        lines: [
+          line({ raw: "110MM PVC COLLAR", category: "SPECTRA_PVC_FITTING", productFamily: "Coupler", size: '4" (110mm)', qty: 448 }),
+          line({ raw: "75MM PVC SHOE", category: "SPECTRA_PVC_FITTING", productFamily: "Shoe", qty: 160 }),
+          line({ raw: "75MM PVC DOOR BEND", category: "SPECTRA_SWR_FITTING", productFamily: "Bend 87.5 Door", size: '2-1/2" (75mm)', qty: 144 }),
+        ],
+      },
+      prices
+    );
+    const s = summarise(resolutions);
+    expect(s).toEqual({ matched: 1, ambiguous: 1, unavailable: 1, total: 3 });
+  });
+});
