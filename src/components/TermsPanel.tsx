@@ -1,0 +1,102 @@
+import type { Config } from "../data/types";
+import type { Terms } from "../state/quoteReducer";
+import { CUSTOM_TOKEN } from "../state/quoteReducer";
+
+type Props = {
+  config: Config;
+  terms: Terms;
+  onChange: (patch: Partial<Terms>) => void;
+};
+
+export default function TermsPanel({ config, terms, onChange }: Props) {
+  const paymentIsCustom = terms.paymentChoice === CUSTOM_TOKEN;
+
+  return (
+    <div className="card">
+      <h2>Terms &amp; Conditions</h2>
+
+      <label className="field">
+        Freight
+        <select
+          value={terms.freightChoice}
+          onChange={(e) => onChange({ freightChoice: e.target.value })}
+        >
+          {config.freightOptions.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="field" style={{ marginTop: 12 }}>
+        Payment
+        <select
+          value={terms.paymentChoice}
+          onChange={(e) => onChange({ paymentChoice: e.target.value })}
+        >
+          {config.paymentOptions.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt === CUSTOM_TOKEN ? "Custom…" : opt}
+            </option>
+          ))}
+          {/* Ensure a custom option exists even if the sheet omits it. */}
+          {!config.paymentOptions.includes(CUSTOM_TOKEN) && (
+            <option value={CUSTOM_TOKEN}>Custom…</option>
+          )}
+        </select>
+      </label>
+      {paymentIsCustom && (
+        <label className="field" style={{ marginTop: 8 }}>
+          Custom payment terms
+          <textarea
+            value={terms.paymentCustom}
+            onChange={(e) => onChange({ paymentCustom: e.target.value })}
+          />
+        </label>
+      )}
+
+      <div className="stack" style={{ marginTop: 12 }}>
+        <label className="field">
+          Insurance
+          <input
+            value={terms.insurance}
+            onChange={(e) => onChange({ insurance: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          Delivery
+          <input
+            value={terms.delivery}
+            onChange={(e) => onChange({ delivery: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          Inspection
+          <input
+            value={terms.inspection}
+            onChange={(e) => onChange({ inspection: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          Unload
+          <input
+            value={terms.unload}
+            onChange={(e) => onChange({ unload: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          Validity
+          <input
+            value={terms.validity}
+            onChange={(e) => onChange({ validity: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          GST
+          <input value={terms.gst} onChange={(e) => onChange({ gst: e.target.value })} />
+        </label>
+      </div>
+    </div>
+  );
+}

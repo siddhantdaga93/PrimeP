@@ -1,0 +1,174 @@
+import { describe, it, expect } from "vitest";
+import {
+  netBasic,
+  lineAmount,
+  computeTotals,
+  round2,
+  clampDiscount,
+  coerceQty,
+} from "./pricing";
+import type { LineItem } from "../data/types";
+
+function line(partial: Partial<LineItem>): LineItem {
+  return {
+    id: "x",
+    isCustom: false,
+    sectionId: "s",
+    category: "UGD_FOAM",
+    description: "",
+    qty: 1,
+    unit: "MTR",
+    listPrice: 0,
+    priceUnitBasis: "PER_LENGTH_6M",
+    discountPct: 0,
+    ...partial,
+  };
+}
+
+// Acceptance tests — spec §3. Must pass exactly.
+describe("pricing formula (spec §3 acceptance rows)", () => {
+  const cases = [
+    {
+      name: "110MM SN8 foam core (Q269)",
+      listPrice: 345,
+      unit: "LENGTH" as const,
+      disc: 45,
+      qty: 50,
+      expectedNetBasic: 1139,
+      expectedAmount: 56950,
+    },
+    {
+      name: "160MM SN8 foam core (Q269)",
+      listPrice: 692,
+      unit: "LENGTH" as const,
+      disc: 45,
+      qty: 65,
+      expectedNetBasic: 2284,
+      expectedAmount: 148460,
+    },
+    {
+      name: "110MM SN8 foam core (Q252)",
+      listPrice: 345,
+      unit: "LENGTH" as const,
+      disc: 52,
+      qty: 100,
+      expectedNetBasic: 994,
+      expectedAmount: 99400,
+    },
+    {
+      name: "110MM SN8 solid wall (Q259)",
+      listPrice: 365,
+      unit: "MTR" as const,
+      disc: 54,
+      qty: 600,
+      expectedNetBasic: 168,
+      expectedAmount: 100800,
+    },
+    {
+      name: "160MM 4KG agri (Q257)",
+      listPrice: 560,
+      unit: "LENGTH" as const,
+      disc: 50,
+      qty: 115,
+      expectedNetBasic: 1680,
+      expectedAmount: 193200,
+    },
+  ];
+
+  for (const c of cases) {
+    it(c.name, () => {
+      const nb = netBasic(c.listPrice, c.unit, c.disc);
+      expect(nb).toBe(c.expectedNetBasic);
+      const amt = lineAmount(
+        line({ listPrice: c.listPrice, unit: c.unit, discountPct: c.disc, qty: c.qty })
+      );
+      expect(amt).toBe(c.expectedAmount);
+    });
+  }
+});
+
+describe("totals", () => {
+  it("computes CGST/SGST 9% and grand total to 2dp", () => {
+    const items = [
+      line({ listPrice: 345, unit: "LENGTH", discountPct: 45, qty: 50 }), // 56950
+      line({ listPrice: 692, unit: "LENGTH", discountPct: 45, qty: 65 }), // 148460
+    ];
+    const t = computeTotals(items);
+    expect(t.subTotal).toBe(205410);
+    expect(t.cgst).toBe(round2(205410 * 0.09));
+    expect(t.sgst).toBe(round2(205410 * 0.09));
+    expect(t.grandTotal).toBe(round2(205410 + t.cgst + t.sgst));
+  });
+
+  it("empty quote yields 0 totals (no NaN)", () => {
+    const t = computeTotals([]);
+    expect(t).toEqual({ subTotal: 0, cgst: 0, sgst: 0, grandTotal: 0 });
+  });
+});
+
+describe("edge-case helpers", () => {
+  it("netBasic rounds per-unit BEFORE multiplying by qty", () => {
+    // 345*6*0.55 = 1138.5 -> 1139, then *50 = 56950 (not 56925)
+    expect(netBasic(345, "LENGTH", 45)).toBe(1139);
+    expect(lineAmount(line({ listPrice: 345, unit: "LENGTH", discountPct: 45, qty: 50 }))).toBe(
+      56950
+    );
+  });
+
+  it("clamps discount to 0..100", () => {
+    expect(clampDiscount(-5)).toBe(0);
+    expect(clampDiscount(150)).toBe(100);
+    expect(clampDiscount(NaN)).toBe(0);
+    expect(clampDiscount(45)).toBe(45);
+  });
+
+  it("coerces qty to integer >= 1", () => {
+    expect(coerceQty(0)).toBe(1);
+    expect(coerceQty(-3)).toBe(1);
+    expect(coerceQty(2.9)).toBe(2);
+    expect(coerceQty(NaN)).toBe(1);
+  });
+});
+
+// Schema v2 acceptance rows — SCHEMA_EXTENSION_v2.md §9.6. Must pass exactly.
+describe("pricing formula (schema v2 — PriceUnitBasis)", () => {
+  it("Casing 8\" CS = 7050/length — PER_LENGTH_10FT never re-multiplies", () => {
+    expect(netBasic(7050, "LENGTH", 0, "PER_LENGTH_10FT", "CASING")).toBe(7050);
+    expect(
+      lineAmount(
+        line({
+          listPrice: 7050,
+          unit: "LENGTH",
+          priceUnitBasis: "PER_LENGTH_10FT",
+          category: "CASING",
+          qty: 2,
+        })
+      )
+    ).toBe(14100);
+  });
+
+  it("DWC drain 150 SN8 = 528/m at MTR (factor 1)", () => {
+    expect(netBasic(528, "MTR", 0, "PER_METER", "DWC_DRAIN")).toBe(528);
+  });
+
+  it("DWC drain at LENGTH defaults to the 6m standard length for PER_METER", () => {
+    // 430 * 6 = 2580 — same generalized default the old hardcoded ×6 used.
+    expect(netBasic(430, "LENGTH", 0, "PER_METER", "DWC_DRAIN")).toBe(2580);
+  });
+
+  it("ASTM 4\" SCH80 = 903/m", () => {
+    expect(netBasic(903, "MTR", 0, "PER_METER", "ASTM")).toBe(903);
+  });
+
+  it("PPH 110 PN16 = 3655/m", () => {
+    expect(netBasic(3655, "MTR", 0, "PER_METER", "PPH")).toBe(3655);
+  });
+
+  it("MDPE Saddle 90 brass = 126 (PER_PIECE, factor 1 regardless of unit)", () => {
+    expect(netBasic(126, "NOS", 0, "PER_PIECE", "MDPE_SADDLE")).toBe(126);
+  });
+
+  it("3-arg netBasic (no basis given) keeps the old hardcoded ×6 for LENGTH", () => {
+    expect(netBasic(345, "LENGTH", 45)).toBe(1139); // same as the v1 Q269 row
+  });
+});

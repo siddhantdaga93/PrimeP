@@ -1,0 +1,149 @@
+// Per-company letterhead, tax IDs, bank details, footer, and default Terms —
+// one company entity can issue a quote using the same catalogue/pricing engine.
+// Prime Pipes & Fittings (PPF) is unchanged from the original build; the other two
+// (RISHI, PTEL) are transcribed from "QUOTAITON - DRAFT.xlsx" (RISHI/PTEL tabs).
+import {
+  COMPANY,
+  REG_OFF,
+  UNIT1,
+  UNIT2,
+  GST_NO,
+  PAN,
+  MSME,
+  BANK,
+} from "./constants";
+import type { Terms } from "../state/quoteReducer";
+
+export type CompanyKey = "PPF" | "RISHI" | "PTEL";
+
+export const COMPANY_OPTIONS: { key: CompanyKey; label: string }[] = [
+  { key: "PPF", label: "Prime Pipes & Fittings" },
+  { key: "RISHI", label: "Rishi Polymach" },
+  { key: "PTEL", label: "Prime Tele-Extrusions" },
+];
+
+export type CompanyInfo = {
+  key: CompanyKey;
+  logoSrc: string;
+  logoFallback: string; // short text shown if the logo image fails to load
+  name: string; // header company name
+  addressLines: string[]; // header address block, top to bottom
+  titleLine: string; // "Quotation / Proforma Invoice." (Rishi omits the period)
+  gstNo: string;
+  panNo: string;
+  msmeNo: string;
+  bank: { name: string; bank: string; branch: string; acc: string; ifsc: string };
+  footerCompanyLine: string; // "For X Private Limited"
+  footerNote?: string[]; // Rishi's tagline + ISO clause; nobody else has one
+};
+
+export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
+  PPF: {
+    key: "PPF",
+    logoSrc: "/prime_logo.png",
+    logoFallback: "PRIME",
+    name: COMPANY,
+    addressLines: [...REG_OFF, UNIT1, UNIT2],
+    titleLine: "Quotation / Proforma Invoice.",
+    gstNo: GST_NO,
+    panNo: PAN,
+    msmeNo: MSME,
+    bank: { ...BANK },
+    footerCompanyLine: "For Prime Pipes & Fittings Private Limited",
+  },
+  RISHI: {
+    key: "RISHI",
+    logoSrc: "/rishi_logo.png",
+    logoFallback: "RISHI",
+    name: "RISHI POLYMACH PRIVATE LIMITED",
+    addressLines: [
+      "Reg Off : C-2, DAGA ICON, Kudremukh Colony, Kormangala 2nd Block, Sajapura Road, Bangalore - 560034.",
+      "Factory :  Plot No. 39 & 40, Harohalli 1st Phase, Industrial Area, Kanakapura Tq, Ramanagara Dist-562112",
+      "E.Mail : info@rishipipes.com / sales@primepipes.com / info@primepipes.com   Tel - 080 25522365/66",
+    ],
+    titleLine: "Quotation / Proforma Invoice",
+    gstNo: "29AAACR8789A1Z1",
+    panNo: "AAACR8789A",
+    msmeNo: "UDYAM- KR-03-0054211",
+    bank: {
+      name: "RISHI POLYMACH PRIVATE LIMITED",
+      bank: "STATE BANK OF INDIA",
+      branch: "Bangalore City, Bangalore",
+      acc: "52075185341",
+      ifsc: "SBIN0000814",
+    },
+    footerCompanyLine: "For Rishi Polymach Private Limited",
+    footerNote: [
+      "RISHI PIPES - THE NAME THAT SPELLS QUALITY",
+      "ISO Clause 8.2.2 of  ISO 9001:2015     Doc No : F - CRP - 02 & Issue Date: 01.01.2018",
+    ],
+  },
+  PTEL: {
+    key: "PTEL",
+    // Reusing the Prime Pipes logo file per instruction — swap in a dedicated
+    // PTEL logo file at /public/ptel_logo.png later if one becomes available.
+    logoSrc: "/prime_logo.png",
+    logoFallback: "PTEL",
+    name: "PRIME TELE-EXTRUSIONS LIMITED",
+    addressLines: [
+      "Reg Off : C-2, DAGA ICON, 1st Floor, Kudremukh Colony, Kormangala 2nd Block,",
+      "Sajapura Road, Bangalore - 560034. Tel - 080 25534026/2553402666     E.Mail: info@primepipes.com",
+      "Factory :  #143C-1, Bommasandra Indl.Area, Hosur Road, Bangalore-560099.",
+      "Tel: 080 41658995,  www.primepipes.com",
+    ],
+    titleLine: "Quotation / Proforma Invoice.",
+    gstNo: "29AACCP0375N1Z0",
+    panNo: "AACCP0375N",
+    msmeNo: "UDYAM- KR-03-0048302",
+    bank: {
+      name: "PRIME TELE- EXTRUSIONS  LIMITED",
+      bank: "STATE BANK OF INDIA",
+      branch: "NCC Basavangudi, Bangalore",
+      acc: "40887509860",
+      ifsc: "SBIN0040014",
+    },
+    footerCompanyLine: "For Prime Tele Extrusions Limited",
+  },
+};
+
+// Company-specific Terms overrides, transcribed from each tab's actual sample
+// values. PPF keeps using the Google-Sheet-driven Config defaults unchanged
+// (this is its original behaviour); RISHI/PTEL are fixed overrides since there's
+// no per-company Config tab yet.
+const TERMS_OVERRIDES: Record<Exclude<CompanyKey, "PPF">, Partial<Terms>> = {
+  RISHI: {
+    gst: "CGST 9% & SGST 9% (Total 18%)  Extra.",
+    freightChoice: "Extra to Your Account",
+    insurance: "Extra to Your Account",
+    paymentChoice: "100% ADVANCE ALONG WITH ORDER.",
+    paymentCustom: "",
+    delivery: "As per mutual Agreement",
+    inspection: "Extra to Your Account",
+    unload: "AT YOUR SCOPE",
+    validity: "THIS OFFER IS VALID TILL NEXT RAW MATERIAL RATE CHANGE.",
+  },
+  PTEL: {
+    gst: "CGST 9% & SGST 9% Total 18%  Extra as shown",
+    freightChoice: "Extra to Your Account",
+    insurance: "Extra to Your Account",
+    // PTEL's real wording doesn't match either shared 50%/100% preset exactly,
+    // so it's stored as a custom payment string rather than forcing new presets
+    // onto every other company's dropdown.
+    paymentChoice: "{custom}",
+    paymentCustom: "Advance 50% & Balance before Dispatch",
+    delivery: "As per mutual agreement.",
+    inspection: "Extra to Your Account",
+    // PTEL's real sample quote omits an Unload row entirely; defaulting to PPF's
+    // standard wording rather than leaving it blank. Validity has no sensible
+    // company-neutral default (Rishi's is specific to raw-material pricing), so
+    // it stays blank here — the print skips the row when blank.
+    unload: "AT YOUR SCOPE.",
+    validity: "",
+  },
+};
+
+/** Apply a company's Terms overrides on top of the current (Config-driven) baseline. */
+export function applyCompanyTerms(company: CompanyKey, base: Terms): Terms {
+  if (company === "PPF") return { ...base, validity: "" };
+  return { ...base, ...TERMS_OVERRIDES[company] };
+}

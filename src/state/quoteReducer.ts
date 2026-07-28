@@ -1,0 +1,416 @@
+// Quote state + reducer — spec §5. No persistence here (only the price cache in sheet.ts).
+import type { Config, LineItem, PriceRow, Section } from "../data/types";
+import { clampDiscount, coerceQty } from "../lib/pricing";
+import { todayDDMMYYYY } from "../lib/format";
+import { applyCompanyTerms, type CompanyKey } from "../lib/companies";
+
+export type Customer = {
+  name: string;
+  kindAttnTitle: string; // "", "Mr", "Mrs", "Ms"
+  kindAttnName: string;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  mobile: string;
+  gst: string;
+  date: string;
+};
+
+export type Terms = {
+  freightChoice: string; // raw option from config, e.g. "Included" or "Extra to Your Account"
+  paymentChoice: string; // a preset option, or "{custom}"
+  paymentCustom: string; // free text when paymentChoice === "{custom}"
+  insurance: string;
+  delivery: string;
+  inspection: string;
+  unload: string; // "" prints no Unload row (e.g. PTEL has none)
+  gst: string;
+  validity: string; // "" prints no Validity row (only Rishi has one)
+};
+
+export type Signatory = {
+  choice: string; // a config name, or "{custom}", or "" (none)
+  custom: string;
+};
+
+export type QuoteState = {
+  customer: Customer;
+  company: CompanyKey;
+  quoteNumber: string;
+  sections: Section[];
+  lines: LineItem[];
+  terms: Terms;
+  signatory: Signatory;
+  // Shared discount % per category (and CUSTOM_SECTION_ID for custom lines). A key is
+  // only present once a discount has been explicitly set — absence means "blank" in
+  // the UI (0 for math). All lines of a category always show this one value.
+  discountByCategory: Record<string, number>;
+  config: Config;
+};
+
+/** The persistable subset of a quote (everything except runtime config). */
+export type PersistedQuote = Omit<QuoteState, "config">;
+
+export const CUSTOM_SECTION_ID = "CUSTOM";
+export const CUSTOM_TOKEN = "{custom}";
+
+let idCounter = 0;
+function nextId(prefix: string): string {
+  idCounter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${idCounter}`;
+}
+
+// --- Derivations ---------------------------------------------------------
+
+// Categories where Joint is a genuine installation-type distinction (Ring vs
+// Pasting) that should split into separate lettered sections. For every other
+// category, Joint is either constant (e.g. Casing's "Threaded"/MDPE Saddle's
+// "Mechanical") and shouldn't appear in the section header or line description
+// at all — any per-item variant those categories need (e.g. MDPE Saddle's
+// Plastic/Brass Thread) lives in Spec instead, which is always printed.
+const JOINT_GROUPS_SECTIONS = new Set(["UGD_FOAM", "UGD_SOLID", "PVC_AGRI"]);
+
+function effectiveJoint(row: PriceRow): string {
+  return JOINT_GROUPS_SECTIONS.has(row.category) ? row.joint : "";
+}
+
+/** Stable section key for a price row: same category+standard+joint groups together. */
+export function sectionKeyFor(row: PriceRow): string {
+  return [row.category, row.standard, effectiveJoint(row)].join("|");
+}
+
+/** Default lettered-section header text derived from the price row (editable later). */
+export function defaultSectionHeader(row: PriceRow): string {
+  const parts: string[] = [row.productFamily.toUpperCase()];
+  if (row.standard) parts.push(`AS PER ${row.standard.toUpperCase()}`);
+  const joint = effectiveJoint(row);
+  if (joint) parts.push(`- ${joint.toUpperCase()} TYPE`);
+  return parts.join(" ");
+}
+
+/**
+ * Default printed description for a catalogue line, e.g. "110MM SN8 Ring".
+ * Handles item-style rows (SizeMM=0, the real description lives in SizeInch).
+ */
+export function defaultDescription(row: PriceRow): string {
+  const bits: string[] = [];
+  if (row.sizeMM > 0) {
+    bits.push(`${row.sizeMM}MM`);
+    if (row.sizeInch) bits.push(`(${row.sizeInch})`);
+  } else if (row.sizeInch) {
+    bits.push(row.sizeInch);
+  }
+  if (row.spec) bits.push(row.spec);
+  return bits.join(" ");
+}
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function nextLetter(sections: Section[]): string {
+  const used = sections.filter((s) => s.letter).length;
+  return LETTERS[used] ?? `${used + 1}`;
+}
+
+// --- Initial state -------------------------------------------------------
+
+const EMPTY_CONFIG: Config = {
+  signatories: [],
+  freightOptions: [],
+  paymentOptions: [],
+  termGst: "",
+  termInsurance: "",
+  termDelivery: "",
+  termInspection: "",
+  termUnload: "",
+};
+
+function termsFromConfig(config: Config): Terms {
+  return {
+    freightChoice: config.freightOptions[0] ?? "Included",
+    // Default payment = the 50% preset if present, else first option — spec §5.5.
+    paymentChoice:
+      config.paymentOptions.find((p) => /50%/i.test(p)) ??
+      config.paymentOptions.find((p) => p !== CUSTOM_TOKEN) ??
+      CUSTOM_TOKEN,
+    paymentCustom: "",
+    insurance: config.termInsurance,
+    delivery: config.termDelivery,
+    inspection: config.termInspection,
+    unload: config.termUnload,
+    gst: config.termGst,
+    validity: "",
+  };
+}
+
+export function makeInitialState(config: Config = EMPTY_CONFIG): QuoteState {
+  return {
+    customer: {
+      name: "",
+      kindAttnTitle: "",
+      kindAttnName: "",
+      address: "",
+      city: "",
+      state: "",
+      pincode: "",
+      mobile: "",
+      gst: "",
+      date: todayDDMMYYYY(),
+    },
+    company: "PPF",
+    quoteNumber: "",
+    sections: [],
+    lines: [],
+    terms: termsFromConfig(config),
+    signatory: { choice: "", custom: "" }, // no default — spec §5.6
+    discountByCategory: {},
+    config,
+  };
+}
+
+// --- Actions -------------------------------------------------------------
+
+export type Action =
+  | { type: "SET_CONFIG"; config: Config }
+  | { type: "SET_COMPANY"; company: CompanyKey }
+  | { type: "SET_QUOTE_NUMBER"; value: string }
+  | { type: "RESTORE"; payload: PersistedQuote }
+  | { type: "SET_CUSTOMER"; field: keyof Customer; value: string }
+  | { type: "SET_CUSTOMER_BULK"; patch: Partial<Customer> }
+  | { type: "ADD_LINE"; row: PriceRow; unit: LineItem["unit"]; qty: number }
+  | { type: "ADD_CUSTOM_LINE" }
+  | { type: "UPDATE_LINE"; id: string; patch: Partial<LineItem> }
+  | { type: "DELETE_LINE"; id: string }
+  | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
+  | { type: "SET_SECTION_HEADER"; id: string; header: string }
+  | { type: "SET_TERMS"; patch: Partial<Terms> }
+  | { type: "SET_SIGNATORY"; patch: Partial<Signatory> }
+  | { type: "RESET" };
+
+/**
+ * Set a category's shared discount and apply it to every line in that category
+ * (custom lines all share the CUSTOM_SECTION_ID category, so this covers both).
+ */
+function applyCategoryDiscount(
+  state: QuoteState,
+  category: string,
+  pct: number
+): QuoteState {
+  const clamped = clampDiscount(pct);
+  const lines = state.lines.map((l) =>
+    l.category === category ? { ...l, discountPct: clamped } : l
+  );
+  return {
+    ...state,
+    lines,
+    discountByCategory: { ...state.discountByCategory, [category]: clamped },
+  };
+}
+
+/** Remove sections that no longer have any lines, and re-letter A, B, C... in order. */
+function pruneSections(sections: Section[], lines: LineItem[]): Section[] {
+  const usedIds = new Set(lines.map((l) => l.sectionId));
+  const kept = sections.filter((s) => usedIds.has(s.id));
+  let letterIdx = 0;
+  return kept.map((s) => {
+    if (s.id === CUSTOM_SECTION_ID) return { ...s, letter: "" };
+    const letter = LETTERS[letterIdx] ?? `${letterIdx + 1}`;
+    letterIdx += 1;
+    return { ...s, letter };
+  });
+}
+
+export function quoteReducer(state: QuoteState, action: Action): QuoteState {
+  switch (action.type) {
+    case "SET_CONFIG": {
+      // Refresh config-derived defaults but preserve any work already in progress.
+      const freshTerms = applyCompanyTerms(state.company, termsFromConfig(action.config));
+      return {
+        ...state,
+        config: action.config,
+        terms: state.lines.length === 0 ? freshTerms : { ...freshTerms, ...state.terms },
+      };
+    }
+
+    case "SET_COMPANY":
+      // Switching companies always refreshes Terms to that company's letterhead
+      // defaults — the rep is deliberately re-issuing under a different entity.
+      return {
+        ...state,
+        company: action.company,
+        terms: applyCompanyTerms(action.company, termsFromConfig(state.config)),
+      };
+
+    case "RESTORE":
+      // Defensive defaults: drafts saved before these fields existed won't have them.
+      return {
+        ...state,
+        ...action.payload,
+        company: action.payload.company ?? "PPF",
+        quoteNumber: action.payload.quoteNumber ?? "",
+        discountByCategory: action.payload.discountByCategory ?? {},
+        terms: { ...action.payload.terms, validity: action.payload.terms.validity ?? "" },
+      };
+
+    case "SET_QUOTE_NUMBER":
+      return { ...state, quoteNumber: action.value };
+
+    case "SET_CUSTOMER":
+      return {
+        ...state,
+        customer: { ...state.customer, [action.field]: action.value },
+      };
+
+    case "SET_CUSTOMER_BULK":
+      return {
+        ...state,
+        customer: { ...state.customer, ...action.patch },
+      };
+
+    case "ADD_LINE": {
+      const { row, unit } = action;
+      const key = sectionKeyFor(row);
+      let sections = state.sections;
+      let section = sections.find((s) => s.id === key);
+      if (!section) {
+        section = {
+          id: key,
+          letter: nextLetter(sections),
+          header: defaultSectionHeader(row),
+        };
+        sections = [...sections, section];
+      }
+      const line: LineItem = {
+        id: nextId("line"),
+        isCustom: false,
+        sectionId: key,
+        category: row.category,
+        description: defaultDescription(row),
+        qty: coerceQty(action.qty),
+        unit,
+        listPrice: row.listPricePerUnit,
+        priceUnitBasis: row.priceUnitBasis,
+        odMM: row.odMM,
+        // Inherit the category's already-set discount, if any — spec §5.4 extension:
+        // a category's discount stays the same across all its products.
+        discountPct: state.discountByCategory[row.category] ?? 0,
+      };
+      return { ...state, sections, lines: [...state.lines, line] };
+    }
+
+    case "ADD_CUSTOM_LINE": {
+      let sections = state.sections;
+      if (!sections.find((s) => s.id === CUSTOM_SECTION_ID)) {
+        sections = [
+          ...sections,
+          { id: CUSTOM_SECTION_ID, letter: "", header: "ADDITIONAL ITEMS" },
+        ];
+      }
+      const line: LineItem = {
+        id: nextId("custom"),
+        isCustom: true,
+        sectionId: CUSTOM_SECTION_ID,
+        category: CUSTOM_SECTION_ID,
+        description: "",
+        qty: 1,
+        unit: "NOS",
+        listPrice: 0,
+        // Legacy default: if the rep manually switches this to LENGTH, it behaves
+        // like the original hardcoded ×6 (custom lines have no catalogue basis).
+        priceUnitBasis: "PER_LENGTH_6M",
+        discountPct: state.discountByCategory[CUSTOM_SECTION_ID] ?? 0,
+      };
+      return { ...state, sections, lines: [...state.lines, line] };
+    }
+
+    case "UPDATE_LINE": {
+      const { discountPct, ...rest } = action.patch;
+      const patch: Partial<LineItem> = { ...rest };
+      if (patch.qty !== undefined) patch.qty = coerceQty(patch.qty);
+
+      let nextState = state;
+      if (discountPct !== undefined) {
+        const line = state.lines.find((l) => l.id === action.id);
+        if (line) {
+          // A discount edit on any single line applies to its whole category —
+          // all products in a category always share one discount value.
+          nextState = applyCategoryDiscount(state, line.category, discountPct);
+        }
+      }
+      const lines = nextState.lines.map((l) =>
+        l.id === action.id ? { ...l, ...patch } : l
+      );
+      return { ...nextState, lines };
+    }
+
+    case "DELETE_LINE": {
+      const lines = state.lines.filter((l) => l.id !== action.id);
+      return { ...state, lines, sections: pruneSections(state.sections, lines) };
+    }
+
+    case "SET_CATEGORY_DISCOUNT":
+      return applyCategoryDiscount(state, action.category, action.pct);
+
+    case "SET_SECTION_HEADER": {
+      const sections = state.sections.map((s) =>
+        s.id === action.id ? { ...s, header: action.header } : s
+      );
+      return { ...state, sections };
+    }
+
+    case "SET_TERMS":
+      return { ...state, terms: { ...state.terms, ...action.patch } };
+
+    case "SET_SIGNATORY":
+      return { ...state, signatory: { ...state.signatory, ...action.patch } };
+
+    case "RESET":
+      return makeInitialState(state.config);
+
+    default:
+      return state;
+  }
+}
+
+// --- Selectors -----------------------------------------------------------
+
+/** Distinct non-custom categories currently used in the quote, in first-seen order. */
+export function categoriesInQuote(lines: LineItem[]): string[] {
+  const seen: string[] = [];
+  for (const l of lines) {
+    if (!l.isCustom && !seen.includes(l.category)) seen.push(l.category);
+  }
+  return seen;
+}
+
+/** The effective, resolved signatory name (or "" if none chosen). */
+export function resolvedSignatory(sig: Signatory): string {
+  if (sig.choice === CUSTOM_TOKEN) return sig.custom.trim();
+  return sig.choice.trim();
+}
+
+/** The resolved freight string for printing. */
+export function resolvedFreight(terms: Terms): string {
+  return terms.freightChoice;
+}
+
+/** The resolved payment string for printing. */
+export function resolvedPayment(terms: Terms): string {
+  if (terms.paymentChoice === CUSTOM_TOKEN) return terms.paymentCustom.trim();
+  return terms.paymentChoice;
+}
+
+export type Validation = {
+  ok: boolean;
+  missing: string[];
+};
+
+/** Generate is allowed only when name+address+pincode filled, >=1 line, signatory chosen. §5.8 */
+export function validateForGenerate(state: QuoteState): Validation {
+  const missing: string[] = [];
+  if (!state.customer.name.trim()) missing.push("Customer name");
+  if (!state.customer.address.trim()) missing.push("Address");
+  if (!state.customer.pincode.trim()) missing.push("Pincode");
+  if (state.lines.length === 0) missing.push("At least one line item");
+  if (!resolvedSignatory(state.signatory)) missing.push("Signatory");
+  return { ok: missing.length === 0, missing };
+}

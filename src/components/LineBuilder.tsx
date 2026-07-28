@@ -1,0 +1,301 @@
+import { useEffect, useMemo, useState } from "react";
+import type { PriceRow, LineItem, LineUnit } from "../data/types";
+import {
+  categoryBrand,
+  categoryLabel,
+  fieldValue,
+  getCategoryConfig,
+  referenceLabel,
+  referenceValue,
+  type BrandKey,
+  type DropdownField,
+} from "../data/categoryConfig";
+import { netBasic, coerceQty } from "../lib/pricing";
+import { money } from "../lib/format";
+
+type Props = {
+  prices: PriceRow[];
+  brand: BrandKey;
+  onAdd: (row: PriceRow, unit: LineItem["unit"], qty: number) => void;
+  onAddCustom: () => void;
+};
+
+const STD = "(standard)";
+
+const DEFAULT_FIELD_LABELS: Record<DropdownField, string> = {
+  productFamily: "Product type",
+  sizeMM: "Size",
+  sizeInch: "Size",
+  spec: "Spec / class",
+  joint: "Type",
+};
+
+// A few categories need a friendlier label than the generic per-field default.
+const FIELD_LABEL_OVERRIDES: Record<string, string> = {
+  "PP_COMP_FITTING:sizeInch": "Item",
+  "MDPE_SADDLE:productFamily": "Item",
+  "MDPE_SADDLE:spec": "Type",
+  "MDPE_SADDLE:sizeInch": "Size",
+  "CASING:sizeMM": "Nominal Dia (DN)",
+  "CASING:spec": "Class",
+  "ASTM:sizeInch": "Size (inch)",
+  "ASTM:spec": "SCH",
+  "DWC_DRAIN:sizeMM": "ID",
+  "DWC_ELEC:sizeMM": "ID",
+  "PPH:spec": "Spec / class",
+  "SPECTRA_CPVC_FITTING:productFamily": "Item",
+  "SPECTRA_UPVC_FITTING:productFamily": "Item",
+  "SPECTRA_SWR_FITTING:productFamily": "Item",
+  "SPECTRA_PVC_FITTING:productFamily": "Item",
+};
+
+function fieldLabel(category: string, field: DropdownField): string {
+  return FIELD_LABEL_OVERRIDES[`${category}:${field}`] ?? DEFAULT_FIELD_LABELS[field];
+}
+
+function distinct<T>(arr: T[]): T[] {
+  return Array.from(new Set(arr));
+}
+
+// Whenever a sizeMM option's rows also carry a (single, consistent) inch size,
+// show it alongside — e.g. "20 MM / 1/2"" — so the rep doesn't have to guess.
+function optionLabel(field: DropdownField, value: string, rowsAtThisLevel: PriceRow[]): string {
+  if (field === "sizeMM") {
+    const inches = distinct(
+      rowsAtThisLevel.filter((r) => String(r.sizeMM) === value && r.sizeInch).map((r) => r.sizeInch)
+    );
+    const suffix = inches.length === 1 ? ` / ${inches[0]}` : "";
+    return `${value} MM${suffix}`;
+  }
+  return value || STD;
+}
+
+export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props) {
+  const [category, setCategory] = useState("");
+  const [selections, setSelections] = useState<Partial<Record<DropdownField, string>>>(
+    {}
+  );
+  const [unit, setUnit] = useState<LineUnit>("MTR");
+  const [qty, setQty] = useState("1");
+
+  const config = category ? getCategoryConfig(category) : undefined;
+  const dropdowns = useMemo(() => config?.dropdowns ?? [], [config]);
+
+  const categories = useMemo(
+    () => distinct(prices.map((p) => p.category)).filter((c) => categoryBrand(c) === brand),
+    [prices, brand]
+  );
+
+  // Switching catalogues clears any in-progress selection from the other one
+  // (already-added lines are untouched — this only resets the picker).
+  useEffect(() => {
+    setCategory("");
+    setSelections({});
+    setUnit("MTR");
+    setQty("1");
+  }, [brand]);
+
+  // For each declared dropdown field, the options available given category + every
+  // prior field's current selection (cascading, same mechanism for every category).
+  // `rows` is the candidate set at that level (before this field's own selection is
+  // applied) — used to decorate sizeMM options with their inch equivalent, if any.
+  const dropdownOptions = useMemo(() => {
+    if (!category)
+      return [] as { field: DropdownField; options: string[]; rows: PriceRow[] }[];
+    const results: { field: DropdownField; options: string[]; rows: PriceRow[] }[] = [];
+    let filtered = prices.filter((p) => p.category === category);
+    for (const field of dropdowns) {
+      let opts = distinct(filtered.map((p) => fieldValue(p, field)));
+      if (field === "sizeMM") opts = opts.sort((a, b) => Number(a) - Number(b));
+      results.push({ field, options: opts, rows: filtered });
+      const val = selections[field];
+      if (val) filtered = filtered.filter((p) => fieldValue(p, field) === val);
+    }
+    return results;
+  }, [prices, category, dropdowns, selections]);
+
+  // Once every dropdown has a value, this narrows to exactly one price row.
+  const matched = useMemo(() => {
+    if (!category) return undefined;
+    let filtered = prices.filter((p) => p.category === category);
+    for (const field of dropdowns) {
+      const val = selections[field];
+      if (val) filtered = filtered.filter((p) => fieldValue(p, field) === val);
+    }
+    return filtered.length === 1 ? filtered[0] : undefined;
+  }, [prices, category, dropdowns, selections]);
+
+  // Auto-select the only option at each level so the sales team doesn't have to
+  // open a dropdown that has a single choice — cascades one level per render.
+  useEffect(() => {
+    for (const { field, options } of dropdownOptions) {
+      const current = selections[field];
+      if (!current) {
+        if (options.length === 1) {
+          setSelections((prev) => ({ ...prev, [field]: options[0] }));
+        }
+        return;
+      }
+    }
+  }, [dropdownOptions, selections]);
+
+  function chooseCategory(c: string) {
+    setCategory(c);
+    setSelections({});
+    const cfg = getCategoryConfig(c);
+    setUnit((cfg?.unitOptions[0] as LineUnit) ?? "MTR");
+    setQty("1");
+  }
+
+  // Choosing a field clears every field after it (cascade reset).
+  function chooseField(index: number, value: string) {
+    setSelections((prev) => {
+      const next: Partial<Record<DropdownField, string>> = {};
+      for (let i = 0; i < index; i++) next[dropdowns[i]] = prev[dropdowns[i]];
+      next[dropdowns[index]] = value;
+      return next;
+    });
+  }
+
+  const unitOptions = config?.unitOptions ?? [];
+  const unitNeedsChoice = unitOptions.length > 1;
+
+  const previewQty = coerceQty(Number(qty));
+  const previewLineTotal = matched
+    ? netBasic(matched.listPricePerUnit, unit, 0, matched.priceUnitBasis, matched.category) *
+      previewQty
+    : 0;
+
+  const ready = matched != null;
+
+  function resetForm() {
+    setCategory("");
+    setSelections({});
+    setUnit("MTR");
+    setQty("1");
+  }
+
+  function add() {
+    if (!matched) return;
+    onAdd(matched, unit, coerceQty(Number(qty)));
+    resetForm(); // ready for the next entry
+  }
+
+  return (
+    <div className="card">
+      <h2>Add line item</h2>
+      <div className="grid3">
+        <label className="field">
+          Category
+          <select value={category} onChange={(e) => chooseCategory(e.target.value)}>
+            <option value="">— select —</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {categoryLabel(c)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {dropdowns.map((field, index) => {
+          const { options, rows } = dropdownOptions[index] ?? { options: [], rows: [] };
+          const needsChoice = options.length > 1;
+          const value = selections[field] ?? "";
+          const disabled = index > 0 && !selections[dropdowns[index - 1]];
+          return (
+            <label className="field" key={field}>
+              {fieldLabel(category, field)}
+              <select
+                value={value}
+                onChange={(e) => chooseField(index, e.target.value)}
+                disabled={disabled || !needsChoice}
+              >
+                {needsChoice ? (
+                  <>
+                    <option value="">— select —</option>
+                    {options.map((o) => (
+                      <option key={o} value={o}>
+                        {optionLabel(field, o, rows)}
+                      </option>
+                    ))}
+                  </>
+                ) : (
+                  <option value={value}>{optionLabel(field, value, rows)}</option>
+                )}
+              </select>
+            </label>
+          );
+        })}
+
+        <label className="field">
+          Unit
+          <select
+            value={unit}
+            onChange={(e) => setUnit(e.target.value as LineUnit)}
+            disabled={!unitNeedsChoice}
+          >
+            {unitNeedsChoice ? (
+              unitOptions.map((u) => (
+                <option key={u} value={u}>
+                  {u === "LENGTH" ? "LENGTH" : u}
+                </option>
+              ))
+            ) : (
+              <option value={unit}>{unit || "—"}</option>
+            )}
+          </select>
+        </label>
+
+        <label className="field">
+          Qty
+          <input
+            type="number"
+            min={1}
+            step={1}
+            className="qty"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            style={{ width: "100%", textAlign: "left" }}
+          />
+        </label>
+      </div>
+
+      <div className="live-preview" style={{ marginTop: 12 }}>
+        {matched ? (
+          <>
+            <span>
+              List price: <strong>{money(matched.listPricePerUnit)}</strong> / {matched.unit}
+            </span>
+            {config?.referenceFields.map((field) => {
+              const value = referenceValue(matched, field);
+              if (!value) return null;
+              return (
+                <span key={field}>
+                  {referenceLabel(category, field)}: <strong>{value}</strong>
+                </span>
+              );
+            })}
+            <span>
+              Line total @ 0% discount: <strong>{money(previewLineTotal)}</strong>
+            </span>
+          </>
+        ) : (
+          <span style={{ color: "var(--muted)" }}>
+            {category
+              ? "Select the remaining fields to see the price."
+              : "Select a category to begin."}
+          </span>
+        )}
+      </div>
+
+      <div className="btn-row" style={{ marginTop: 12 }}>
+        <button className="primary" onClick={add} disabled={!ready}>
+          + Add line
+        </button>
+        <button className="ghost" onClick={onAddCustom}>
+          + Add custom line
+        </button>
+      </div>
+    </div>
+  );
+}

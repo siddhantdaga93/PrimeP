@@ -1,0 +1,16 @@
+node_modules
+dist
+dist-ssr
+*.local
+.DS_Store
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+
+# Secrets — never commit. .env.example is tracked as documentation.
+.env
+.env.*
+!.env.example
+
+# Deploy tooling
+.vercel

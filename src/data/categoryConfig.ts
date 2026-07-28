@@ -1,0 +1,383 @@
+// Category configuration — SCHEMA_EXTENSION_v2.md §4.
+// Each category declares which dropdown fields it needs (in order), what unit
+// options it allows, and which fields (if any) are shown read-only for reference
+// once a row is matched. LineBuilder renders exactly these — adding a category
+// here needs no code change. Every field below must be verified against that
+// category's actual source price list, never inherited from a similar-looking
+// category (that's how ASTM ended up with a phantom LENGTH unit and a reversed
+// pick order, and Casing silently lost its Nominal Dia column).
+import type { LineUnit, PriceRow } from "./types";
+
+export type DropdownField = "productFamily" | "sizeMM" | "sizeInch" | "spec" | "joint";
+
+// Reference-only fields can include everything a dropdown can, plus odMM (which is
+// never a pickable filter — just a number carried on the matched row), and the
+// trading catalogue's std-packing columns (Packet/Box).
+export type ReferenceField = DropdownField | "odMM" | "standard" | "packet" | "box";
+
+// Which catalogue a category belongs to — PPF's own manufactured range, or a
+// traded/resold brand (e.g. Spectra). Purely a browsing split (BrandTabs
+// filters the Category dropdown by this); it's independent of the issuing
+// Company on the printed quote (any company can in principle issue a traded
+// line). Defaults to "PPF" so every pre-existing category needs no change.
+export type BrandKey = "PPF" | "SPECTRA";
+
+export type CategoryConfig = {
+  category: string;
+  label: string;
+  brand?: BrandKey;
+  dropdowns: DropdownField[]; // ordered; each filters the price rows
+  unitOptions: LineUnit[]; // e.g. ["MTR","LENGTH"] or ["NOS"] — verified per source list
+  referenceFields: ReferenceField[]; // read-only, shown once matched, in order
+};
+
+export const BRAND_OPTIONS: { key: BrandKey; label: string }[] = [
+  { key: "PPF", label: "PPF" },
+  { key: "SPECTRA", label: "Spectra" },
+];
+
+export const CATEGORY_CONFIGS: CategoryConfig[] = [
+  // --- Original v1 categories ---
+  {
+    category: "HDPE",
+    label: "HDPE Pipe",
+    // Verified against "PRIME HDPE Pipes - PE100/PE80" price lists: Rs./mtr only,
+    // no length convention. Family (PE80/PE100) picked first, then SDR/PN class,
+    // then Size.
+    dropdowns: ["productFamily", "spec", "sizeMM"],
+    unitOptions: ["MTR"],
+    referenceFields: [],
+  },
+  {
+    category: "UGD_FOAM",
+    label: "uPVC UGD FOAM CORE DRAIN PIPES",
+    // Verified against "PRIME uPVC UGD Foam Core Drain Pipes AS PER IS:16098-Part
+    // II": Rs./mtr only, no length convention. Spec/class (SN4/SN8 x
+    // Pasting/Ring) picked first, then Size.
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["MTR"],
+    referenceFields: [],
+  },
+  {
+    category: "UGD_SOLID",
+    label: "uPVC UGD SOLID WALL DRAIN PIPES",
+    // Verified against "PRIME uPVC UGD Solid Wall Drain Pipes AS PER IS:15328":
+    // Rs./mtr only, no length convention. Spec/class (SN4/SN8 x Pasting/Ring)
+    // picked first, then Size.
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["MTR"],
+    referenceFields: [],
+  },
+  {
+    category: "PVC_AGRI",
+    label: "PVC Agri Pipe",
+    // Verified against "PRIME PVC Agri Pipes as Per IS:4985": Rs./mtr only, no
+    // length convention. Spec/class (Kg rating x Pasting/Ring) picked first,
+    // then Size.
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["MTR"],
+    referenceFields: [],
+  },
+  {
+    category: "PPR",
+    label: "PPR-C Pipe",
+    // Verified against the PPR price list: Rs./mtr only, no length convention.
+    dropdowns: ["productFamily", "sizeMM", "spec"],
+    unitOptions: ["MTR"],
+    referenceFields: [],
+  },
+  {
+    category: "PPR_FITTING",
+    label: "PPR Fitting",
+    dropdowns: ["productFamily", "sizeMM"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "PPR_THREADED",
+    label: "PPR Threaded Fitting",
+    // Verified against the PPR Threaded Fittings price list: there is no
+    // separate spec/class — just a size, shown as "mm x inch" (e.g.
+    // "20mm x 1/2""), since one mm size can pair with more than one thread
+    // size (25mm pairs with both 1/2" and 3/4"). Stored as one descriptive
+    // SizeInch string, SizeMM left at 0 — same item-style pattern as
+    // MDPE_SADDLE / the Spectra *_FITTING categories.
+    dropdowns: ["productFamily", "sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "PPR_REDUCING",
+    label: "PPR Reducing Fitting",
+    // Verified against the PPR Reducing Fitting price list: there is no
+    // separate spec/class — just a compound size (e.g. "25 x 20mm"), stored
+    // as one descriptive SizeInch string, SizeMM left at 0 — same item-style
+    // pattern as PPR_THREADED.
+    dropdowns: ["productFamily", "sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "PPR_SADDLE",
+    label: "PPR Weld Saddle",
+    // Verified against the PPR Threaded Weld Saddle price list: same
+    // "mm x inch" size format as PPR_THREADED (e.g. "63mm x 1/2""), no
+    // separate spec/class. Stored as one descriptive SizeInch string,
+    // SizeMM left at 0.
+    dropdowns: ["productFamily", "sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+
+  // --- Schema v2 new categories ---
+  {
+    category: "ASTM",
+    label: "uPVC ASTM D",
+    // Verified against "PRIME uPVC ASTM D PL.pdf": a Size(inch) × SCH(40/80) matrix,
+    // quoted Rs./mtr ONLY — no length-quoting convention for this list.
+    dropdowns: ["spec", "sizeInch"], // SCH picked first, then Size
+    unitOptions: ["MTR"],
+    referenceFields: [],
+  },
+  {
+    category: "DWC_DRAIN",
+    label: "DWC Drainage Pipe",
+    // Verified against "DWC PL 01 07 2022.pdf": quoted Rs./mtr only, no length
+    // convention. Spec (SN4/SN8) picked first, then ID; OD is reference-only.
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["MTR"],
+    referenceFields: ["odMM"],
+  },
+  {
+    category: "DWC_ELEC",
+    label: "DWC Electrical Pipe",
+    dropdowns: ["sizeMM"],
+    unitOptions: ["MTR"],
+    referenceFields: ["odMM"],
+  },
+  {
+    category: "CASING",
+    label: "uPVC Threaded Casing",
+    // Verified against "PRIME uPVC Casing pipe Price List...pdf": table columns are
+    // Size(inch) | Nominal Dia(DN) | OD(mm) | CS rate | CM rate. The rep picks by
+    // Nominal Dia (the technical spec on a PO); Size-in-Inches and OD both show as
+    // reference once matched.
+    dropdowns: ["sizeMM", "spec"], // Nominal Dia (DN) first, then CS/CM class
+    unitOptions: ["LENGTH"],
+    referenceFields: ["sizeInch", "odMM"],
+  },
+  {
+    category: "PPH",
+    label: "PPH Pipe",
+    // Verified against the PPH price list: Rs./mtr only, no length convention.
+    // Spec/class (PN10/16/20) picked first, then Size.
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["MTR"],
+    referenceFields: [],
+  },
+  {
+    category: "PPH_FITTING",
+    label: "PPH Fitting",
+    dropdowns: ["productFamily", "sizeMM"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "PP_COMP_FITTING",
+    label: "PP Compression Fitting",
+    dropdowns: ["sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "MDPE_PIPE",
+    label: "MDPE Pipe PE80",
+    // Verified against the MDPE Pipe PE80 price list: Rs./mtr only, no length
+    // convention. Spec/class (PN12.5/PN16) picked first, then Size.
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["MTR"],
+    referenceFields: [],
+  },
+  {
+    category: "MDPE_SADDLE",
+    label: "PP Service Saddle",
+    // Verified against the PP Service Saddle table: Item -> Type (Plastic/Brass) ->
+    // Size. Colour ("BLUE/BLACK") is its own column in the source, constant across
+    // every row — stored in Joint and shown as a reference, not a pickable field.
+    dropdowns: ["productFamily", "spec", "sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: ["joint"],
+  },
+
+  // --- Spectra (traded brand) ---
+  {
+    category: "SPECTRA_CPVC_PIPE",
+    label: "CPVC Pipe",
+    brand: "SPECTRA",
+    // Verified against the Spectra CPVC Pipes price list: Rate is per PIECE (a
+    // fixed 3m or 5m length, confirmed by the ratio between each size's 3MTR
+    // and 5MTR rate tracking 3:5, and by the "Pc/Bundle" packing column) — not
+    // a running-metre rate. SDR class + length picked together as one Spec
+    // value (no real source table splits them further), then Size.
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "SPECTRA_CPVC_FITTING",
+    label: "CPVC Fitting",
+    brand: "SPECTRA",
+    // Verified against the Spectra CPVC Fittings price list (Elbow 90/45, Tee,
+    // Coupler, End Cap, Union, Tank Connectors, FTA, MTA, Cross Tee, Metal
+    // Clamp, the Brass-insert range, Reducer/Reducing Bush/Reducing Tee,
+    // Transition Bush, Step Over Bend, Long Bend, Ball Valve, Non-Return/
+    // Concealed Valve, End Plug, Teflon Tape, Mixer Holder, Solvent — all one
+    // flat trading list, one Item dropdown). Size varies in shape per item
+    // (single, e.g. 3/4"/20mm; reducing, e.g. 1"x3/4"/25x20mm; or non-pipe,
+    // e.g. Solvent's 59/118/237ml) so it's stored as one descriptive SizeInch
+    // string showing both inch and mm together, with SizeMM left at 0 — same
+    // pattern as MDPE_SADDLE's item-style rows. Packet/Box are reference-only
+    // (never affect pricing).
+    dropdowns: ["productFamily", "sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: ["packet", "box"],
+  },
+  {
+    category: "SPECTRA_UPVC_PIPE",
+    label: "UPVC Pipe",
+    brand: "SPECTRA",
+    // Verified against the Spectra UPVC Pipes price list (SCH-40/SCH-80/
+    // Plumbing, each in 3MTR and 6MTR): Rate is per PIECE, confirmed by the
+    // exact 3MTR:6MTR = 1:2 ratio on every row. Spec+length picked together as
+    // one value, then Size. The Plumbing table genuinely only has 3 sizes
+    // (1/2",3/4",1") — confirmed with the source, not a cut-off screenshot.
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "SPECTRA_UPVC_FITTING",
+    label: "UPVC Fitting",
+    brand: "SPECTRA",
+    // Verified against the Spectra UPVC Fittings price list — same flat
+    // one-Item-dropdown structure as SPECTRA_CPVC_FITTING (Elbow 90/45, Tee,
+    // Coupler, End Cap, End Plug, Tank Connectors, Union, Concealed Valve,
+    // FTA, MTA, Cross Tee, the Brass-insert range, Solvent, Reducer/Reducing
+    // Tee/Reducing Bush, Long Bend, Step Over Bend, Ball Valve, Metal Clamp,
+    // Non-Return Valve). Size stored as one descriptive SizeInch string
+    // (inch and mm together); Packet/Box reference-only.
+    dropdowns: ["productFamily", "sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: ["packet", "box"],
+  },
+  {
+    category: "SPECTRA_SWR_PIPE",
+    label: "SWR Pipe",
+    brand: "SPECTRA",
+    // Verified against the Spectra SWR Pipes (Ring Socket + Pasting Socket)
+    // price lists: Rate is per PIECE, confirmed by the exact 3MTR:6MTR = 1:2
+    // ratio on every row. Ring Socket comes in Single/Double socket x Type
+    // A/B; Pasting Socket only in Plain socket x Type A/B — all folded into
+    // one Spec value together with length, then Size (75/90/110/160mm).
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "SPECTRA_SWR_FITTING",
+    label: "SWR Fitting",
+    brand: "SPECTRA",
+    // Verified against the Spectra SWR Ring Socket Fittings + Pasting Socket
+    // Fittings price lists. Same flat one-Item-dropdown structure as the
+    // other *_FITTING categories, but Ring and Pasting are genuinely
+    // different product ranges here (not just a joint variant of the same
+    // item — e.g. Duo-Rings/Rubber Lubricant only exist for Ring Socket;
+    // Nahani/P/S/Multi-Floor/Q Trap, Vent Cowl, Round Jali, Door Cap, Back
+    // Flow Valve, PVC Solvent only for Pasting Socket), so items that exist
+    // in both sheets are suffixed "(Ring Socket)"/"(Pasting Socket)" to stay
+    // unambiguous in one list; items unique to one sheet keep a plain name.
+    dropdowns: ["productFamily", "sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: ["packet", "box"],
+  },
+  {
+    category: "SPECTRA_PVC_PIPE",
+    label: "PVC Pipe",
+    brand: "SPECTRA",
+    // Verified against the Spectra "PVC PIPES" class table (Class 1–5,
+    // Plumbing, Cold Water SDR11 — Non-ISI has zero populated rows in this
+    // table, confirmed with the user). No length/packing column is stated
+    // anywhere, so it's Rs./metre (PER_METER), same convention as the
+    // original PPF PVC Agri Pipe list. Class picked as one Spec value, then
+    // Size (Cold Water only spans 3/4"–4", the range it's actually sold in).
+    dropdowns: ["spec", "sizeMM"],
+    unitOptions: ["MTR"],
+    referenceFields: [],
+  },
+  {
+    category: "SPECTRA_PVC_FITTING",
+    label: "PVC Fitting",
+    brand: "SPECTRA",
+    // Verified against the Spectra PVC Fittings + PVC Fabricated Fittings
+    // price lists — same flat one-Item-dropdown structure as the other
+    // *_FITTING categories (injection-moulded and fabricated ranges share one
+    // list; fabricated items already carry their own KG-class suffix in the
+    // name, e.g. "Coupler 4KG", so no name collides with the moulded range).
+    // Size stored as one descriptive SizeInch string; Packet/Box reference-only.
+    dropdowns: ["productFamily", "sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: ["packet", "box"],
+  },
+];
+
+const CONFIG_BY_CATEGORY = new Map(CATEGORY_CONFIGS.map((c) => [c.category, c]));
+
+export function getCategoryConfig(category: string): CategoryConfig | undefined {
+  return CONFIG_BY_CATEGORY.get(category);
+}
+
+export function categoryLabel(category: string): string {
+  return CONFIG_BY_CATEGORY.get(category)?.label ?? category;
+}
+
+export function categoryBrand(category: string): BrandKey {
+  return CONFIG_BY_CATEGORY.get(category)?.brand ?? "PPF";
+}
+
+/** Field getter that copes with sizeMM being numeric while the rest are strings. */
+export function fieldValue(row: PriceRow, field: DropdownField): string {
+  return field === "sizeMM" ? String(row.sizeMM) : row[field] ?? "";
+}
+
+const REFERENCE_LABELS: Record<ReferenceField, string> = {
+  productFamily: "Product type",
+  sizeMM: "Nominal Dia",
+  sizeInch: "Size",
+  spec: "Spec",
+  joint: "Joint",
+  odMM: "OD",
+  standard: "Standard",
+  packet: "Packet",
+  box: "Box",
+};
+
+// A few categories repurpose a generic field for something more specific.
+const REFERENCE_LABEL_OVERRIDES: Record<string, string> = {
+  "MDPE_SADDLE:joint": "Colour",
+};
+
+export function referenceLabel(category: string, field: ReferenceField): string {
+  return REFERENCE_LABEL_OVERRIDES[`${category}:${field}`] ?? REFERENCE_LABELS[field];
+}
+
+/** Read-only display value for a reference field on a matched row. */
+export function referenceValue(row: PriceRow, field: ReferenceField): string {
+  switch (field) {
+    case "sizeMM":
+      return row.sizeMM > 0 ? `${row.sizeMM}mm` : "";
+    case "odMM":
+      return row.odMM ? `${row.odMM}mm` : "";
+    default:
+      return row[field] ?? "";
+  }
+}

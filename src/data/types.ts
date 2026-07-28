@@ -1,0 +1,59 @@
+// Core data model — see build spec §2 and SCHEMA_EXTENSION_v2.md.
+
+export type BaseUnit = "MTR" | "NOS" | "LTR";
+export type LineUnit = "MTR" | "LENGTH" | "NOS" | "LTR";
+
+// How a row's list price maps to a sellable unit — schema v2 §2/§3.
+export type PriceUnitBasis =
+  | "PER_METER" // price is per metre; LENGTH multiplies by the category's standard length
+  | "PER_LENGTH_6M" // price is per a fixed 6m length; LENGTH factor = 6
+  | "PER_LENGTH_10FT" // price already covers a whole 10ft length; LENGTH factor = 1 (never re-multiply)
+  | "PER_PIECE"; // price is per NOS/LTR piece; factor always 1
+
+export type PriceRow = {
+  category: string; // e.g. "UGD_FOAM"
+  productFamily: string; // e.g. "uPVC UGD Foam Core"
+  sizeMM: number; // 110 (0 when the row is identified by sizeInch/spec text instead)
+  odMM?: number; // outer diameter, reference-only, when a product quotes both ID and OD
+  sizeInch: string; // "" if none
+  spec: string; // e.g. "SN8 Ring"  ("" = standard)
+  joint: string; // e.g. "Ring"
+  standard: string; // e.g. "IS16098-2"
+  unit: BaseUnit; // base unit of the list price
+  priceUnitBasis: PriceUnitBasis;
+  listPricePerUnit: number; // per MTR for pipes, per NOS for fittings
+  source: string;
+  packet?: string; // std packing, reference-only — e.g. "50x4" (CPVC Fitting trading catalogue)
+  box?: string; // std packing, reference-only — e.g. "200" (pieces per box)
+};
+
+export type LineItem = {
+  id: string;
+  isCustom: boolean;
+  sectionId: string; // groups lines under a lettered header (see §6)
+  category: string; // category key (used for category-discount grouping)
+  description: string; // printed text, e.g. "110MM SN8"
+  qty: number; // >= 1 integer
+  unit: LineUnit;
+  listPrice: number; // per-unit list price (from sheet, or manual for custom)
+  priceUnitBasis: PriceUnitBasis; // drives the LENGTH factor — schema v2 §3
+  odMM?: number; // carried through for reference only; never affects pricing
+  discountPct: number; // 0..100 (all lines of the same category always share one value)
+};
+
+export type Section = {
+  id: string;
+  letter: string; // "A", "B", ... ("" when ungrouped/custom-only)
+  header: string;
+};
+
+export type Config = {
+  signatories: string[];
+  freightOptions: string[];
+  paymentOptions: string[];
+  termGst: string;
+  termInsurance: string;
+  termDelivery: string;
+  termInspection: string;
+  termUnload: string;
+};
