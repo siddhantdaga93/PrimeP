@@ -9,7 +9,12 @@
 // updated Google Sheet — without redeploying this function.
 import Anthropic from "@anthropic-ai/sdk";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { SYSTEM_PROMPT, PARSE_TOOL } from "./_prompt";
+// Extension required: Vercel compiles this file straight to plain Node ESM
+// rather than bundling, and this project's package.json has "type": "module",
+// so Node's native ESM resolver needs the real .js filename — an extension-less
+// specifier here crashed the deployed function with a module-not-found error
+// invisible from the response (it read as a bare "FUNCTION_INVOCATION_FAILED").
+import { SYSTEM_PROMPT, PARSE_TOOL } from "./_prompt.js";
 
 const MODEL = process.env.PARSE_MODEL ?? "claude-haiku-4-5-20251001";
 
