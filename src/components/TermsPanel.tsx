@@ -6,9 +6,11 @@ type Props = {
   config: Config;
   terms: Terms;
   onChange: (patch: Partial<Terms>) => void;
+  notes: string;
+  onNotesChange: (value: string) => void;
 };
 
-export default function TermsPanel({ config, terms, onChange }: Props) {
+export default function TermsPanel({ config, terms, onChange, notes, onNotesChange }: Props) {
   const paymentIsCustom = terms.paymentChoice === CUSTOM_TOKEN;
 
   return (
@@ -97,6 +99,16 @@ export default function TermsPanel({ config, terms, onChange }: Props) {
           <input value={terms.gst} onChange={(e) => onChange({ gst: e.target.value })} />
         </label>
       </div>
+
+      <label className="field" style={{ marginTop: 12 }}>
+        Note <span className="optional">(optional — prints below the item table)</span>
+        <textarea
+          rows={2}
+          value={notes}
+          onChange={(e) => onNotesChange(e.target.value)}
+          placeholder="e.g. Rates valid for material available in stock only."
+        />
+      </label>
     </div>
   );
 }

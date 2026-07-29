@@ -86,6 +86,7 @@ export default function App() {
       signatory: state.signatory,
       discountByCategory: state.discountByCategory,
       additionalDiscountPct: state.additionalDiscountPct,
+      notes: state.notes,
     });
   }, [state]);
 
@@ -215,6 +216,7 @@ export default function App() {
             terms={resolvedTerms}
             signatoryName={signatoryName}
             quoteNumber={state.quoteNumber}
+            notes={state.notes}
             onUpdateLine={(id, patch) => dispatch({ type: "UPDATE_LINE", id, patch })}
             onDeleteLine={(id) => dispatch({ type: "DELETE_LINE", id })}
           />
@@ -343,6 +345,8 @@ export default function App() {
             config={state.config}
             terms={state.terms}
             onChange={(patch) => dispatch({ type: "SET_TERMS", patch })}
+            notes={state.notes}
+            onNotesChange={(value) => dispatch({ type: "SET_NOTES", value })}
           />
         </div>
       </div>

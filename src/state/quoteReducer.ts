@@ -52,6 +52,9 @@ export type QuoteState = {
    * "AFTER 10% ADDITIONAL DISCOUNT" on the Minimines quote.
    */
   additionalDiscountPct: number;
+  /** Free-text note printed below the item table, e.g. a delivery caveat or an
+   * offer that's specific to this one quote. Blank prints nothing. */
+  notes: string;
   config: Config;
 };
 
@@ -170,6 +173,7 @@ export function makeInitialState(config: Config = EMPTY_CONFIG): QuoteState {
     signatory: { choice: "", custom: "" }, // no default — spec §5.6
     discountByCategory: {},
     additionalDiscountPct: 0,
+    notes: "",
     config,
   };
 }
@@ -200,6 +204,7 @@ export type Action =
   | { type: "DELETE_LINE"; id: string }
   | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
   | { type: "SET_ADDITIONAL_DISCOUNT"; pct: number }
+  | { type: "SET_NOTES"; value: string }
   | { type: "SET_SECTION_HEADER"; id: string; header: string }
   | { type: "SET_TERMS"; patch: Partial<Terms> }
   | { type: "SET_SIGNATORY"; patch: Partial<Signatory> }
@@ -373,6 +378,9 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
 
     case "SET_ADDITIONAL_DISCOUNT":
       return { ...state, additionalDiscountPct: clampDiscount(action.pct) };
+
+    case "SET_NOTES":
+      return { ...state, notes: action.value };
 
     case "SET_SECTION_HEADER": {
       const sections = state.sections.map((s) =>

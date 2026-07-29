@@ -715,6 +715,7 @@ button.block {
   font-weight: bold;
   text-align: center;
   font-size: 10px;
+  white-space: nowrap;
 }
 .q-items td.c {
   text-align: center;
@@ -750,7 +751,22 @@ button.block {
 .q-items td.r .q-edit-num {
   text-align: right;
 }
+/* The delete button floats outside the Amount cell rather than living in its own
+   table column — an extra column meant every non-item row (totals, section
+   headers, spacers) had to remember to span it too, and the ones that didn't
+   left a stray gap the width of that column past AMOUNT. Anchoring it to the
+   cell instead keeps every row's column count identical, so the item table's
+   right edge and vertical rules line up all the way down, matching a plain
+   printed quote — which is what actually prints anyway, via .no-print. */
+.q-amount-cell {
+  position: relative;
+  overflow: visible;
+}
 .q-edit-delete {
+  position: absolute;
+  top: 50%;
+  right: -20px;
+  transform: translateY(-50%);
   border: none;
   background: none;
   cursor: pointer;
@@ -791,6 +807,17 @@ button.block {
 .spacer-row td {
   border: none;
   height: 6px;
+}
+
+.q-note {
+  margin-top: 4px;
+  padding: 4px 6px;
+  border: 1px solid #000;
+  font-size: 9.5px;
+  white-space: pre-wrap;
+}
+.q-note .lbl {
+  font-weight: bold;
 }
 
 @media print {

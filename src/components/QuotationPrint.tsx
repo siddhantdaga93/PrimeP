@@ -25,6 +25,8 @@ type Props = {
   terms: ResolvedTerms;
   signatoryName: string;
   quoteNumber: string;
+  /** Free-text note printed below the item table. Blank prints nothing. */
+  notes?: string;
   /**
    * Lets the preview double as a light editor — fix a description, qty or a
    * custom line's price without leaving the print view. Omitted entirely on the
@@ -68,6 +70,7 @@ export default function QuotationPrint({
   terms,
   signatoryName,
   quoteNumber,
+  notes,
   onUpdateLine,
   onDeleteLine,
 }: Props) {
@@ -168,9 +171,8 @@ export default function QuotationPrint({
             <th>DESCRIPTION</th>
             <th style={{ width: "62px" }}>QUANTITY</th>
             <th style={{ width: "52px" }}>UNIT</th>
-            <th style={{ width: "72px" }}>Basic Price (₹)</th>
+            <th style={{ width: "90px" }}>Basic Price (₹)</th>
             <th style={{ width: "88px" }}>AMOUNT (₹)</th>
-            {onDeleteLine && <th className="no-print" style={{ width: "28px" }}></th>}
           </tr>
         </thead>
         <tbody>
@@ -240,6 +242,13 @@ export default function QuotationPrint({
         </tbody>
       </table>
 
+      {notes?.trim() && (
+        <div className="q-note">
+          <span className="lbl">Note: </span>
+          {notes}
+        </div>
+      )}
+
       {/* Terms */}
       <table className="q-table q-terms" style={{ marginTop: "4px" }}>
         <tbody>
@@ -306,7 +315,6 @@ function SectionRows({
         <tr className="q-section">
           <td className="c">{section.letter}</td>
           <td colSpan={NUM_COLS - 1}>{section.header}</td>
-          {onDeleteLine && <td className="no-print"></td>}
         </tr>
       )}
       {rows.map((row, i) => (
@@ -368,18 +376,18 @@ function SectionRows({
               money(netBasic(row.listPrice, row.unit, row.discountPct, row.priceUnitBasis, row.category))
             )}
           </td>
-          <td className="r">{money(lineAmount(row))}</td>
-          {onDeleteLine && (
-            <td className="no-print">
+          <td className="r q-amount-cell">
+            {money(lineAmount(row))}
+            {onDeleteLine && (
               <button
-                className="q-edit-delete"
+                className="q-edit-delete no-print"
                 title="Delete line"
                 onClick={() => onDeleteLine(row.id)}
               >
                 🗑
               </button>
-            </td>
-          )}
+            )}
+          </td>
         </tr>
       ))}
     </>
