@@ -65,6 +65,88 @@ describe("MOVE_LINE", () => {
   });
 });
 
+describe("MOVE_SECTION", () => {
+  // Sections are derived per category, so most hold a single line. Without
+  // section-level moves that line is both first and last in its own section and
+  // neither MOVE_LINE arrow does anything — reordering looks broken.
+  function twoSections() {
+    let state = makeInitialState(config);
+    state = quoteReducer(state, { type: "ADD_LINE", row: coupler63, unit: "NOS", qty: 1 });
+    state = quoteReducer(state, { type: "ADD_LINE", row: hdpe, unit: "MTR", qty: 1 });
+    return state;
+  }
+
+  it("swaps two single-line sections that MOVE_LINE cannot touch", () => {
+    let state = twoSections();
+    expect(state.sections).toHaveLength(2);
+    const [first, second] = state.sections;
+
+    // Confirm the line arrows genuinely can't help here.
+    const unchanged = quoteReducer(state, {
+      type: "MOVE_LINE",
+      id: state.lines[1].id,
+      direction: "up",
+    });
+    expect(unchanged.lines.map((l) => l.id)).toEqual(state.lines.map((l) => l.id));
+
+    state = quoteReducer(state, { type: "MOVE_SECTION", id: second.id, direction: "up" });
+    expect(state.sections.map((s) => s.id)).toEqual([second.id, first.id]);
+  });
+
+  it("moves the section's lines with it, so print order follows", () => {
+    let state = twoSections();
+    const secondSectionId = state.sections[1].id;
+    state = quoteReducer(state, {
+      type: "MOVE_SECTION",
+      id: secondSectionId,
+      direction: "up",
+    });
+    expect(state.lines[0].sectionId).toBe(secondSectionId);
+  });
+
+  it("re-letters so A always comes first", () => {
+    let state = twoSections();
+    const secondSectionId = state.sections[1].id;
+    state = quoteReducer(state, {
+      type: "MOVE_SECTION",
+      id: secondSectionId,
+      direction: "up",
+    });
+    expect(state.sections[0].letter).toBe("A");
+    expect(state.sections[1].letter).toBe("B");
+    expect(state.sections[0].id).toBe(secondSectionId);
+  });
+
+  it("does nothing at the ends", () => {
+    let state = twoSections();
+    const before = state.sections.map((s) => s.id);
+    state = quoteReducer(state, {
+      type: "MOVE_SECTION",
+      id: before[0],
+      direction: "up",
+    });
+    expect(state.sections.map((s) => s.id)).toEqual(before);
+    state = quoteReducer(state, {
+      type: "MOVE_SECTION",
+      id: before[1],
+      direction: "down",
+    });
+    expect(state.sections.map((s) => s.id)).toEqual(before);
+  });
+
+  it("keeps every line — nothing is dropped in the rebuild", () => {
+    let state = twoSections();
+    state = quoteReducer(state, { type: "ADD_LINE", row: coupler20, unit: "NOS", qty: 1 });
+    const idsBefore = [...state.lines.map((l) => l.id)].sort();
+    state = quoteReducer(state, {
+      type: "MOVE_SECTION",
+      id: state.sections[1].id,
+      direction: "up",
+    });
+    expect([...state.lines.map((l) => l.id)].sort()).toEqual(idsBefore);
+  });
+});
+
 describe("SORT_LINES", () => {
   it("sorts by price without moving lines across sections", () => {
     let state = threeLines();

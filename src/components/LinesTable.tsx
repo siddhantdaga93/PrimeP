@@ -10,6 +10,7 @@ type Props = {
   onDelete: (id: string) => void;
   onSectionHeader: (id: string, header: string) => void;
   onMove: (id: string, direction: "up" | "down") => void;
+  onMoveSection: (id: string, direction: "up" | "down") => void;
   onSort: (key: "description" | "price") => void;
 };
 
@@ -21,6 +22,7 @@ export default function LinesTable({
   onDelete,
   onSectionHeader,
   onMove,
+  onMoveSection,
   onSort,
 }: Props) {
   if (lines.length === 0) {
@@ -76,7 +78,7 @@ export default function LinesTable({
             </tr>
           </thead>
           <tbody>
-            {orderedSections.map((section) => {
+            {orderedSections.map((section, sectionIndex) => {
               const rows = lines.filter((l) => l.sectionId === section.id);
               return (
                 <SectionGroup
@@ -88,6 +90,9 @@ export default function LinesTable({
                   onDelete={onDelete}
                   onSectionHeader={onSectionHeader}
                   onMove={onMove}
+                  onMoveSection={onMoveSection}
+                  isFirstSection={sectionIndex === 0}
+                  isLastSection={sectionIndex === orderedSections.length - 1}
                 />
               );
             })}
@@ -106,6 +111,9 @@ function SectionGroup({
   onDelete,
   onSectionHeader,
   onMove,
+  onMoveSection,
+  isFirstSection,
+  isLastSection,
 }: {
   section: Section;
   rows: LineItem[];
@@ -114,18 +122,40 @@ function SectionGroup({
   onDelete: Props["onDelete"];
   onSectionHeader: Props["onSectionHeader"];
   onMove: Props["onMove"];
+  onMoveSection: Props["onMoveSection"];
+  isFirstSection: boolean;
+  isLastSection: boolean;
 }) {
   return (
     <>
       <tr className="section-row">
         <td>{section.letter && <span className="letter">{section.letter}</span>}</td>
-        <td colSpan={9}>
+        <td colSpan={7}>
           <input
             value={section.header}
             onChange={(e) => onSectionHeader(section.id, e.target.value)}
             placeholder="Section header (printed above these items)"
           />
         </td>
+        <td className="move-cell">
+          <button
+            className="move-btn"
+            title="Move this whole group up"
+            disabled={isFirstSection}
+            onClick={() => onMoveSection(section.id, "up")}
+          >
+            ▲
+          </button>
+          <button
+            className="move-btn"
+            title="Move this whole group down"
+            disabled={isLastSection}
+            onClick={() => onMoveSection(section.id, "down")}
+          >
+            ▼
+          </button>
+        </td>
+        <td></td>
       </tr>
       {rows.map((row, i) => {
         const nb = netBasic(

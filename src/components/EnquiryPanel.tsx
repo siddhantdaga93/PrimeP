@@ -232,12 +232,13 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
         <label className="field">
           <span className="cap">Customer enquiry</span>
           <textarea
+            className="enquiry-input"
             rows={12}
             value={input}
             disabled={busy}
             onChange={(e) => setInput(e.target.value)}
             placeholder={
-              "e.g.\n\nPlease send best quote for below materials.\nDelivery: SNC, Mudagal, Raichur-Dist.\n\nPVC FTA 20MM       NOS   45\nPVC COLLER 63MM, 6 KG   NOS   75\nMDPE PIPE-20MM     MTR   140"
+              "Please send best quote for below materials.\nDelivery: SNC, Mudagal, Raichur-Dist.\n\nPVC FTA 20MM            NOS   45\nPVC COLLER 63MM, 6 KG   NOS   75\nMDPE PIPE-20MM          MTR   140"
             }
           />
         </label>

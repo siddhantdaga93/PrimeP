@@ -72,8 +72,11 @@ body {
   display: grid;
   grid-template-columns: 1fr 340px;
   gap: 20px;
-  padding: 20px 24px 80px;
-  max-width: 1280px;
+  padding: 20px 32px 80px;
+  /* The line-items table is the widest thing here and was being squeezed while
+     the window had spare room either side. Use it, capped so text lines don't
+     get uncomfortably long on an ultrawide display. */
+  max-width: 1720px;
   margin: 0 auto;
   align-items: start;
 }
@@ -494,9 +497,21 @@ button.block {
 
 /* ---------------- Past quotes ---------------- */
 
-.quotes-card {
-  max-width: 1100px;
+/* Shared stage for the full-page screens (enquiry, past quotes), so they sit at
+   the same width and gutter as the editor instead of each inventing their own. */
+.page-stage {
+  max-width: 1280px;
   margin: 0 auto;
+  padding: 24px 32px 80px;
+}
+
+.quotes-card {
+  margin: 0 auto;
+}
+.quotes-count {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
 }
 .quotes-filters {
   display: flex;
@@ -504,8 +519,21 @@ button.block {
   align-items: center;
   flex-wrap: wrap;
 }
+.search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--muted);
+  font-size: 15px;
+  pointer-events: none;
+}
 .quotes-search {
-  width: 240px;
+  width: 260px;
+  padding-left: 28px;
 }
 .quotes-filters select {
   width: auto;
@@ -565,13 +593,27 @@ button.block {
 /* ---------------- Enquiry parsing / review ---------------- */
 
 .enquiry-card {
-  max-width: 900px;
+  max-width: 940px;
   margin: 0 auto;
 }
 
 .enquiry-intro {
   color: var(--muted);
-  margin-top: 0;
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  max-width: 68ch;
+}
+
+/* Enquiries are pasted as rough columns (item / unit / qty). A tabular-figure
+   monospace keeps those columns aligned so a 70-line RFQ stays readable while
+   the rep skims it — the same reason the printed quote uses tabular numerals. */
+.enquiry-input {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  tab-size: 4;
 }
 
 .dropzone {
@@ -1076,6 +1118,19 @@ button.block {
 .desc-cell,
 .desc-cell input {
   text-transform: uppercase;
+}
+
+/* One item, one line — as on the issued quotes. Wrapping a description onto a
+   second row makes a long item list much harder to read against the customer's
+   own enquiry, which is how these get checked. */
+.lines-table .desc-cell,
+.q-items .desc-cell {
+  white-space: nowrap;
+}
+.lines-table .desc-cell {
+  /* Let the description take the slack; the numeric columns are fixed-width. */
+  width: 100%;
+  min-width: 260px;
 }
 
 @media print {

@@ -14,7 +14,6 @@ import { money } from "../lib/format";
 
 type Props = {
   onOpen: (id: string) => void;
-  onClose: () => void;
 };
 
 const STATUSES: QuoteStatus[] = ["draft", "sent", "won", "lost"];
@@ -29,7 +28,7 @@ function companyLabel(key: string): string {
   return COMPANY_OPTIONS.find((c) => c.key === key)?.label ?? key;
 }
 
-export default function QuotesList({ onOpen, onClose }: Props) {
+export default function QuotesList({ onOpen }: Props) {
   const [rows, setRows] = useState<QuoteSummary[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | QuoteStatus>("all");
@@ -84,17 +83,29 @@ export default function QuotesList({ onOpen, onClose }: Props) {
   return (
     <div className="card quotes-card">
       <div className="lines-table-head">
-        <h2 style={{ margin: 0 }}>Past quotes</h2>
+        <div>
+          <h2 style={{ margin: 0 }}>Past quotes</h2>
+          {!loading && (
+            <div className="quotes-count">
+              {rows.length === 0
+                ? "Nothing saved yet"
+                : `${visible.length} of ${rows.length} quote${rows.length === 1 ? "" : "s"}`}
+            </div>
+          )}
+        </div>
         <div className="quotes-filters">
-          <input
-            className="quotes-search"
-            placeholder="Search customer or quote no…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void refresh();
-            }}
-          />
+          <div className="search-wrap">
+            <span className="search-icon">⌕</span>
+            <input
+              className="quotes-search"
+              placeholder="Search customer or quote no…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void refresh();
+              }}
+            />
+          </div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "all" | QuoteStatus)}
@@ -186,11 +197,8 @@ export default function QuotesList({ onOpen, onClose }: Props) {
         </div>
       )}
 
-      <div className="btn-row" style={{ marginTop: 16, justifyContent: "flex-end" }}>
-        <button className="ghost" onClick={onClose}>
-          ← Back to editor
-        </button>
-      </div>
+      {/* No "back" button here on purpose — it lives in the header, in the same
+          spot on every screen, so it doesn't move around as the list grows. */}
     </div>
   );
 }

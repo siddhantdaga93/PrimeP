@@ -216,6 +216,10 @@ export type Action =
   // printed group — moving a line out of it would need to decide which group
   // it now belongs to, so this stays scoped to reordering within one).
   | { type: "MOVE_LINE"; id: string; direction: "up" | "down" }
+  // Reorders a whole lettered group. Sections are derived per category, so most
+  // hold a single line — without this, that line is both first and last in its
+  // section and neither MOVE_LINE arrow can do anything, which reads as broken.
+  | { type: "MOVE_SECTION"; id: string; direction: "up" | "down" }
   // A one-time bulk re-arrange, not a persisted view mode — after sorting, a rep
   // can still hand-adjust with MOVE_LINE without the app re-imposing the sort.
   | { type: "SORT_LINES"; key: "description" | "price" }
@@ -415,6 +419,35 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
       const lines = state.lines.slice();
       [lines[idx], lines[swapWith]] = [lines[swapWith], lines[idx]];
       return { ...state, lines };
+    }
+
+    case "MOVE_SECTION": {
+      // Only sections that actually have lines are shown, so move relative to
+      // that visible order rather than to any empty ones still in state.
+      const visible = state.sections.filter((s) =>
+        state.lines.some((l) => l.sectionId === s.id)
+      );
+      const pos = visible.findIndex((s) => s.id === action.id);
+      if (pos === -1) return state;
+      const target = action.direction === "up" ? pos - 1 : pos + 1;
+      if (target < 0 || target >= visible.length) return state;
+
+      const reordered = visible.slice();
+      [reordered[pos], reordered[target]] = [reordered[target], reordered[pos]];
+
+      // Keep the lines array in step: it drives print order, and the letters are
+      // re-assigned from section order, so both have to move together.
+      const lines = reordered.flatMap((s) =>
+        state.lines.filter((l) => l.sectionId === s.id)
+      );
+      const empties = state.sections.filter(
+        (s) => !state.lines.some((l) => l.sectionId === s.id)
+      );
+      return {
+        ...state,
+        sections: pruneSections([...reordered, ...empties], lines),
+        lines,
+      };
     }
 
     case "SORT_LINES": {

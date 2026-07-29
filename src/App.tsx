@@ -32,7 +32,6 @@ import LineBuilder from "./components/LineBuilder";
 import LinesTable from "./components/LinesTable";
 import DiscountPanel from "./components/DiscountPanel";
 import TermsPanel from "./components/TermsPanel";
-import SignatorySelect from "./components/SignatorySelect";
 import CompanySelect from "./components/CompanySelect";
 import Totals from "./components/Totals";
 import ConfirmModal from "./components/ConfirmModal";
@@ -111,6 +110,17 @@ export default function App() {
   useEffect(() => {
     if (signedIn) refreshCatalogue();
   }, [signedIn, refreshCatalogue]);
+
+  // The rep who signs in is the one who signs the quote, so the signatory comes
+  // from the login rather than being picked again on every quote. Only fills a
+  // blank one — a quote loaded from the archive keeps whoever signed it.
+  useEffect(() => {
+    if (!signedIn) return;
+    const rep = getRepName();
+    if (rep && !resolvedSignatory(state.signatory)) {
+      dispatch({ type: "SET_SIGNATORY", patch: { choice: rep, custom: "" } });
+    }
+  }, [signedIn, state.signatory]);
 
   // Autosave the in-progress quote on every change (survives refresh / crash).
   useEffect(() => {
@@ -305,11 +315,8 @@ export default function App() {
             ← Back to editor
           </button>
         </header>
-        <div style={{ maxWidth: 1100, margin: "16px auto", padding: "0 16px" }}>
-          <QuotesList
-            onOpen={(id) => void openSavedQuote(id)}
-            onClose={() => setMode("edit")}
-          />
+        <div className="page-stage">
+          <QuotesList onOpen={(id) => void openSavedQuote(id)} />
         </div>
       </div>
     );
@@ -399,7 +406,7 @@ export default function App() {
           </div>
         )}
 
-        <div style={{ maxWidth: 900, margin: "16px auto" }}>
+        <div className="page-stage">
           <EnquiryPanel
             prices={prices}
             onApply={applyEnquiry}
@@ -478,11 +485,6 @@ export default function App() {
                 company={state.company}
                 onChange={(company) => dispatch({ type: "SET_COMPANY", company })}
               />
-              <SignatorySelect
-                config={state.config}
-                signatory={state.signatory}
-                onChange={(patch) => dispatch({ type: "SET_SIGNATORY", patch })}
-              />
               <DiscountPanel
                 lines={state.lines}
                 discountByCategory={state.discountByCategory}
@@ -511,6 +513,9 @@ export default function App() {
               dispatch({ type: "SET_SECTION_HEADER", id, header })
             }
             onMove={(id, direction) => dispatch({ type: "MOVE_LINE", id, direction })}
+            onMoveSection={(id, direction) =>
+              dispatch({ type: "MOVE_SECTION", id, direction })
+            }
             onSort={(key) => dispatch({ type: "SORT_LINES", key })}
           />
         </div>
