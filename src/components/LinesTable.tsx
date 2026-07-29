@@ -9,6 +9,8 @@ type Props = {
   onUpdate: (id: string, patch: Partial<LineItem>) => void;
   onDelete: (id: string) => void;
   onSectionHeader: (id: string, header: string) => void;
+  onMove: (id: string, direction: "up" | "down") => void;
+  onSort: (key: "description" | "price") => void;
 };
 
 export default function LinesTable({
@@ -18,6 +20,8 @@ export default function LinesTable({
   onUpdate,
   onDelete,
   onSectionHeader,
+  onMove,
+  onSort,
 }: Props) {
   if (lines.length === 0) {
     return (
@@ -37,7 +41,24 @@ export default function LinesTable({
 
   return (
     <div className="card">
-      <h2>Line items</h2>
+      <div className="lines-table-head">
+        <h2 style={{ margin: 0 }}>Line items</h2>
+        <label className="field sort-by">
+          Sort by
+          <select
+            value="category"
+            onChange={(e) => {
+              const value = e.target.value;
+              if (value === "description" || value === "price") onSort(value);
+              e.target.value = "category"; // a one-time action, not a sticky mode
+            }}
+          >
+            <option value="category">Category (default order)</option>
+            <option value="description">Description (A–Z)</option>
+            <option value="price">Price (low–high)</option>
+          </select>
+        </label>
+      </div>
       <div style={{ overflowX: "auto" }}>
         <table className="lines-table">
           <thead>
@@ -50,6 +71,7 @@ export default function LinesTable({
               <th className="num">Disc %</th>
               <th className="num">Net Basic (₹)</th>
               <th className="num">Amount (₹)</th>
+              <th style={{ width: 44 }}></th>
               <th style={{ width: 30 }}></th>
             </tr>
           </thead>
@@ -65,6 +87,7 @@ export default function LinesTable({
                   onUpdate={onUpdate}
                   onDelete={onDelete}
                   onSectionHeader={onSectionHeader}
+                  onMove={onMove}
                 />
               );
             })}
@@ -82,6 +105,7 @@ function SectionGroup({
   onUpdate,
   onDelete,
   onSectionHeader,
+  onMove,
 }: {
   section: Section;
   rows: LineItem[];
@@ -89,12 +113,13 @@ function SectionGroup({
   onUpdate: Props["onUpdate"];
   onDelete: Props["onDelete"];
   onSectionHeader: Props["onSectionHeader"];
+  onMove: Props["onMove"];
 }) {
   return (
     <>
       <tr className="section-row">
         <td>{section.letter && <span className="letter">{section.letter}</span>}</td>
-        <td colSpan={8}>
+        <td colSpan={9}>
           <input
             value={section.header}
             onChange={(e) => onSectionHeader(section.id, e.target.value)}
@@ -114,7 +139,7 @@ function SectionGroup({
         return (
           <tr key={row.id}>
             <td className="num">{i + 1}</td>
-            <td>
+            <td className="desc-cell">
               {row.isCustom ? (
                 <input
                   value={row.description}
@@ -179,6 +204,24 @@ function SectionGroup({
             </td>
             <td className="num">{money(nb)}</td>
             <td className="num">{money(amount)}</td>
+            <td className="move-cell">
+              <button
+                className="move-btn"
+                title="Move up"
+                disabled={i === 0}
+                onClick={() => onMove(row.id, "up")}
+              >
+                ▲
+              </button>
+              <button
+                className="move-btn"
+                title="Move down"
+                disabled={i === rows.length - 1}
+                onClick={() => onMove(row.id, "down")}
+              >
+                ▼
+              </button>
+            </td>
             <td>
               <button
                 className="danger"

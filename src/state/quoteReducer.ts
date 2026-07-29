@@ -103,7 +103,14 @@ export function defaultSectionHeader(row: PriceRow): string {
  * Handles item-style rows (SizeMM=0, the real description lives in SizeInch).
  */
 export function defaultDescription(row: PriceRow): string {
-  const bits: string[] = [];
+  // Always lead with the product name. A line used to show only its size/spec
+  // (e.g. "40MM"), which only made sense read next to its section's header —
+  // but a section holds every product in a category, so two different fittings
+  // in the same section could print with nothing to tell them apart. An issued
+  // quote (Minimines Cleantech Solutions 64) shows every line fully
+  // self-contained regardless of its section, e.g. "PPR PIPE TRIPLE LAYER 32MM
+  // PN16", "BLIND FLANGE 32MM" — this matches that.
+  const bits: string[] = [row.productFamily];
   if (row.sizeMM > 0) {
     bits.push(`${row.sizeMM}MM`);
     if (row.sizeInch) bits.push(`(${row.sizeInch})`);
@@ -205,6 +212,13 @@ export type Action =
   | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
   | { type: "SET_ADDITIONAL_DISCOUNT"; pct: number }
   | { type: "SET_NOTES"; value: string }
+  // Swaps a line with its neighbour within the same section (a section is a
+  // printed group — moving a line out of it would need to decide which group
+  // it now belongs to, so this stays scoped to reordering within one).
+  | { type: "MOVE_LINE"; id: string; direction: "up" | "down" }
+  // A one-time bulk re-arrange, not a persisted view mode — after sorting, a rep
+  // can still hand-adjust with MOVE_LINE without the app re-imposing the sort.
+  | { type: "SORT_LINES"; key: "description" | "price" }
   | { type: "SET_SECTION_HEADER"; id: string; header: string }
   | { type: "SET_TERMS"; patch: Partial<Terms> }
   | { type: "SET_SIGNATORY"; patch: Partial<Signatory> }
@@ -381,6 +395,52 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
 
     case "SET_NOTES":
       return { ...state, notes: action.value };
+
+    case "MOVE_LINE": {
+      const idx = state.lines.findIndex((l) => l.id === action.id);
+      if (idx === -1) return state;
+      const line = state.lines[idx];
+      // The nearest neighbour in that direction that shares this line's section —
+      // skipping over any lines from other sections in between (sections aren't
+      // necessarily contiguous once lines have been reordered a few times).
+      const step = action.direction === "up" ? -1 : 1;
+      let swapWith = -1;
+      for (let i = idx + step; i >= 0 && i < state.lines.length; i += step) {
+        if (state.lines[i].sectionId === line.sectionId) {
+          swapWith = i;
+          break;
+        }
+      }
+      if (swapWith === -1) return state; // already first/last in its section
+      const lines = state.lines.slice();
+      [lines[idx], lines[swapWith]] = [lines[swapWith], lines[idx]];
+      return { ...state, lines };
+    }
+
+    case "SORT_LINES": {
+      // Stable sort, and scoped to each section separately — sections are the
+      // printed grouping (by category/standard/joint) and this only ever
+      // reorders rows within one, never moves a line into another section.
+      const bySection = new Map<string, LineItem[]>();
+      for (const line of state.lines) {
+        const list = bySection.get(line.sectionId);
+        if (list) list.push(line);
+        else bySection.set(line.sectionId, [line]);
+      }
+      const compare =
+        action.key === "price"
+          ? (a: LineItem, b: LineItem) => a.listPrice - b.listPrice
+          : (a: LineItem, b: LineItem) => a.description.localeCompare(b.description);
+      for (const list of bySection.values()) list.sort(compare);
+      const bySectionCursor = new Map<string, number>();
+      const lines = state.lines.map((line) => {
+        const sorted = bySection.get(line.sectionId)!;
+        const cursor = bySectionCursor.get(line.sectionId) ?? 0;
+        bySectionCursor.set(line.sectionId, cursor + 1);
+        return sorted[cursor];
+      });
+      return { ...state, lines };
+    }
 
     case "SET_SECTION_HEADER": {
       const sections = state.sections.map((s) =>

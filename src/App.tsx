@@ -234,7 +234,31 @@ export default function App() {
           <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
           <span className="sub">Quotation Generator</span>
           <span className="spacer" style={{ flex: 1 }} />
+          <button className="ghost btn-sm" onClick={() => setMode("edit")}>
+            ← Back to editor
+          </button>
+          <button className="ghost btn-sm" onClick={() => setMode("preview")}>
+            → Preview
+          </button>
+          <button className="primary btn-sm" onClick={handleGenerate}>
+            Generate quotation →
+          </button>
+          <button
+            className="ghost btn-sm"
+            onClick={() => {
+              if (confirm("Clear this quote and start over?")) resetQuote();
+            }}
+          >
+            Reset
+          </button>
         </header>
+
+        {triedGenerate && !validation.ok && (
+          <div className="banner error no-print" style={{ marginTop: 12 }}>
+            Please complete: {validation.missing.join(" · ")}
+          </div>
+        )}
+
         <div style={{ maxWidth: 900, margin: "16px auto" }}>
           <EnquiryPanel
             prices={prices}
@@ -331,6 +355,8 @@ export default function App() {
             onSectionHeader={(id, header) =>
               dispatch({ type: "SET_SECTION_HEADER", id, header })
             }
+            onMove={(id, direction) => dispatch({ type: "MOVE_LINE", id, direction })}
+            onSort={(key) => dispatch({ type: "SORT_LINES", key })}
           />
         </div>
 

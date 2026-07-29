@@ -323,10 +323,52 @@ button.block {
 
 /* ---------------- Lines table ---------------- */
 
+.lines-table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sort-by {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  width: auto;
+}
+.sort-by select {
+  width: auto;
+}
 .lines-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+}
+.move-cell {
+  white-space: nowrap;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+}
+.move-btn {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 9px;
+  line-height: 1;
+  padding: 3px 3px;
+  color: var(--muted);
+  border-radius: 3px;
+}
+.move-btn:hover:not(:disabled) {
+  background: #eef1f4;
+  color: var(--ink);
+}
+.move-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
 }
 .lines-table th,
 .lines-table td {
@@ -414,6 +456,96 @@ button.block {
 
 /* ---------------- Enquiry parsing / review ---------------- */
 
+.enquiry-card {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.enquiry-intro {
+  color: var(--muted);
+  margin-top: 0;
+}
+
+.dropzone {
+  margin-top: 14px;
+  border: 2px dashed var(--border-strong);
+  border-radius: 10px;
+  padding: 22px;
+  text-align: center;
+  cursor: pointer;
+  background: #fafbfc;
+  transition: border-color 0.15s, background 0.15s;
+}
+.dropzone:hover {
+  border-color: var(--accent-blue);
+  background: #f5f8fc;
+}
+.dropzone.dragging {
+  border-color: var(--accent-blue);
+  background: #eaf1fb;
+}
+.dropzone.disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.dropzone-icon {
+  font-size: 26px;
+  margin-bottom: 6px;
+}
+.dropzone-text {
+  font-size: 14px;
+  color: var(--ink);
+}
+.dropzone-hint {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.attachment-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #eef1f4;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+  max-width: 240px;
+}
+.attachment-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+.attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 130px;
+}
+.attachment-size {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.attachment-remove {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+  padding: 0 0 0 2px;
+}
+.attachment-remove:hover {
+  color: var(--accent);
+}
+
 .parse-summary {
   display: flex;
   align-items: center;
@@ -484,12 +616,18 @@ button.block {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 14px;
+  /* Previews how the line will actually print — descriptions render in caps
+     everywhere else in the quote (.desc-cell), so this should match. */
+  text-transform: uppercase;
 }
 
 .parse-reason {
   font-size: 12px;
   color: var(--muted);
   margin-top: 2px;
+  /* Claude's own commentary ("customer wrote...", "we don't stock this size"),
+     not quote text — reads better in normal case, like the Note field. */
+  text-transform: none;
 }
 
 .qty-chip {
@@ -815,9 +953,21 @@ button.block {
   border: 1px solid #000;
   font-size: 9.5px;
   white-space: pre-wrap;
+  /* Deliberately NOT uppercased — the note is the one piece of quote text meant
+     to read exactly as the rep typed it (a caveat, a one-off condition, etc). */
+  text-transform: none;
 }
 .q-note .lbl {
   font-weight: bold;
+}
+
+/* Every line description reads in caps, both on screen and printed — matches the
+   rest of the quote's typography. Display-only (text-transform), so the stored
+   description (e.g. a customer's own wording echoed back from an AI-parsed
+   enquiry) is never mutated — only how it's shown. */
+.desc-cell,
+.desc-cell input {
+  text-transform: uppercase;
 }
 
 @media print {

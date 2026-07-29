@@ -3,7 +3,7 @@
 // The review step is the point of this screen. Parsing is never trusted blindly:
 // every line lands in one of three buckets and the rep confirms before anything
 // reaches a quotation that goes to a customer.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { PriceRow, LineItem, LineUnit } from "../data/types";
 import type { ParsedRequest } from "../lib/parseTypes";
 import type { CompanyKey } from "../lib/companies";
@@ -56,10 +56,25 @@ function describe(row: PriceRow): string {
   return `${row.productFamily}${size ? ` ${size}` : ""}${spec}`;
 }
 
+/** Rough size from the base64 payload — attachments carry no separate size field. */
+function attachmentSize(file: Attachment): string {
+  const bytes = (file.data.length * 3) / 4;
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function attachmentIcon(file: Attachment): string {
+  return file.kind === "pdf" ? "📄" : "🖼️";
+}
+
+const ACCEPTED_TYPES = "image/*,application/pdf";
+
 export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
   const [phase, setPhase] = useState<Phase>("input");
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
   const [parsed, setParsed] = useState<ParsedRequest | null>(null);
   const [resolutions, setResolutions] = useState<Resolution[]>([]);
@@ -67,6 +82,8 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
   const [picks, setPicks] = useState<Record<number, number>>({});
   const [missing, setMissing] = useState<Record<number, MissingChoice>>({});
   const [showMatched, setShowMatched] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const dragCounter = useRef(0);
 
   const counts = useMemo(() => summarise(resolutions), [resolutions]);
 
@@ -78,7 +95,7 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
     });
   }, [parsed]);
 
-  async function addFiles(files: FileList | null) {
+  async function addFiles(files: FileList | File[] | null) {
     if (!files) return;
     const next: Attachment[] = [];
     for (const file of Array.from(files)) {
@@ -88,7 +105,31 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
         setError(`${file.name} isn't an image or PDF. Paste spreadsheet contents as text.`);
       }
     }
+    if (next.length > 0) setError("");
     setAttachments((prev) => [...prev, ...next]);
+  }
+
+  function onDragEnter(e: React.DragEvent) {
+    e.preventDefault();
+    dragCounter.current += 1;
+    if (e.dataTransfer.types.includes("Files")) setDragging(true);
+  }
+  function onDragOver(e: React.DragEvent) {
+    e.preventDefault(); // required for onDrop to fire
+  }
+  function onDragLeave(e: React.DragEvent) {
+    e.preventDefault();
+    dragCounter.current -= 1;
+    if (dragCounter.current <= 0) {
+      dragCounter.current = 0;
+      setDragging(false);
+    }
+  }
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault();
+    dragCounter.current = 0;
+    setDragging(false);
+    void addFiles(e.dataTransfer.files);
   }
 
   async function runParse() {
@@ -181,54 +222,75 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
   if (phase !== "review") {
     const busy = phase === "parsing";
     return (
-      <div className="card">
+      <div className="card enquiry-card">
         <h2>New quote from an enquiry</h2>
-        <p style={{ color: "var(--muted)", marginTop: 0 }}>
-          Paste the customer's email, WhatsApp list or BOQ — or attach a photo or PDF of
-          it. Everything is checked before it reaches the quote.
+        <p className="enquiry-intro">
+          Paste the customer's email, WhatsApp list or BOQ — or drop a photo or PDF of
+          it below. Everything is checked before it reaches the quote.
         </p>
 
         <label className="field">
           <span className="cap">Customer enquiry</span>
           <textarea
-            rows={14}
+            rows={12}
             value={input}
             disabled={busy}
             onChange={(e) => setInput(e.target.value)}
             placeholder={
-              "e.g.\n\nPlease send best quote for below materials.\nDelivery: SNC, Mudagal, Raichur-Dist.\n\nPVC FTA 20mm       NOS   45\nPVC COLLER 63MM, 6 Kg   NOS   75\nMDPE PIPE-20MM     Mtr   140"
+              "e.g.\n\nPlease send best quote for below materials.\nDelivery: SNC, Mudagal, Raichur-Dist.\n\nPVC FTA 20MM       NOS   45\nPVC COLLER 63MM, 6 KG   NOS   75\nMDPE PIPE-20MM     MTR   140"
             }
           />
         </label>
 
-        <div className="btn-row" style={{ marginTop: 8, alignItems: "center" }}>
-          <label className="ghost btn-sm" style={{ cursor: busy ? "default" : "pointer" }}>
-            📎 Attach image or PDF
-            <input
-              type="file"
-              accept="image/*,application/pdf"
-              multiple
-              disabled={busy}
-              style={{ display: "none" }}
-              onChange={(e) => {
-                void addFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          {attachments.map((file, i) => (
-            <span key={i} style={{ fontSize: 13, color: "var(--muted)" }}>
-              {file.name}{" "}
-              <button
-                className="ghost"
-                style={{ padding: "0 6px" }}
-                onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
-              >
-                ×
-              </button>
-            </span>
-          ))}
+        <div
+          className={`dropzone${dragging ? " dragging" : ""}${busy ? " disabled" : ""}`}
+          onDragEnter={busy ? undefined : onDragEnter}
+          onDragOver={busy ? undefined : onDragOver}
+          onDragLeave={busy ? undefined : onDragLeave}
+          onDrop={busy ? undefined : onDrop}
+          onClick={busy ? undefined : () => fileInputRef.current?.click()}
+          role="button"
+          tabIndex={busy ? -1 : 0}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPTED_TYPES}
+            multiple
+            disabled={busy}
+            style={{ display: "none" }}
+            onChange={(e) => {
+              void addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <div className="dropzone-icon">📎</div>
+          <div className="dropzone-text">
+            <strong>Drag and drop</strong> a photo or PDF here, or click to browse
+          </div>
+          <div className="dropzone-hint">JPG, PNG or PDF · up to 8MB each</div>
         </div>
+
+        {attachments.length > 0 && (
+          <div className="attachment-list">
+            {attachments.map((file, i) => (
+              <div className="attachment-chip" key={i}>
+                <span className="attachment-icon">{attachmentIcon(file)}</span>
+                <span className="attachment-name" title={file.name}>
+                  {file.name}
+                </span>
+                <span className="attachment-size">{attachmentSize(file)}</span>
+                <button
+                  className="attachment-remove"
+                  title="Remove"
+                  onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
         {error && (
           <div className="banner error" style={{ marginTop: 12 }}>
@@ -236,16 +298,16 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
           </div>
         )}
 
-        <div className="btn-row" style={{ marginTop: 12 }}>
+        <div className="btn-row" style={{ marginTop: 16, justifyContent: "flex-end" }}>
+          <button className="ghost" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
           <button
             className="primary"
             onClick={() => void runParse()}
             disabled={busy || (!input.trim() && attachments.length === 0)}
           >
             {busy ? "Reading the enquiry…" : "Read enquiry →"}
-          </button>
-          <button className="ghost" onClick={onCancel} disabled={busy}>
-            Cancel
           </button>
         </div>
       </div>
@@ -266,7 +328,7 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
   const unanswered = ambiguous.filter(({ i }) => picks[i] === undefined).length;
 
   return (
-    <div className="card">
+    <div className="card enquiry-card">
       <h2>Check what was understood</h2>
 
       <div className="parse-summary">

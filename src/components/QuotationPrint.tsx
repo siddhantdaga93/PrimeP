@@ -320,7 +320,7 @@ function SectionRows({
       {rows.map((row, i) => (
         <tr key={row.id}>
           <td className="c">{i + 1}</td>
-          <td>
+          <td className="desc-cell">
             {editable ? (
               <input
                 className="q-edit q-edit-desc"

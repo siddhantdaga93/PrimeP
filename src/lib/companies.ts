@@ -115,27 +115,27 @@ export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
 // no per-company Config tab yet.
 const TERMS_OVERRIDES: Record<Exclude<CompanyKey, "PPF">, Partial<Terms>> = {
   RISHI: {
-    gst: "CGST 9% & SGST 9% (Total 18%)  Extra.",
-    freightChoice: "Extra to Your Account",
-    insurance: "Extra to Your Account",
+    gst: "CGST 9% & SGST 9% (TOTAL 18%)  EXTRA.",
+    freightChoice: "EXTRA TO YOUR ACCOUNT",
+    insurance: "EXTRA TO YOUR ACCOUNT",
     paymentChoice: "100% ADVANCE ALONG WITH ORDER.",
     paymentCustom: "",
-    delivery: "As per mutual Agreement",
-    inspection: "Extra to Your Account",
+    delivery: "AS PER MUTUAL AGREEMENT",
+    inspection: "EXTRA TO YOUR ACCOUNT",
     unload: "AT YOUR SCOPE",
     validity: "THIS OFFER IS VALID TILL NEXT RAW MATERIAL RATE CHANGE.",
   },
   PTEL: {
-    gst: "CGST 9% & SGST 9% Total 18%  Extra as shown",
-    freightChoice: "Extra to Your Account",
-    insurance: "Extra to Your Account",
+    gst: "CGST 9% & SGST 9% TOTAL 18%  EXTRA AS SHOWN",
+    freightChoice: "EXTRA TO YOUR ACCOUNT",
+    insurance: "EXTRA TO YOUR ACCOUNT",
     // PTEL's real wording doesn't match either shared 50%/100% preset exactly,
     // so it's stored as a custom payment string rather than forcing new presets
     // onto every other company's dropdown.
     paymentChoice: "{custom}",
-    paymentCustom: "Advance 50% & Balance before Dispatch",
-    delivery: "As per mutual agreement.",
-    inspection: "Extra to Your Account",
+    paymentCustom: "ADVANCE 50% & BALANCE BEFORE DISPATCH",
+    delivery: "AS PER MUTUAL AGREEMENT.",
+    inspection: "EXTRA TO YOUR ACCOUNT",
     // PTEL's real sample quote omits an Unload row entirely; defaulting to PPF's
     // standard wording rather than leaving it blank. Validity has no sensible
     // company-neutral default (Rishi's is specific to raw-material pricing), so

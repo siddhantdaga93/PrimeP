@@ -288,12 +288,12 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
         )}
       </div>
 
-      <div className="btn-row" style={{ marginTop: 12 }}>
-        <button className="primary" onClick={add} disabled={!ready}>
-          + Add line
-        </button>
+      <div className="btn-row" style={{ marginTop: 12, justifyContent: "flex-end" }}>
         <button className="ghost" onClick={onAddCustom}>
           + Add custom line
+        </button>
+        <button className="primary" onClick={add} disabled={!ready}>
+          + Add line
         </button>
       </div>
     </div>
