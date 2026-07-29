@@ -140,6 +140,27 @@ function writeCache(prices: PriceRow[]): void {
   }
 }
 
+/**
+ * Fetch the catalogue, retrying briefly on an empty result.
+ *
+ * Straight after sign-in the session exists but the access token hasn't always
+ * reached PostgREST yet. RLS then answers with *no rows* rather than an error,
+ * which is indistinguishable from an empty catalogue — so the first load after
+ * logging in would quietly fall back to the bundled CSV and serve stale prices
+ * behind a banner most people wouldn't read. A couple of short retries covers
+ * the gap; a genuinely empty table still ends up on the seed, which is right.
+ */
+async function fetchProductsWithRetry(attempts = 3): Promise<PriceRow[]> {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const prices = await fetchAllProducts();
+    if (prices.length > 0) return prices;
+    if (attempt < attempts - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+    }
+  }
+  return [];
+}
+
 async function fetchAllProducts(): Promise<PriceRow[]> {
   const client = supabase!;
   const out: PriceRow[] = [];
@@ -175,7 +196,7 @@ export async function loadCatalogue(): Promise<CatalogueResult> {
 
   try {
     const [prices, configRes] = await Promise.all([
-      fetchAllProducts(),
+      fetchProductsWithRetry(),
       supabase.from("app_config").select("key,value").order("key").order("sort_order"),
     ]);
     if (prices.length === 0) throw new Error("No products returned");
