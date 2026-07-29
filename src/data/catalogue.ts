@@ -1,0 +1,206 @@
+// Loading the catalogue from Supabase, with the existing fallbacks kept intact.
+//
+// Order: Supabase -> localStorage cache -> bundled CSV. The bundled CSV is the
+// reason the app opens instantly and keeps working offline or during a Supabase
+// outage, so it stays even though the database is now the source of truth.
+//
+// Supabase reads require a signed-in session (RLS). Signed out, this returns the
+// bundled data, which is correct: the login screen is showing anyway.
+import type { Config, PriceRow, BaseUnit, PriceUnitBasis } from "./types";
+import { loadSeed } from "./sheet";
+import { supabase, supabaseConfigured } from "../lib/supabase";
+import { DEFAULT_CONFIG_FALLBACK } from "../lib/constants";
+
+export type CatalogueSource = "supabase" | "cache" | "seed";
+
+export type CatalogueResult = {
+  prices: PriceRow[];
+  config: Config;
+  source: CatalogueSource;
+  cachedAt?: string;
+  error?: string;
+};
+
+const CACHE_KEY = "catalogueCacheV1";
+
+// PostgREST caps a response at 1,000 rows by default and the catalogue is
+// larger, so pages are fetched explicitly rather than silently truncated.
+const PAGE_SIZE = 1000;
+
+type ProductRow = {
+  category: string;
+  product_family: string;
+  size_mm: number | string;
+  od_mm: number | string | null;
+  size_inch: string;
+  spec: string;
+  joint: string;
+  standard: string;
+  unit: string;
+  price_unit_basis: string;
+  list_price: number | string;
+  packet: string | null;
+  box: string | null;
+  source: string | null;
+};
+
+function toPriceRow(r: ProductRow): PriceRow {
+  const od = r.od_mm == null ? NaN : Number(r.od_mm);
+  return {
+    category: r.category,
+    productFamily: r.product_family,
+    sizeMM: Number(r.size_mm) || 0,
+    odMM: Number.isFinite(od) && od > 0 ? od : undefined,
+    sizeInch: r.size_inch ?? "",
+    spec: r.spec ?? "",
+    joint: r.joint ?? "",
+    standard: r.standard ?? "",
+    unit: r.unit as BaseUnit,
+    priceUnitBasis: r.price_unit_basis as PriceUnitBasis,
+    listPricePerUnit: Number(r.list_price),
+    source: r.source ?? "",
+    packet: r.packet ?? "",
+    box: r.box ?? "",
+  };
+}
+
+function configFromRows(rows: { key: string; value: string }[]): Config {
+  const signatories: string[] = [];
+  const freightOptions: string[] = [];
+  const paymentOptions: string[] = [];
+  // Widened to string: DEFAULT_CONFIG_FALLBACK is `as const`, so these would
+  // otherwise be literal types that nothing from the database can be assigned to.
+  let termGst: string = DEFAULT_CONFIG_FALLBACK.termGst;
+  let termInsurance: string = DEFAULT_CONFIG_FALLBACK.termInsurance;
+  let termDelivery: string = DEFAULT_CONFIG_FALLBACK.termDelivery;
+  let termInspection: string = DEFAULT_CONFIG_FALLBACK.termInspection;
+  let termUnload: string = DEFAULT_CONFIG_FALLBACK.termUnload;
+
+  for (const { key, value } of rows) {
+    switch (key) {
+      case "signatory":
+        signatories.push(value);
+        break;
+      case "freight":
+        freightOptions.push(value);
+        break;
+      case "payment":
+        paymentOptions.push(value);
+        break;
+      case "term_gst":
+        termGst = value;
+        break;
+      case "term_insurance":
+        termInsurance = value;
+        break;
+      case "term_delivery":
+        termDelivery = value;
+        break;
+      case "term_inspection":
+        termInspection = value;
+        break;
+      case "term_unload":
+        termUnload = value;
+        break;
+    }
+  }
+
+  return {
+    signatories,
+    freightOptions,
+    paymentOptions,
+    termGst,
+    termInsurance,
+    termDelivery,
+    termInspection,
+    termUnload,
+  };
+}
+
+function readCache(): { prices: PriceRow[]; cachedAt: string } | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { prices: PriceRow[]; cachedAt: string };
+    if (!Array.isArray(parsed.prices) || parsed.prices.length === 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(prices: PriceRow[]): void {
+  try {
+    localStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({ prices, cachedAt: new Date().toISOString() })
+    );
+  } catch {
+    /* quota or private mode — the app still works from the live fetch */
+  }
+}
+
+async function fetchAllProducts(): Promise<PriceRow[]> {
+  const client = supabase!;
+  const out: PriceRow[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await client
+      .from("products")
+      .select("*")
+      .eq("is_active", true)
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const page = (data ?? []) as ProductRow[];
+    out.push(...page.map(toPriceRow));
+    if (page.length < PAGE_SIZE) break;
+  }
+  return out;
+}
+
+/** Supabase -> cache -> bundled CSV. Never throws; the app always gets a catalogue. */
+export async function loadCatalogue(): Promise<CatalogueResult> {
+  const seed = loadSeed();
+
+  if (!supabaseConfigured || !supabase) {
+    return { prices: seed.prices, config: seed.config, source: "seed" };
+  }
+
+  // RLS means a signed-out read returns nothing, which would look like an empty
+  // catalogue rather than an error. Don't even try until there's a session.
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session) {
+    return { prices: seed.prices, config: seed.config, source: "seed" };
+  }
+
+  try {
+    const [prices, configRes] = await Promise.all([
+      fetchAllProducts(),
+      supabase.from("app_config").select("key,value").order("key").order("sort_order"),
+    ]);
+    if (prices.length === 0) throw new Error("No products returned");
+    if (configRes.error) throw new Error(configRes.error.message);
+
+    const config = configFromRows(configRes.data ?? []);
+    writeCache(prices);
+    return {
+      prices,
+      // An empty config table shouldn't wipe the signatory list.
+      config: config.signatories.length > 0 ? config : seed.config,
+      source: "supabase",
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    const cached = readCache();
+    if (cached) {
+      return {
+        prices: cached.prices,
+        config: seed.config,
+        source: "cache",
+        cachedAt: cached.cachedAt,
+        error: message,
+      };
+    }
+    return { prices: seed.prices, config: seed.config, source: "seed", error: message };
+  }
+}

@@ -1,0 +1,100 @@
+// Sign-in gate. One shared team account, plus a per-device "which rep is this"
+// choice — the account can't tell us who's actually sitting there, and the
+// quotes list needs a "created by".
+import { useState } from "react";
+import { supabase, setRepName } from "../lib/supabase";
+import type { Config } from "../data/types";
+
+type Props = {
+  config: Config;
+  onSignedIn: () => void;
+};
+
+export default function LoginScreen({ config, onSignedIn }: Props) {
+  const [email, setEmail] = useState("team@primepipes.com");
+  const [password, setPassword] = useState("");
+  const [rep, setRep] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function signIn(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) {
+      setError("Supabase isn't configured for this build.");
+      return;
+    }
+    if (!rep) {
+      setError("Choose your name so quotes show who made them.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    const { error: authError } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    setBusy(false);
+    if (authError) {
+      setError(authError.message);
+      return;
+    }
+    setRepName(rep);
+    onSignedIn();
+  }
+
+  return (
+    <div className="login-stage">
+      <form className="card login-card" onSubmit={signIn}>
+        <img className="login-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
+        <h2>Quotation Generator</h2>
+        <p className="login-intro">Sign in with the shared team account.</p>
+
+        <label className="field">
+          <span className="cap">Email</span>
+          <input
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+
+        <label className="field" style={{ marginTop: 10 }}>
+          <span className="cap">Password</span>
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+
+        <label className="field" style={{ marginTop: 10 }}>
+          <span className="cap">You are</span>
+          <select value={rep} onChange={(e) => setRep(e.target.value)}>
+            <option value="">— choose your name —</option>
+            {config.signatories.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {error && (
+          <div className="banner error" style={{ marginTop: 12 }}>
+            {error}
+          </div>
+        )}
+
+        <button className="primary block" style={{ marginTop: 16 }} disabled={busy}>
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+
+        <p className="login-foot">
+          Signing in keeps the price list and customer history off the open internet.
+        </p>
+      </form>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
-import type { Config, LineItem, PriceRow } from "./data/types";
-import { loadData, loadSeed, type LoadResult } from "./data/sheet";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import type { LineItem, PriceRow } from "./data/types";
+import { loadSeed } from "./data/sheet";
+import { loadCatalogue, type CatalogueResult } from "./data/catalogue";
 import { computeTotals } from "./lib/pricing";
 import {
   defaultDescription,
@@ -17,7 +18,13 @@ import {
   type SavedCustomer,
 } from "./lib/customerHistory";
 import { loadDraft, saveDraft, clearDraft, draftHasContent } from "./lib/draft";
-import { nextQuoteNumber, commitQuoteNumber } from "./lib/quoteNumber";
+import { nextQuoteNumber as localNextQuoteNumber, commitQuoteNumber } from "./lib/quoteNumber";
+import { supabase, supabaseConfigured, getRepName } from "./lib/supabase";
+import {
+  saveQuote,
+  loadQuote,
+  nextQuoteNumber as dbNextQuoteNumber,
+} from "./lib/quotesRepo";
 import type { BrandKey } from "./data/categoryConfig";
 import CustomerBlock from "./components/CustomerBlock";
 import BrandTabs from "./components/BrandTabs";
@@ -31,21 +38,27 @@ import Totals from "./components/Totals";
 import ConfirmModal from "./components/ConfirmModal";
 import EnquiryPanel, { type EnquiryOutcome } from "./components/EnquiryPanel";
 import QuotationPrint, { type ResolvedTerms } from "./components/QuotationPrint";
+import LoginScreen from "./components/LoginScreen";
+import QuotesList from "./components/QuotesList";
 
-type Mode = "edit" | "preview" | "enquiry";
+type Mode = "edit" | "preview" | "enquiry" | "quotes";
 type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
 
 export default function App() {
   // Seed synchronously so the app renders instantly, then refresh from the Sheet.
   const seed = useMemo(() => loadSeed(), []);
-  // Suggested next quote number, shown only as a placeholder — never pre-filled.
-  const quoteNumberPlaceholder = useMemo(() => nextQuoteNumber(), []);
   const [prices, setPrices] = useState<PriceRow[]>(seed.prices);
-  const [load, setLoad] = useState<LoadResult>({
+  const [load, setLoad] = useState<CatalogueResult>({
     prices: seed.prices,
     config: seed.config,
     source: "seed",
   });
+  // Suggested next quote number. Falls back to the old per-device counter when
+  // Supabase isn't reachable; the database version is the one that stops two
+  // laptops both issuing quote 1.
+  const [quoteNumberPlaceholder, setQuoteNumberPlaceholder] = useState(() =>
+    localNextQuoteNumber()
+  );
   // Initialise from an autosaved draft if one exists, else a fresh quote. Done in
   // the reducer initialiser so autosave stays in sync.
   const [state, dispatch] = useReducer(quoteReducer, seed.config, (cfg) => {
@@ -60,19 +73,44 @@ export default function App() {
   );
   const [pendingLine, setPendingLine] = useState<PendingLine | null>(null);
   const [brand, setBrand] = useState<BrandKey>("PPF");
+  // null = still checking for an existing session; false = show the login screen.
+  const [signedIn, setSignedIn] = useState<boolean | null>(
+    supabaseConfigured ? null : true
+  );
+  // Set once a quote has been saved, so later saves update it instead of
+  // inserting a duplicate.
+  const [savedQuoteId, setSavedQuoteId] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState("");
 
+  // Resolve the session before deciding what to render, and follow sign-out.
   useEffect(() => {
+    if (!supabase) return;
     let cancelled = false;
-    loadData().then((result) => {
-      if (cancelled) return;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!cancelled) setSignedIn(Boolean(data.session));
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSignedIn(Boolean(session));
+    });
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  const refreshCatalogue = useCallback(() => {
+    loadCatalogue().then((result) => {
       setPrices(result.prices);
       setLoad(result);
       dispatch({ type: "SET_CONFIG", config: result.config });
     });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  // The catalogue needs a session (RLS), so load it only once signed in.
+  useEffect(() => {
+    if (signedIn) refreshCatalogue();
+  }, [signedIn, refreshCatalogue]);
 
   // Autosave the in-progress quote on every change (survives refresh / crash).
   useEffect(() => {
@@ -105,13 +143,80 @@ export default function App() {
       }
     : undefined;
 
+  // Ask the database for the next number for whichever company is selected.
+  useEffect(() => {
+    if (!signedIn || !supabaseConfigured) return;
+    let cancelled = false;
+    dbNextQuoteNumber(state.company)
+      .then((n) => {
+        if (!cancelled) setQuoteNumberPlaceholder(n);
+      })
+      .catch(() => {
+        /* offline — keep the local suggestion */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn, state.company]);
+
+  /**
+   * Persist the quote. Deliberately not blocking: a failed save leaves the quote
+   * fully usable and printable, with the error shown, rather than stopping a rep
+   * mid-job over a bad connection.
+   */
+  const persistQuote = useCallback(
+    async (sourceText?: string) => {
+      if (!supabaseConfigured || !signedIn) return;
+      setSaveState("saving");
+      setSaveError("");
+      try {
+        const id = await saveQuote({
+          id: savedQuoteId ?? undefined,
+          createdBy: getRepName(),
+          sourceText,
+          quote: {
+            customer: state.customer,
+            company: state.company,
+            quoteNumber: state.quoteNumber || quoteNumberPlaceholder,
+            sections: state.sections,
+            lines: state.lines,
+            terms: state.terms,
+            signatory: state.signatory,
+            discountByCategory: state.discountByCategory,
+            additionalDiscountPct: state.additionalDiscountPct,
+            notes: state.notes,
+          },
+        });
+        setSavedQuoteId(id);
+        setSaveState("saved");
+      } catch (err) {
+        setSaveState("error");
+        setSaveError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [signedIn, savedQuoteId, state, quoteNumberPlaceholder]
+  );
+
   function handleGenerate() {
     if (validation.ok) {
       setHistory(saveCustomer(state.customer)); // remember for repeat customers
-      commitQuoteNumber(state.quoteNumber); // advance the sequence
+      commitQuoteNumber(state.quoteNumber); // keep the local fallback in step
+      void persistQuote();
       setMode("preview");
     } else {
       setTriedGenerate(true);
+    }
+  }
+
+  async function openSavedQuote(id: string) {
+    try {
+      const { quote } = await loadQuote(id);
+      dispatch({ type: "RESTORE", payload: quote });
+      setSavedQuoteId(id);
+      setSaveState("idle");
+      setMode("edit");
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -119,6 +224,10 @@ export default function App() {
     clearDraft();
     dispatch({ type: "RESET" });
     setTriedGenerate(false);
+    // A fresh quote must not overwrite the one just saved.
+    setSavedQuoteId(null);
+    setSaveState("idle");
+    setSaveError("");
   }
 
   function startNewQuote() {
@@ -174,6 +283,37 @@ export default function App() {
     validity: state.terms.validity,
   };
   const signatoryName = resolvedSignatory(state.signatory);
+
+  // Still resolving whether there's a session — render nothing rather than
+  // flashing the login screen at someone who is already signed in.
+  if (signedIn === null) {
+    return <div className="login-stage" />;
+  }
+
+  if (!signedIn) {
+    return <LoginScreen config={state.config} onSignedIn={() => setSignedIn(true)} />;
+  }
+
+  if (mode === "quotes") {
+    return (
+      <div>
+        <header className="app-header no-print">
+          <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
+          <span className="sub">Quotation Generator</span>
+          <span className="spacer" style={{ flex: 1 }} />
+          <button className="ghost btn-sm" onClick={() => setMode("edit")}>
+            ← Back to editor
+          </button>
+        </header>
+        <div style={{ maxWidth: 1100, margin: "16px auto", padding: "0 16px" }}>
+          <QuotesList
+            onOpen={(id) => void openSavedQuote(id)}
+            onClose={() => setMode("edit")}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (mode === "preview") {
     return (
@@ -276,6 +416,14 @@ export default function App() {
         <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
         <span className="sub">Quotation Generator</span>
         <span className="spacer" style={{ flex: 1 }} />
+        {saveState === "saving" && <span className="save-chip">Saving…</span>}
+        {saveState === "saved" && <span className="save-chip saved">✓ Saved</span>}
+        {saveState === "error" && <span className="save-chip failed">Not saved</span>}
+        {supabaseConfigured && (
+          <button className="ghost btn-sm" onClick={() => setMode("quotes")}>
+            📁 Past quotes
+          </button>
+        )}
         <button className="ghost btn-sm" onClick={() => setMode("enquiry")}>
           ✨ From enquiry
         </button>
@@ -301,7 +449,14 @@ export default function App() {
         </div>
       )}
 
-      <DataBanner load={load} onRetry={() => retry(setPrices, setLoad, dispatch)} />
+      {saveState === "error" && (
+        <div className="banner warn no-print" style={{ marginTop: 12 }}>
+          <strong>This quote isn't saved to the archive:</strong> {saveError} — the quote
+          itself is fine, you can still print it. Press Generate again to retry.
+        </div>
+      )}
+
+      <DataBanner load={load} onRetry={refreshCatalogue} />
 
       <div className="layout">
         <div className="col-main">
@@ -399,24 +554,18 @@ export default function App() {
   );
 }
 
-function retry(
-  setPrices: (p: PriceRow[]) => void,
-  setLoad: (l: LoadResult) => void,
-  dispatch: React.Dispatch<{ type: "SET_CONFIG"; config: Config }>
-) {
-  loadData().then((result) => {
-    setPrices(result.prices);
-    setLoad(result);
-    dispatch({ type: "SET_CONFIG", config: result.config });
-  });
-}
-
-function DataBanner({ load, onRetry }: { load: LoadResult; onRetry: () => void }) {
+function DataBanner({
+  load,
+  onRetry,
+}: {
+  load: CatalogueResult;
+  onRetry: () => void;
+}) {
   if (load.source === "cache") {
     const when = load.cachedAt ? new Date(load.cachedAt).toLocaleDateString() : "";
     return (
       <div className="banner warn no-print" style={{ marginTop: 12 }}>
-        Using cached prices from {when}. Live price sheet is unreachable.{" "}
+        Using cached prices from {when}. The live catalogue is unreachable.{" "}
         <button className="ghost" style={{ padding: "2px 8px" }} onClick={onRetry}>
           Retry
         </button>
@@ -427,7 +576,7 @@ function DataBanner({ load, onRetry }: { load: LoadResult; onRetry: () => void }
   if (load.source === "seed" && load.error) {
     return (
       <div className="banner warn no-print" style={{ marginTop: 12 }}>
-        Couldn’t reach the live price sheet — using the built-in price list.{" "}
+        Couldn’t reach the live catalogue — using the built-in price list.{" "}
         <button className="ghost" style={{ padding: "2px 8px" }} onClick={onRetry}>
           Retry
         </button>
