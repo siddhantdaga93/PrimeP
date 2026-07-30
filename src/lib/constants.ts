@@ -31,9 +31,9 @@ export const SGST_RATE = 0.09;
 
 // Fallback config used if the Config tab/seed is missing keys — spec §4.1.
 export const DEFAULT_CONFIG_FALLBACK = {
-  termGst: "CGST 9% & SGST 9% TOTAL 18%  EXTRA AS SHOWN",
+  termGst: "CGST 9%. SGST 9%. TOTAL 18%. EXTRA AS SHOWN",
   termInsurance: "EXTRA TO YOUR ACCOUNT",
-  termDelivery: "AS PER MUTUALLY AGREED.",
+  termDelivery: "AS PER MUTUALLY AGREED",
   termInspection: "EXTRA TO YOUR ACCOUNT",
-  termUnload: "AT YOUR SCOPE.",
+  termUnload: "AT YOUR SCOPE",
 } as const;

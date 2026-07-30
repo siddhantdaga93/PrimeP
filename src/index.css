@@ -147,7 +147,7 @@ label.field {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
   font-weight: 600;
 }
@@ -196,6 +196,16 @@ textarea::placeholder {
   opacity: 1;
   font-weight: 400;
   font-style: normal;
+}
+/* No spinner arrows on any number field — at the widths qty/disc use, the
+   arrows overlap the digits rather than sitting beside them. */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
 }
 textarea {
   resize: vertical;
@@ -280,7 +290,8 @@ button.danger {
   color: var(--accent);
   border-color: transparent;
   background: transparent;
-  padding: 4px 8px;
+  padding: 4px 6px;
+  font-size: 12px;
 }
 button:disabled {
   opacity: 0.5;
@@ -361,11 +372,11 @@ button.block {
 .lines-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .lines-table th,
 .lines-table td {
-  padding: 5px 7px;
+  padding: 7px 11px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
@@ -373,8 +384,9 @@ button.block {
 .lines-table th {
   font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
   color: var(--muted);
+  white-space: nowrap;
 }
 .lines-table tbody tr:hover {
   background: #f6f9fc;
@@ -386,13 +398,11 @@ button.block {
 }
 .lines-table input {
   padding: 3px 5px;
+  font-size: 12.5px;
 }
-.lines-table input.qty {
-  width: 44px;
-  text-align: right;
-}
+.lines-table input.qty,
 .lines-table input.disc {
-  width: 40px;
+  width: 48px;
   text-align: right;
 }
 .lines-table input.price {
@@ -797,11 +807,12 @@ button.block {
   border-bottom: none;
 }
 .disc-row .label {
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .disc-row input {
   width: 84px;
   text-align: right;
+  font-size: 12.5px;
 }
 
 /* ---------------- Totals ---------------- */
@@ -810,6 +821,7 @@ button.block {
   display: flex;
   justify-content: space-between;
   padding: 5px 0;
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
 .totals .t-row.grand {
@@ -995,6 +1007,14 @@ button.block {
   font-weight: bold;
 }
 
+/* Fixed layout so DESCRIPTION gets a guaranteed, deterministic share of the
+   page width (the other columns all declare an explicit px width, so it takes
+   what's left). Under auto layout, the browser sized that column from the
+   description <input>'s own tiny intrinsic width — not from the printed text —
+   so anything longer than ~25 characters was silently clipped inside the box. */
+.q-items {
+  table-layout: fixed;
+}
 .q-items th {
   background: #eee;
   font-weight: bold;
@@ -1023,6 +1043,14 @@ button.block {
 .q-edit:focus {
   background: #fff8d6;
   outline: 1px dashed var(--border-strong);
+}
+.q-edit-desc {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+  line-height: inherit;
 }
 .q-edit-num {
   text-align: center;
@@ -1108,21 +1136,26 @@ button.block {
    description (e.g. a customer's own wording echoed back from an AI-parsed
    enquiry) is never mutated — only how it's shown. */
 .desc-cell,
-.desc-cell input {
+.desc-cell input,
+.desc-cell textarea {
   text-transform: uppercase;
 }
 
-/* One item, one line — as on the issued quotes. Wrapping a description onto a
-   second row makes a long item list much harder to read against the customer's
-   own enquiry, which is how these get checked. */
-.lines-table .desc-cell,
-.q-items .desc-cell {
-  white-space: nowrap;
-}
+/* One item, one line — as on the issued quotes — for the vast majority of
+   descriptions. The editor table has room to scroll, so it stays nowrap there.
+   The printed quote can't scroll (it's a fixed page), so it wraps instead of
+   clipping — the few real descriptions long enough to need it (PP Service
+   Saddle's longest run ~78 characters) get a second line rather than losing
+   their tail silently inside the input box. */
 .lines-table .desc-cell {
+  white-space: nowrap;
   /* Let the description take the slack; the numeric columns are fixed-width. */
   width: 100%;
   min-width: 260px;
+}
+.q-items .desc-cell {
+  white-space: normal;
+  word-break: break-word;
 }
 
 @media print {

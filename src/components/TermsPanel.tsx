@@ -101,12 +101,12 @@ export default function TermsPanel({ config, terms, onChange, notes, onNotesChan
       </div>
 
       <label className="field" style={{ marginTop: 12 }}>
-        Note <span className="optional">(optional — prints below the item table)</span>
+        Note <span className="optional">(optional)</span>
         <textarea
           rows={2}
           value={notes}
           onChange={(e) => onNotesChange(e.target.value)}
-          placeholder="e.g. Rates valid for material available in stock only."
+          placeholder="Any additional note to add for the items"
         />
       </label>
     </div>

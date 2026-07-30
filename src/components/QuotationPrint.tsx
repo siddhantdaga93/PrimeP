@@ -306,8 +306,16 @@ function ItemRow({
       <td className="c">{slNo}</td>
       <td className="desc-cell">
         {editable ? (
-          <input
+          // A single-line <input> silently clips/scrolls its own overflow —
+          // including when actually printed, since print renders whatever the
+          // input shows on screen. A handful of real catalogue descriptions
+          // (PP Service Saddle's longest run ~78 characters) don't fit the
+          // column at one line, so this needs to be a <textarea> that can
+          // genuinely wrap. Most descriptions are well under the threshold
+          // and render as a single row, same as before.
+          <textarea
             className="q-edit q-edit-desc"
+            rows={row.description.length > 62 ? 2 : 1}
             value={row.description}
             onChange={(e) => onUpdateLine!(row.id, { description: e.target.value })}
           />
