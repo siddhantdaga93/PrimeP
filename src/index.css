@@ -70,7 +70,13 @@ body {
 
 .layout {
   display: grid;
-  grid-template-columns: 1fr 340px;
+  /* minmax(0, 1fr), not bare 1fr: a plain 1fr track's automatic minimum is its
+     content's min-content width, so a wide row of <select>s in Add Line Item
+     (long option text like "Female Threaded Weld Saddle") could force this
+     whole column wider than its fair share and squeeze the side column down
+     to a sliver. minmax(0, 1fr) lets it actually shrink to the space available
+     and wrap/scroll its content instead. */
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 20px;
   padding: 20px 32px 80px;
   /* The line-items table is the widest thing here and was being squeezed while
@@ -213,17 +219,17 @@ textarea {
 }
 .grid2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
 .grid3 {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
 .grid4 {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
 .kind-attn-row {
@@ -247,13 +253,14 @@ textarea {
 
 button {
   font: inherit;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   border: 1px solid var(--border-strong);
   background: #fff;
   color: var(--ink);
-  border-radius: 9px;
-  padding: 9px 16px;
+  border-radius: 7px;
+  padding: 7px 13px;
   transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.05s ease,
     border-color 0.15s ease;
 }
@@ -267,11 +274,6 @@ button:active:not(:disabled) {
 button:focus-visible {
   outline: 2px solid var(--accent-blue);
   outline-offset: 2px;
-}
-button.btn-sm {
-  padding: 7px 13px;
-  font-size: 13px;
-  border-radius: 8px;
 }
 button.primary {
   background: var(--accent);
