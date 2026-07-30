@@ -357,7 +357,6 @@ export default function App() {
           <QuotationPrint
             company={state.company}
             customer={state.customer}
-            sections={state.sections}
             lines={state.lines}
             totals={totals}
             terms={resolvedTerms}
@@ -504,18 +503,11 @@ export default function App() {
             onAddCustom={() => dispatch({ type: "ADD_CUSTOM_LINE" })}
           />
           <LinesTable
-            sections={state.sections}
             lines={state.lines}
             discountByCategory={state.discountByCategory}
             onUpdate={(id, patch) => dispatch({ type: "UPDATE_LINE", id, patch })}
             onDelete={(id) => dispatch({ type: "DELETE_LINE", id })}
-            onSectionHeader={(id, header) =>
-              dispatch({ type: "SET_SECTION_HEADER", id, header })
-            }
-            onMove={(id, direction) => dispatch({ type: "MOVE_LINE", id, direction })}
-            onMoveSection={(id, direction) =>
-              dispatch({ type: "MOVE_SECTION", id, direction })
-            }
+            onReorder={(id, beforeId) => dispatch({ type: "REORDER_LINE", id, beforeId })}
             onSort={(key) => dispatch({ type: "SORT_LINES", key })}
           />
         </div>

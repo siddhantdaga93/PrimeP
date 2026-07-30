@@ -89,15 +89,6 @@ export function sectionKeyFor(row: PriceRow): string {
   return [row.category, row.standard, effectiveJoint(row)].join("|");
 }
 
-/** Default lettered-section header text derived from the price row (editable later). */
-export function defaultSectionHeader(row: PriceRow): string {
-  const parts: string[] = [row.productFamily.toUpperCase()];
-  if (row.standard) parts.push(`AS PER ${row.standard.toUpperCase()}`);
-  const joint = effectiveJoint(row);
-  if (joint) parts.push(`- ${joint.toUpperCase()} TYPE`);
-  return parts.join(" ");
-}
-
 /**
  * Default printed description for a catalogue line, e.g. "110MM SN8 Ring".
  * Handles item-style rows (SizeMM=0, the real description lives in SizeInch).
@@ -119,12 +110,6 @@ export function defaultDescription(row: PriceRow): string {
   }
   if (row.spec) bits.push(row.spec);
   return bits.join(" ");
-}
-
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-function nextLetter(sections: Section[]): string {
-  const used = sections.filter((s) => s.letter).length;
-  return LETTERS[used] ?? `${used + 1}`;
 }
 
 // --- Initial state -------------------------------------------------------
@@ -212,18 +197,13 @@ export type Action =
   | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
   | { type: "SET_ADDITIONAL_DISCOUNT"; pct: number }
   | { type: "SET_NOTES"; value: string }
-  // Swaps a line with its neighbour within the same section (a section is a
-  // printed group — moving a line out of it would need to decide which group
-  // it now belongs to, so this stays scoped to reordering within one).
-  | { type: "MOVE_LINE"; id: string; direction: "up" | "down" }
-  // Reorders a whole lettered group. Sections are derived per category, so most
-  // hold a single line — without this, that line is both first and last in its
-  // section and neither MOVE_LINE arrow can do anything, which reads as broken.
-  | { type: "MOVE_SECTION"; id: string; direction: "up" | "down" }
+  // Free-form drag reorder: moves `id` to just before `beforeId` (to the end
+  // when null). Lines aren't confined to a group — the printed quote is one
+  // flat, continuously-numbered list, so a line can move anywhere in it.
+  | { type: "REORDER_LINE"; id: string; beforeId: string | null }
   // A one-time bulk re-arrange, not a persisted view mode — after sorting, a rep
-  // can still hand-adjust with MOVE_LINE without the app re-imposing the sort.
-  | { type: "SORT_LINES"; key: "description" | "price" }
-  | { type: "SET_SECTION_HEADER"; id: string; header: string }
+  // can still drag lines around without the app re-imposing the sort.
+  | { type: "SORT_LINES"; key: "category" | "description" | "price" }
   | { type: "SET_TERMS"; patch: Partial<Terms> }
   | { type: "SET_SIGNATORY"; patch: Partial<Signatory> }
   | { type: "RESET" };
@@ -248,17 +228,16 @@ function applyCategoryDiscount(
   };
 }
 
-/** Remove sections that no longer have any lines, and re-letter A, B, C... in order. */
+/**
+ * Sections are no longer shown (the printed quote is one flat list — no group
+ * headers, no letters), but `sectionId` on a line still points at one, and
+ * that bookkeeping is what's persisted to Supabase's `quote_sections` table.
+ * This just drops rows nothing points at any more, e.g. after the last line
+ * in a group is deleted.
+ */
 function pruneSections(sections: Section[], lines: LineItem[]): Section[] {
   const usedIds = new Set(lines.map((l) => l.sectionId));
-  const kept = sections.filter((s) => usedIds.has(s.id));
-  let letterIdx = 0;
-  return kept.map((s) => {
-    if (s.id === CUSTOM_SECTION_ID) return { ...s, letter: "" };
-    const letter = LETTERS[letterIdx] ?? `${letterIdx + 1}`;
-    letterIdx += 1;
-    return { ...s, letter };
-  });
+  return sections.filter((s) => usedIds.has(s.id));
 }
 
 export function quoteReducer(state: QuoteState, action: Action): QuoteState {
@@ -312,14 +291,8 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
       const { row, unit } = action;
       const key = sectionKeyFor(row);
       let sections = state.sections;
-      let section = sections.find((s) => s.id === key);
-      if (!section) {
-        section = {
-          id: key,
-          letter: nextLetter(sections),
-          header: defaultSectionHeader(row),
-        };
-        sections = [...sections, section];
+      if (!sections.find((s) => s.id === key)) {
+        sections = [...sections, { id: key, letter: "", header: "" }];
       }
       const line: LineItem = {
         id: nextId("line"),
@@ -342,10 +315,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
     case "ADD_CUSTOM_LINE": {
       let sections = state.sections;
       if (!sections.find((s) => s.id === CUSTOM_SECTION_ID)) {
-        sections = [
-          ...sections,
-          { id: CUSTOM_SECTION_ID, letter: "", header: "ADDITIONAL ITEMS" },
-        ];
+        sections = [...sections, { id: CUSTOM_SECTION_ID, letter: "", header: "" }];
       }
       const line: LineItem = {
         description: "",
@@ -400,86 +370,33 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
     case "SET_NOTES":
       return { ...state, notes: action.value };
 
-    case "MOVE_LINE": {
-      const idx = state.lines.findIndex((l) => l.id === action.id);
-      if (idx === -1) return state;
-      const line = state.lines[idx];
-      // The nearest neighbour in that direction that shares this line's section —
-      // skipping over any lines from other sections in between (sections aren't
-      // necessarily contiguous once lines have been reordered a few times).
-      const step = action.direction === "up" ? -1 : 1;
-      let swapWith = -1;
-      for (let i = idx + step; i >= 0 && i < state.lines.length; i += step) {
-        if (state.lines[i].sectionId === line.sectionId) {
-          swapWith = i;
-          break;
-        }
-      }
-      if (swapWith === -1) return state; // already first/last in its section
+    case "REORDER_LINE": {
+      if (action.id === action.beforeId) return state;
+      const fromIdx = state.lines.findIndex((l) => l.id === action.id);
+      if (fromIdx === -1) return state;
       const lines = state.lines.slice();
-      [lines[idx], lines[swapWith]] = [lines[swapWith], lines[idx]];
+      const [moved] = lines.splice(fromIdx, 1);
+      if (action.beforeId === null) {
+        lines.push(moved);
+      } else {
+        const toIdx = lines.findIndex((l) => l.id === action.beforeId);
+        if (toIdx === -1) return state;
+        lines.splice(toIdx, 0, moved);
+      }
       return { ...state, lines };
-    }
-
-    case "MOVE_SECTION": {
-      // Only sections that actually have lines are shown, so move relative to
-      // that visible order rather than to any empty ones still in state.
-      const visible = state.sections.filter((s) =>
-        state.lines.some((l) => l.sectionId === s.id)
-      );
-      const pos = visible.findIndex((s) => s.id === action.id);
-      if (pos === -1) return state;
-      const target = action.direction === "up" ? pos - 1 : pos + 1;
-      if (target < 0 || target >= visible.length) return state;
-
-      const reordered = visible.slice();
-      [reordered[pos], reordered[target]] = [reordered[target], reordered[pos]];
-
-      // Keep the lines array in step: it drives print order, and the letters are
-      // re-assigned from section order, so both have to move together.
-      const lines = reordered.flatMap((s) =>
-        state.lines.filter((l) => l.sectionId === s.id)
-      );
-      const empties = state.sections.filter(
-        (s) => !state.lines.some((l) => l.sectionId === s.id)
-      );
-      return {
-        ...state,
-        sections: pruneSections([...reordered, ...empties], lines),
-        lines,
-      };
     }
 
     case "SORT_LINES": {
-      // Stable sort, and scoped to each section separately — sections are the
-      // printed grouping (by category/standard/joint) and this only ever
-      // reorders rows within one, never moves a line into another section.
-      const bySection = new Map<string, LineItem[]>();
-      for (const line of state.lines) {
-        const list = bySection.get(line.sectionId);
-        if (list) list.push(line);
-        else bySection.set(line.sectionId, [line]);
-      }
-      const compare =
+      // A one-time bulk re-arrange, not a persisted view mode — after sorting, a
+      // rep can still drag lines around without the app re-imposing the sort.
+      // Array#sort is stable, so ties (e.g. same category) keep their relative order.
+      const compare: (a: LineItem, b: LineItem) => number =
         action.key === "price"
-          ? (a: LineItem, b: LineItem) => a.listPrice - b.listPrice
-          : (a: LineItem, b: LineItem) => a.description.localeCompare(b.description);
-      for (const list of bySection.values()) list.sort(compare);
-      const bySectionCursor = new Map<string, number>();
-      const lines = state.lines.map((line) => {
-        const sorted = bySection.get(line.sectionId)!;
-        const cursor = bySectionCursor.get(line.sectionId) ?? 0;
-        bySectionCursor.set(line.sectionId, cursor + 1);
-        return sorted[cursor];
-      });
-      return { ...state, lines };
-    }
-
-    case "SET_SECTION_HEADER": {
-      const sections = state.sections.map((s) =>
-        s.id === action.id ? { ...s, header: action.header } : s
-      );
-      return { ...state, sections };
+          ? (a, b) => a.listPrice - b.listPrice
+          : action.key === "category"
+            ? (a, b) => a.category.localeCompare(b.category)
+            : (a, b) => a.description.localeCompare(b.description);
+      return { ...state, lines: [...state.lines].sort(compare) };
     }
 
     case "SET_TERMS":

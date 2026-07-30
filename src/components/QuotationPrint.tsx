@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { LineItem, Section } from "../data/types";
+import type { LineItem } from "../data/types";
 import type { Customer } from "../state/quoteReducer";
 import { lineAmount, netBasic, type Totals } from "../lib/pricing";
 import { money, rupees } from "../lib/format";
@@ -19,7 +19,6 @@ export type ResolvedTerms = {
 type Props = {
   company: CompanyKey;
   customer: Customer;
-  sections: Section[];
   lines: LineItem[];
   totals: Totals;
   terms: ResolvedTerms;
@@ -64,7 +63,6 @@ function Logo({ src, fallback }: { src: string; fallback: string }) {
 export default function QuotationPrint({
   company,
   customer,
-  sections,
   lines,
   totals,
   terms,
@@ -75,9 +73,6 @@ export default function QuotationPrint({
   onDeleteLine,
 }: Props) {
   const info = COMPANIES[company];
-  const orderedSections = sections.filter((s) =>
-    lines.some((l) => l.sectionId === s.id)
-  );
 
   const cityState = [customer.city, customer.state]
     .map((s) => s.trim())
@@ -179,18 +174,15 @@ export default function QuotationPrint({
           <tr className="spacer-row">
             <td colSpan={NUM_COLS}></td>
           </tr>
-          {orderedSections.map((section) => {
-            const rows = lines.filter((l) => l.sectionId === section.id);
-            return (
-              <SectionRows
-                key={section.id}
-                section={section}
-                rows={rows}
-                onUpdateLine={onUpdateLine}
-                onDeleteLine={onDeleteLine}
-              />
-            );
-          })}
+          {lines.map((row, i) => (
+            <ItemRow
+              key={row.id}
+              row={row}
+              slNo={i + 1}
+              onUpdateLine={onUpdateLine}
+              onDeleteLine={onDeleteLine}
+            />
+          ))}
 
           <tr className="spacer-row">
             <td colSpan={NUM_COLS}></td>
@@ -297,100 +289,90 @@ export default function QuotationPrint({
   );
 }
 
-function SectionRows({
-  section,
-  rows,
+function ItemRow({
+  row,
+  slNo,
   onUpdateLine,
   onDeleteLine,
 }: {
-  section: Section;
-  rows: LineItem[];
+  row: LineItem;
+  slNo: number;
   onUpdateLine?: (id: string, patch: Partial<LineItem>) => void;
   onDeleteLine?: (id: string) => void;
 }) {
   const editable = Boolean(onUpdateLine);
   return (
-    <>
-      {section.header && (
-        <tr className="q-section">
-          <td className="c">{section.letter}</td>
-          <td colSpan={NUM_COLS - 1}>{section.header}</td>
-        </tr>
-      )}
-      {rows.map((row, i) => (
-        <tr key={row.id}>
-          <td className="c">{i + 1}</td>
-          <td className="desc-cell">
-            {editable ? (
-              <input
-                className="q-edit q-edit-desc"
-                value={row.description}
-                onChange={(e) => onUpdateLine!(row.id, { description: e.target.value })}
-              />
-            ) : (
-              row.description
-            )}
-          </td>
-          <td className="c">
-            {editable ? (
-              <input
-                type="number"
-                min={1}
-                step={1}
-                className="q-edit q-edit-num"
-                value={row.qty}
-                onChange={(e) => onUpdateLine!(row.id, { qty: Number(e.target.value) })}
-              />
-            ) : (
-              row.qty
-            )}
-          </td>
-          <td className="c">
-            {editable && row.isCustom ? (
-              <select
-                className="q-edit"
-                value={row.unit}
-                onChange={(e) =>
-                  onUpdateLine!(row.id, { unit: e.target.value as LineItem["unit"] })
-                }
-              >
-                <option value="NOS">NOS</option>
-                <option value="MTR">MTR</option>
-                <option value="LENGTH">LENGTH</option>
-                <option value="LTR">LTR</option>
-              </select>
-            ) : (
-              row.unit
-            )}
-          </td>
-          <td className="r">
-            {editable && row.isCustom ? (
-              <input
-                type="number"
-                min={0}
-                className="q-edit q-edit-num"
-                value={row.listPrice}
-                onChange={(e) => onUpdateLine!(row.id, { listPrice: Number(e.target.value) })}
-              />
-            ) : (
-              money(netBasic(row.listPrice, row.unit, row.discountPct, row.priceUnitBasis, row.category))
-            )}
-          </td>
-          <td className="r q-amount-cell">
-            {money(lineAmount(row))}
-            {onDeleteLine && (
-              <button
-                className="q-edit-delete no-print"
-                title="Delete line"
-                onClick={() => onDeleteLine(row.id)}
-              >
-                🗑
-              </button>
-            )}
-          </td>
-        </tr>
-      ))}
-    </>
+    <tr>
+      <td className="c">{slNo}</td>
+      <td className="desc-cell">
+        {editable ? (
+          <input
+            className="q-edit q-edit-desc"
+            value={row.description}
+            onChange={(e) => onUpdateLine!(row.id, { description: e.target.value })}
+          />
+        ) : (
+          row.description
+        )}
+      </td>
+      <td className="c">
+        {editable ? (
+          <input
+            type="number"
+            min={1}
+            step={1}
+            className="q-edit q-edit-num"
+            value={row.qty}
+            onChange={(e) => onUpdateLine!(row.id, { qty: Number(e.target.value) })}
+          />
+        ) : (
+          row.qty
+        )}
+      </td>
+      <td className="c">
+        {editable && row.isCustom ? (
+          <select
+            className="q-edit"
+            value={row.unit}
+            onChange={(e) =>
+              onUpdateLine!(row.id, { unit: e.target.value as LineItem["unit"] })
+            }
+          >
+            <option value="NOS">NOS</option>
+            <option value="MTR">MTR</option>
+            <option value="LENGTH">LENGTH</option>
+            <option value="LTR">LTR</option>
+          </select>
+        ) : (
+          row.unit
+        )}
+      </td>
+      <td className="r">
+        {editable && row.isCustom ? (
+          <input
+            type="number"
+            min={0}
+            className="q-edit q-edit-num"
+            value={row.listPrice}
+            onChange={(e) => onUpdateLine!(row.id, { listPrice: Number(e.target.value) })}
+          />
+        ) : (
+          money(netBasic(row.listPrice, row.unit, row.discountPct, row.priceUnitBasis, row.category))
+        )}
+      </td>
+      <td className="r q-amount-cell">
+        {money(lineAmount(row))}
+        {onDeleteLine && (
+          <button
+            className="q-edit-delete no-print"
+            title="Delete line"
+            onClick={() => onDeleteLine(row.id)}
+          >
+            🗑
+          </button>
+        )}
+      </td>
+    </tr>
   );
 }
 

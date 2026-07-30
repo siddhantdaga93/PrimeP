@@ -334,48 +334,38 @@ button.block {
   flex-wrap: wrap;
   gap: 10px;
 }
-.sort-by {
-  flex-direction: row;
+.sort-buttons {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+.sort-label {
   font-size: 12px;
   color: var(--muted);
-  width: auto;
+  margin-right: 2px;
 }
-.sort-by select {
-  width: auto;
+.sort-btn {
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.sort-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+  background: #f6f9fc;
 }
 .lines-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
 }
-.move-cell {
-  white-space: nowrap;
-  padding-left: 2px !important;
-  padding-right: 2px !important;
-}
-.move-btn {
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 9px;
-  line-height: 1;
-  padding: 3px 3px;
-  color: var(--muted);
-  border-radius: 3px;
-}
-.move-btn:hover:not(:disabled) {
-  background: #eef1f4;
-  color: var(--ink);
-}
-.move-btn:disabled {
-  opacity: 0.25;
-  cursor: default;
-}
 .lines-table th,
 .lines-table td {
-  padding: 6px 8px;
+  padding: 5px 7px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
@@ -386,7 +376,7 @@ button.block {
   letter-spacing: 0.4px;
   color: var(--muted);
 }
-.lines-table tbody tr:not(.section-row):hover {
+.lines-table tbody tr:hover {
   background: #f6f9fc;
 }
 .lines-table td.num,
@@ -395,45 +385,52 @@ button.block {
   font-variant-numeric: tabular-nums;
 }
 .lines-table input {
-  padding: 4px 6px;
+  padding: 3px 5px;
 }
-.lines-table input.qty,
+.lines-table input.qty {
+  width: 44px;
+  text-align: right;
+}
 .lines-table input.disc {
-  width: 70px;
+  width: 40px;
   text-align: right;
 }
 .lines-table input.price {
-  width: 90px;
+  width: 68px;
   text-align: right;
 }
-.section-row td {
-  background: #eaf1fa;
-  border-top: 1px solid #cddcf0;
-  border-bottom: 1px solid #cddcf0;
-  font-weight: 700;
+
+/* Drag-and-drop reordering — the handle is what's draggable, not the row, so
+   grabbing an input to edit its value never gets mistaken for a drag start. */
+.drag-handle {
+  cursor: grab;
+  color: var(--muted);
+  text-align: center;
+  user-select: none;
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
+.lines-table tr.dragging {
+  opacity: 0.4;
+}
+.lines-table tr.drag-over {
+  box-shadow: inset 0 2px 0 0 var(--accent-blue);
+}
+.drop-end-row td {
+  text-align: center;
+  color: var(--muted);
   font-size: 12px;
-  letter-spacing: 0.3px;
-  color: #123f78;
+  font-style: italic;
+  padding: 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  background: #fafbfc;
 }
-.section-row .letter {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  background: var(--accent-blue);
-  color: #fff;
-  font-size: 12px;
-}
-.section-row input {
-  background: transparent;
-  border: 1px dashed transparent;
-  font-weight: 700;
-  padding: 2px 4px;
-}
-.section-row input:hover {
-  border-color: var(--border-strong);
+.drop-end-row.drag-over td {
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+  background: #eef4fc;
 }
 .empty-hint {
   color: var(--muted);
@@ -1012,11 +1009,6 @@ button.block {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.q-section td {
-  font-weight: bold;
-  background: #f4f4f4;
-}
-
 /* Editable preview — same font/size as the printed cell so nothing reflows when
    toggling; @media print below strips these back to plain text either way. */
 .q-edit {
@@ -1163,7 +1155,6 @@ button.block {
   .q-items thead {
     display: table-header-group; /* repeat header on page break */
   }
-  .q-section,
   .q-totals,
   .q-foot tr,
   .q-items tr {

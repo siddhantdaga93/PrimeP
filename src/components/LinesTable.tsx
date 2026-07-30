@@ -1,30 +1,43 @@
-import type { LineItem, Section } from "../data/types";
+import { useState } from "react";
+import type { LineItem } from "../data/types";
 import { netBasic, lineAmount } from "../lib/pricing";
 import { money } from "../lib/format";
 
+type SortKey = "category" | "description" | "price";
+
 type Props = {
-  sections: Section[];
   lines: LineItem[];
   discountByCategory: Record<string, number>;
   onUpdate: (id: string, patch: Partial<LineItem>) => void;
   onDelete: (id: string) => void;
-  onSectionHeader: (id: string, header: string) => void;
-  onMove: (id: string, direction: "up" | "down") => void;
-  onMoveSection: (id: string, direction: "up" | "down") => void;
-  onSort: (key: "description" | "price") => void;
+  onReorder: (id: string, beforeId: string | null) => void;
+  onSort: (key: SortKey) => void;
 };
 
+const END_ZONE = Symbol("end-zone");
+
+const SORT_OPTIONS: { key: SortKey; label: string }[] = [
+  { key: "category", label: "Category" },
+  { key: "description", label: "A–Z" },
+  { key: "price", label: "Price" },
+];
+
 export default function LinesTable({
-  sections,
   lines,
   discountByCategory,
   onUpdate,
   onDelete,
-  onSectionHeader,
-  onMove,
-  onMoveSection,
+  onReorder,
   onSort,
 }: Props) {
+  // Native HTML5 drag-and-drop. The handle icon is what's actually draggable
+  // (not the row), so grabbing an input to edit it never gets mistaken for a
+  // drag gesture. draggedId tracks the row mid-drag so it can be dimmed, and
+  // overId tracks the current drop target for the insertion-line highlight.
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  // undefined = nothing currently hovered; END_ZONE = the "move to end" row.
+  const [overId, setOverId] = useState<string | typeof END_ZONE | undefined>(undefined);
+
   if (lines.length === 0) {
     return (
       <div className="card">
@@ -37,233 +50,185 @@ export default function LinesTable({
     );
   }
 
-  const orderedSections = sections.filter((s) =>
-    lines.some((l) => l.sectionId === s.id)
-  );
+  function handleDrop(beforeId: string | null) {
+    if (draggedId) onReorder(draggedId, beforeId);
+    setDraggedId(null);
+    setOverId(undefined);
+  }
 
   return (
     <div className="card">
       <div className="lines-table-head">
         <h2 style={{ margin: 0 }}>Line items</h2>
-        <label className="field sort-by">
-          Sort by
-          <select
-            value="category"
-            onChange={(e) => {
-              const value = e.target.value;
-              if (value === "description" || value === "price") onSort(value);
-              e.target.value = "category"; // a one-time action, not a sticky mode
-            }}
-          >
-            <option value="category">Category (default order)</option>
-            <option value="description">Description (A–Z)</option>
-            <option value="price">Price (low–high)</option>
-          </select>
-        </label>
+        <div className="sort-buttons">
+          <span className="sort-label">Sort by</span>
+          {SORT_OPTIONS.map((opt) => (
+            <button key={opt.key} className="sort-btn" onClick={() => onSort(opt.key)}>
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
       <div style={{ overflowX: "auto" }}>
         <table className="lines-table">
           <thead>
             <tr>
+              <th style={{ width: 22 }}></th>
               <th style={{ width: 30 }}>#</th>
               <th>Description</th>
               <th className="num">Qty</th>
               <th>Unit</th>
-              <th className="num">List price (₹)</th>
+              <th className="num">List (₹)</th>
               <th className="num">Disc %</th>
-              <th className="num">Net Basic (₹)</th>
+              <th className="num">Net (₹)</th>
               <th className="num">Amount (₹)</th>
-              <th style={{ width: 44 }}></th>
               <th style={{ width: 30 }}></th>
             </tr>
           </thead>
           <tbody>
-            {orderedSections.map((section, sectionIndex) => {
-              const rows = lines.filter((l) => l.sectionId === section.id);
+            {lines.map((row, i) => {
+              const nb = netBasic(
+                row.listPrice,
+                row.unit,
+                row.discountPct,
+                row.priceUnitBasis,
+                row.category
+              );
+              const amount = lineAmount(row);
               return (
-                <SectionGroup
-                  key={section.id}
-                  section={section}
-                  rows={rows}
-                  discountByCategory={discountByCategory}
-                  onUpdate={onUpdate}
-                  onDelete={onDelete}
-                  onSectionHeader={onSectionHeader}
-                  onMove={onMove}
-                  onMoveSection={onMoveSection}
-                  isFirstSection={sectionIndex === 0}
-                  isLastSection={sectionIndex === orderedSections.length - 1}
-                />
+                <tr
+                  key={row.id}
+                  className={
+                    (draggedId === row.id ? "dragging " : "") +
+                    (overId === row.id && draggedId !== row.id ? "drag-over" : "")
+                  }
+                  onDragOver={(e) => {
+                    if (!draggedId) return;
+                    e.preventDefault();
+                    if (overId !== row.id) setOverId(row.id);
+                  }}
+                  onDragLeave={() => setOverId((cur) => (cur === row.id ? undefined : cur))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    handleDrop(row.id);
+                  }}
+                >
+                  <td
+                    className="drag-handle"
+                    draggable
+                    title="Drag to reorder"
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      setDraggedId(row.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedId(null);
+                      setOverId(undefined);
+                    }}
+                  >
+                    ⠿
+                  </td>
+                  <td className="num">{i + 1}</td>
+                  <td className="desc-cell">
+                    {row.isCustom ? (
+                      <input
+                        value={row.description}
+                        onChange={(e) => onUpdate(row.id, { description: e.target.value })}
+                        placeholder="Item description"
+                      />
+                    ) : (
+                      row.description
+                    )}
+                  </td>
+                  <td className="num">
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      className="qty"
+                      value={row.qty}
+                      onChange={(e) => onUpdate(row.id, { qty: Number(e.target.value) })}
+                    />
+                  </td>
+                  <td>
+                    {row.isCustom ? (
+                      <select
+                        value={row.unit}
+                        onChange={(e) =>
+                          onUpdate(row.id, { unit: e.target.value as LineItem["unit"] })
+                        }
+                      >
+                        <option value="NOS">NOS</option>
+                        <option value="MTR">MTR</option>
+                        <option value="LENGTH">LENGTH</option>
+                        <option value="LTR">LTR</option>
+                      </select>
+                    ) : (
+                      row.unit
+                    )}
+                  </td>
+                  <td className="num">
+                    {row.isCustom ? (
+                      <input
+                        type="number"
+                        min={0}
+                        className="price"
+                        value={row.listPrice}
+                        onChange={(e) =>
+                          onUpdate(row.id, { listPrice: Number(e.target.value) })
+                        }
+                      />
+                    ) : (
+                      money(row.listPrice)
+                    )}
+                  </td>
+                  <td className="num">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      className="disc"
+                      value={row.category in discountByCategory ? row.discountPct : ""}
+                      placeholder="0"
+                      onChange={(e) =>
+                        onUpdate(row.id, { discountPct: Number(e.target.value) })
+                      }
+                    />
+                  </td>
+                  <td className="num">{money(nb)}</td>
+                  <td className="num">{money(amount)}</td>
+                  <td>
+                    <button
+                      className="danger"
+                      title="Delete line"
+                      onClick={() => onDelete(row.id)}
+                    >
+                      🗑
+                    </button>
+                  </td>
+                </tr>
               );
             })}
+            {/* A dedicated drop zone below the last row — otherwise there'd be no
+                way to drag a line to the very end of the list. */}
+            {draggedId && (
+              <tr
+                className={"drop-end-row" + (overId === END_ZONE ? " drag-over" : "")}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (overId !== END_ZONE) setOverId(END_ZONE);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleDrop(null);
+                }}
+              >
+                <td colSpan={10}>Drop here to move to the end</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
     </div>
-  );
-}
-
-function SectionGroup({
-  section,
-  rows,
-  discountByCategory,
-  onUpdate,
-  onDelete,
-  onSectionHeader,
-  onMove,
-  onMoveSection,
-  isFirstSection,
-  isLastSection,
-}: {
-  section: Section;
-  rows: LineItem[];
-  discountByCategory: Props["discountByCategory"];
-  onUpdate: Props["onUpdate"];
-  onDelete: Props["onDelete"];
-  onSectionHeader: Props["onSectionHeader"];
-  onMove: Props["onMove"];
-  onMoveSection: Props["onMoveSection"];
-  isFirstSection: boolean;
-  isLastSection: boolean;
-}) {
-  return (
-    <>
-      <tr className="section-row">
-        <td>{section.letter && <span className="letter">{section.letter}</span>}</td>
-        <td colSpan={7}>
-          <input
-            value={section.header}
-            onChange={(e) => onSectionHeader(section.id, e.target.value)}
-            placeholder="Section header (printed above these items)"
-          />
-        </td>
-        <td className="move-cell">
-          <button
-            className="move-btn"
-            title="Move this whole group up"
-            disabled={isFirstSection}
-            onClick={() => onMoveSection(section.id, "up")}
-          >
-            ▲
-          </button>
-          <button
-            className="move-btn"
-            title="Move this whole group down"
-            disabled={isLastSection}
-            onClick={() => onMoveSection(section.id, "down")}
-          >
-            ▼
-          </button>
-        </td>
-        <td></td>
-      </tr>
-      {rows.map((row, i) => {
-        const nb = netBasic(
-          row.listPrice,
-          row.unit,
-          row.discountPct,
-          row.priceUnitBasis,
-          row.category
-        );
-        const amount = lineAmount(row);
-        return (
-          <tr key={row.id}>
-            <td className="num">{i + 1}</td>
-            <td className="desc-cell">
-              {row.isCustom ? (
-                <input
-                  value={row.description}
-                  onChange={(e) => onUpdate(row.id, { description: e.target.value })}
-                  placeholder="Item description"
-                  style={{ minWidth: 200 }}
-                />
-              ) : (
-                row.description
-              )}
-            </td>
-            <td className="num">
-              <input
-                type="number"
-                min={1}
-                step={1}
-                className="qty"
-                value={row.qty}
-                onChange={(e) => onUpdate(row.id, { qty: Number(e.target.value) })}
-              />
-            </td>
-            <td>
-              {row.isCustom ? (
-                <select
-                  value={row.unit}
-                  onChange={(e) =>
-                    onUpdate(row.id, { unit: e.target.value as LineItem["unit"] })
-                  }
-                >
-                  <option value="NOS">NOS</option>
-                  <option value="MTR">MTR</option>
-                  <option value="LENGTH">LENGTH</option>
-                  <option value="LTR">LTR</option>
-                </select>
-              ) : (
-                row.unit
-              )}
-            </td>
-            <td className="num">
-              {row.isCustom ? (
-                <input
-                  type="number"
-                  min={0}
-                  className="price"
-                  value={row.listPrice}
-                  onChange={(e) => onUpdate(row.id, { listPrice: Number(e.target.value) })}
-                />
-              ) : (
-                money(row.listPrice)
-              )}
-            </td>
-            <td className="num">
-              <input
-                type="number"
-                min={0}
-                max={100}
-                className="disc"
-                value={row.category in discountByCategory ? row.discountPct : ""}
-                placeholder="0"
-                onChange={(e) => onUpdate(row.id, { discountPct: Number(e.target.value) })}
-              />
-            </td>
-            <td className="num">{money(nb)}</td>
-            <td className="num">{money(amount)}</td>
-            <td className="move-cell">
-              <button
-                className="move-btn"
-                title="Move up"
-                disabled={i === 0}
-                onClick={() => onMove(row.id, "up")}
-              >
-                ▲
-              </button>
-              <button
-                className="move-btn"
-                title="Move down"
-                disabled={i === rows.length - 1}
-                onClick={() => onMove(row.id, "down")}
-              >
-                ▼
-              </button>
-            </td>
-            <td>
-              <button
-                className="danger"
-                title="Delete line"
-                onClick={() => onDelete(row.id)}
-              >
-                🗑
-              </button>
-            </td>
-          </tr>
-        );
-      })}
-    </>
   );
 }
