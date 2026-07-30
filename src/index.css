@@ -810,7 +810,7 @@ button.block {
   font-size: 12.5px;
 }
 .disc-row input {
-  width: 84px;
+  width: 48px;
   text-align: right;
   font-size: 12.5px;
 }
@@ -1051,6 +1051,11 @@ button.block {
   white-space: normal;
   word-break: break-word;
   line-height: inherit;
+  /* The global `textarea { min-height: 54px }` (sized for the Enquiry/Notes
+     boxes) was winning here since this rule never overrode it, forcing every
+     item row — even a one-word description — to that same tall height
+     regardless of its `rows` count. */
+  min-height: 0;
 }
 .q-edit-num {
   text-align: center;
