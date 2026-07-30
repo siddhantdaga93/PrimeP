@@ -48,57 +48,65 @@ export default function LoginScreen({ config, initialRep = "", onSignedIn }: Pro
 
   return (
     <div className="login-stage">
-      <form className="card login-card" onSubmit={signIn}>
-        <img className="login-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
-        <h2>Quotation Generator</h2>
-        <p className="login-intro">Sign in with the shared team account.</p>
-
-        <label className="field">
-          <span className="cap">Email</span>
-          <input
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-
-        <label className="field" style={{ marginTop: 10 }}>
-          <span className="cap">Password</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-
-        <label className="field" style={{ marginTop: 10 }}>
-          <span className="cap">You are</span>
-          <select value={rep} onChange={(e) => setRep(e.target.value)}>
-            <option value="">— choose your name —</option>
-            {config.signatories.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {error && (
-          <div className="banner error" style={{ marginTop: 12 }}>
-            {error}
+      <div className="login-shell">
+        <div className="login-brand">
+          <div className="login-brand-inner">
+            <div className="login-brand-badge">
+              <img src="/prime_logo.png" alt="Prime Pipes & Fittings" />
+            </div>
+            <h1>Quotation Generator</h1>
+            <p>Internal sales tool for Prime Pipes &amp; Fittings</p>
           </div>
-        )}
+        </div>
 
-        <button className="primary block" style={{ marginTop: 16 }} disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
-        </button>
+        <div className="login-form-panel">
+          <form className="login-card" onSubmit={signIn}>
+            <h2>Sign in</h2>
 
-        <p className="login-foot">
-          Signing in keeps the price list and customer history off the open internet.
-        </p>
-      </form>
+            <label className="field">
+              <span className="cap">Email</span>
+              <input
+                type="email"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+
+            <label className="field" style={{ marginTop: 10 }}>
+              <span className="cap">Password</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+
+            <label className="field" style={{ marginTop: 10 }}>
+              <span className="cap">You are</span>
+              <select value={rep} onChange={(e) => setRep(e.target.value)}>
+                <option value="">— choose your name —</option>
+                {config.signatories.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {error && (
+              <div className="banner error" style={{ marginTop: 12 }}>
+                {error}
+              </div>
+            )}
+
+            <button className="primary block" style={{ marginTop: 16 }} disabled={busy}>
+              {busy ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }

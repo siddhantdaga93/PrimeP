@@ -474,34 +474,167 @@ button.block {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+  /* A faint dot grid plus two soft brand-tinted washes — texture behind the
+     card without competing with it, and no image assets required. */
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, rgba(15, 30, 50, 0.08) 1px, transparent 1px),
+    radial-gradient(circle at 12% 15%, rgba(16, 66, 138, 0.1), transparent 45%),
+    radial-gradient(circle at 88% 85%, rgba(179, 22, 29, 0.08), transparent 45%);
+  background-size: 26px 26px, auto, auto;
+  background-position: 0 0, 0 0, 0 0;
+}
+/* Two large, very soft blurred circles for depth — kept behind everything and
+   well outside the card's own box-shadow so they never look like a glitch. */
+.login-stage::before,
+.login-stage::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(2px);
+  z-index: 0;
+  pointer-events: none;
+}
+.login-stage::before {
+  width: 520px;
+  height: 520px;
+  top: -180px;
+  left: -160px;
+  background: radial-gradient(circle, rgba(16, 66, 138, 0.09), transparent 70%);
+}
+.login-stage::after {
+  width: 460px;
+  height: 460px;
+  bottom: -160px;
+  right: -140px;
+  background: radial-gradient(circle, rgba(179, 22, 29, 0.08), transparent 70%);
+}
+.login-stage .login-shell {
+  position: relative;
+  z-index: 1;
+}
+
+/* Two-panel shell: a branded introduction on one side, the actual form on the
+   other — reads as a real product's sign-in rather than a bare form, without
+   needing any imagery beyond the existing logo. */
+.login-shell {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  max-width: 880px;
+  min-height: 520px;
+  background: var(--panel);
+  border-radius: 18px;
+  box-shadow: 0 20px 60px rgba(15, 30, 50, 0.16);
+  overflow: hidden;
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+  background: linear-gradient(155deg, var(--accent-blue) 0%, #0b2e63 55%, var(--accent) 130%);
+  position: relative;
+}
+/* A couple of soft, oversized circles — enough texture to not be a flat fill,
+   deliberately faint so they never compete with the logo or heading. */
+.login-brand::before,
+.login-brand::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+}
+.login-brand::before {
+  width: 320px;
+  height: 320px;
+  top: -120px;
+  right: -100px;
+}
+.login-brand::after {
+  width: 220px;
+  height: 220px;
+  bottom: -90px;
+  left: -70px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.login-brand-inner {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  max-width: 300px;
+}
+.login-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border-radius: 14px;
+  padding: 14px 20px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  margin-bottom: 26px;
+}
+.login-brand-badge img {
+  height: 36px;
+  width: auto;
+  display: block;
+}
+.login-brand-inner h1 {
+  color: #fff;
+  font-size: 25px;
+  font-weight: 800;
+  margin: 0 0 10px;
+  letter-spacing: 0.2px;
+}
+.login-brand-inner p {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.login-form-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 40px;
 }
 .login-card {
   width: 100%;
-  max-width: 380px;
+  max-width: 300px;
   text-align: left;
 }
-.login-logo {
-  height: 44px;
-  width: auto;
-  display: block;
-  margin: 0 auto 14px;
-}
 .login-card h2 {
-  text-align: center;
+  margin: 0 0 22px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
 }
-.login-intro {
-  color: var(--muted);
-  text-align: center;
-  margin: 0 0 18px;
-  font-size: 13px;
-}
-.login-foot {
-  color: var(--muted);
-  font-size: 11.5px;
-  text-align: center;
-  margin: 14px 0 0;
-  line-height: 1.35;
+
+@media (max-width: 720px) {
+  .login-shell {
+    grid-template-columns: 1fr;
+    max-width: 420px;
+    min-height: 0;
+  }
+  .login-brand {
+    padding: 32px 32px 26px;
+  }
+  .login-brand-badge {
+    padding: 10px 16px;
+    margin-bottom: 16px;
+  }
+  .login-brand-badge img {
+    height: 28px;
+  }
+  .login-brand-inner h1 {
+    font-size: 20px;
+  }
+  .login-form-panel {
+    padding: 32px;
+  }
 }
 
 /* ---------------- Past quotes ---------------- */
