@@ -232,11 +232,6 @@ textarea {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
-/* Reserves its grid cell without rendering anything — keeps Add Line Item's
-   card height constant whether or not the current category needs this slot. */
-.field-placeholder {
-  min-height: 1px;
-}
 .kind-attn-row {
   display: flex;
   gap: 12px;

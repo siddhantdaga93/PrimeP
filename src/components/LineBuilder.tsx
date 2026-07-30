@@ -192,6 +192,12 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
   return (
     <div className="card">
       <h2>Add line item</h2>
+      {/* Category/Unit/Qty are always together on this row, whatever category is
+          picked. The category's own spec/size dropdowns (0-3 of them) go on the
+          reserved row below instead of being interleaved here — interleaving
+          them was what pushed Unit/Qty down a row for every category, and left
+          them stranded away from Category whenever a category needed fewer
+          than 3. */}
       <div className="grid3">
         <label className="field">
           Category
@@ -204,39 +210,6 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
             ))}
           </select>
         </label>
-
-        {Array.from({ length: MAX_DROPDOWN_SLOTS }, (_, index) => {
-          const field = dropdowns[index];
-          if (!field) return <div className="field-placeholder" key={`empty-${index}`} />;
-
-          const { options, rows } = dropdownOptions[index] ?? { options: [], rows: [] };
-          const needsChoice = options.length > 1;
-          const value = selections[field] ?? "";
-          const disabled = index > 0 && !selections[dropdowns[index - 1]];
-          return (
-            <label className="field" key={field}>
-              {fieldLabel(category, field)}
-              <select
-                value={value}
-                onChange={(e) => chooseField(index, e.target.value)}
-                disabled={disabled || !needsChoice}
-              >
-                {needsChoice ? (
-                  <>
-                    <option value="">— select —</option>
-                    {options.map((o) => (
-                      <option key={o} value={o}>
-                        {optionLabel(field, o, rows)}
-                      </option>
-                    ))}
-                  </>
-                ) : (
-                  <option value={value}>{optionLabel(field, value, rows)}</option>
-                )}
-              </select>
-            </label>
-          );
-        })}
 
         <label className="field">
           Unit
@@ -269,6 +242,58 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
             style={{ width: "100%", textAlign: "left" }}
           />
         </label>
+      </div>
+
+      {/* Reserved whether or not the current category needs it — keeps the
+          card's total height constant (this row's height never changes)
+          instead of the card growing/shrinking as different categories are
+          picked. */}
+      <div className="grid3" style={{ marginTop: 12 }}>
+        {Array.from({ length: MAX_DROPDOWN_SLOTS }, (_, index) => {
+          const field = dropdowns[index];
+          if (!field) {
+            // visibility: hidden (not display: none) so this still occupies its
+            // real label+select space — otherwise "no category yet" and "a
+            // category needing only 1-2 dropdowns" would reserve different
+            // amounts of height and the card would still resize between them.
+            return (
+              <label className="field" aria-hidden style={{ visibility: "hidden" }} key={`empty-${index}`}>
+                &nbsp;
+                <select disabled>
+                  <option>—</option>
+                </select>
+              </label>
+            );
+          }
+
+          const { options, rows } = dropdownOptions[index] ?? { options: [], rows: [] };
+          const needsChoice = options.length > 1;
+          const value = selections[field] ?? "";
+          const disabled = index > 0 && !selections[dropdowns[index - 1]];
+          return (
+            <label className="field" key={field}>
+              {fieldLabel(category, field)}
+              <select
+                value={value}
+                onChange={(e) => chooseField(index, e.target.value)}
+                disabled={disabled || !needsChoice}
+              >
+                {needsChoice ? (
+                  <>
+                    <option value="">— select —</option>
+                    {options.map((o) => (
+                      <option key={o} value={o}>
+                        {optionLabel(field, o, rows)}
+                      </option>
+                    ))}
+                  </>
+                ) : (
+                  <option value={value}>{optionLabel(field, value, rows)}</option>
+                )}
+              </select>
+            </label>
+          );
+        })}
       </div>
 
       <div className="live-preview" style={{ marginTop: 12 }}>
