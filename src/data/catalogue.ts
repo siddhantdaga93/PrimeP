@@ -217,6 +217,11 @@ export async function loadCatalogue(): Promise<CatalogueResult> {
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    // The banner used to show a generic "unreachable" line with no way to see
+    // why — logged here so the real cause (auth vs. network vs. RLS) is always
+    // one DevTools console open away instead of a guess.
+    // eslint-disable-next-line no-console
+    console.error("[catalogue] live fetch failed, falling back:", err);
     const cached = readCache();
     if (cached) {
       return {

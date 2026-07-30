@@ -863,6 +863,9 @@ function DataBanner({
         <button className="ghost" style={{ padding: "2px 8px" }} onClick={onRetry}>
           Retry
         </button>
+        {/* The reason was previously thrown away, leaving no way to tell an auth
+            problem apart from a network one from a genuine outage. */}
+        {load.error && <div className="banner-detail">{load.error}</div>}
       </div>
     );
   }
@@ -874,6 +877,7 @@ function DataBanner({
         <button className="ghost" style={{ padding: "2px 8px" }} onClick={onRetry}>
           Retry
         </button>
+        <div className="banner-detail">{load.error}</div>
       </div>
     );
   }

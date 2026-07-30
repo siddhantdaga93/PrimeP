@@ -326,6 +326,12 @@ button.block {
   font-size: 13px;
   margin: 0 24px;
 }
+.banner-detail {
+  margin-top: 3px;
+  font-size: 11px;
+  opacity: 0.75;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 .banner.warn {
   background: var(--warn-bg);
   color: var(--warn);
