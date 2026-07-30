@@ -835,6 +835,11 @@ button.block {
 }
 .disc-input {
   width: 48px;
+  /* Matches Line Items' qty/disc padding exactly — without this it fell back
+     to the general 7px 9px input padding, so despite being the same 48px
+     WIDTH, it was visibly taller (33.5px vs 25.5px) and looked like a
+     different-sized control. */
+  padding: 3px 5px;
   margin: 0 4px;
   text-align: right;
   font-variant-numeric: tabular-nums;
