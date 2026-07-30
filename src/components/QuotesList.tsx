@@ -14,6 +14,8 @@ import { money } from "../lib/format";
 
 type Props = {
   onOpen: (id: string) => void;
+  /** Id currently being opened, so that row can show progress and not be double-clicked. */
+  openingId?: string | null;
 };
 
 const STATUSES: QuoteStatus[] = ["draft", "sent", "won", "lost"];
@@ -28,7 +30,7 @@ function companyLabel(key: string): string {
   return COMPANY_OPTIONS.find((c) => c.key === key)?.label ?? key;
 }
 
-export default function QuotesList({ onOpen }: Props) {
+export default function QuotesList({ onOpen, openingId = null }: Props) {
   const [rows, setRows] = useState<QuoteSummary[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | QuoteStatus>("all");
@@ -179,8 +181,12 @@ export default function QuotesList({ onOpen }: Props) {
                     </select>
                   </td>
                   <td className="quote-actions">
-                    <button className="ghost btn-sm" onClick={() => onOpen(row.id)}>
-                      Open
+                    <button
+                      className="ghost btn-sm"
+                      onClick={() => onOpen(row.id)}
+                      disabled={openingId !== null}
+                    >
+                      {openingId === row.id ? "Opening…" : "Open"}
                     </button>
                     <button
                       className="danger"

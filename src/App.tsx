@@ -19,11 +19,13 @@ import {
 } from "./lib/customerHistory";
 import { loadDraft, saveDraft, clearDraft, draftHasContent } from "./lib/draft";
 import { nextQuoteNumber as localNextQuoteNumber, commitQuoteNumber } from "./lib/quoteNumber";
-import { supabase, supabaseConfigured, getRepName } from "./lib/supabase";
+import { supabase, supabaseConfigured, getRepName, setRepName } from "./lib/supabase";
+import { isValidRep, signatoryAfterRepSwitch } from "./lib/repName";
 import {
   saveQuote,
   loadQuote,
   nextQuoteNumber as dbNextQuoteNumber,
+  QuoteConflictError,
 } from "./lib/quotesRepo";
 import type { BrandKey } from "./data/categoryConfig";
 import CustomerBlock from "./components/CustomerBlock";
@@ -39,6 +41,8 @@ import EnquiryPanel, { type EnquiryOutcome } from "./components/EnquiryPanel";
 import QuotationPrint, { type ResolvedTerms } from "./components/QuotationPrint";
 import LoginScreen from "./components/LoginScreen";
 import QuotesList from "./components/QuotesList";
+import AppHeader from "./components/AppHeader";
+import RepPicker from "./components/RepPicker";
 
 type Mode = "edit" | "preview" | "enquiry" | "quotes";
 type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
@@ -58,12 +62,20 @@ export default function App() {
   const [quoteNumberPlaceholder, setQuoteNumberPlaceholder] = useState(() =>
     localNextQuoteNumber()
   );
-  // Initialise from an autosaved draft if one exists, else a fresh quote. Done in
-  // the reducer initialiser so autosave stays in sync.
+  // Read the draft exactly once — the reducer initialiser and savedQuoteId below
+  // must agree on the same envelope, or a restored quote could keep its content
+  // while forgetting it was an edit of an archived one.
+  const restored = useMemo(() => {
+    const blank = makeInitialState(seed.config);
+    const draft = loadDraft();
+    return draftHasContent(draft, blank) ? draft : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Initialise from that draft if there was one, else a fresh quote.
   const [state, dispatch] = useReducer(quoteReducer, seed.config, (cfg) => {
     const base = makeInitialState(cfg);
-    const draft = loadDraft();
-    return draftHasContent(draft) ? { ...base, ...draft, config: cfg } : base;
+    return restored ? { ...base, ...restored.quote, config: cfg } : base;
   });
   const [mode, setMode] = useState<Mode>("edit");
   const [triedGenerate, setTriedGenerate] = useState(false);
@@ -77,10 +89,33 @@ export default function App() {
     supabaseConfigured ? null : true
   );
   // Set once a quote has been saved, so later saves update it instead of
-  // inserting a duplicate.
-  const [savedQuoteId, setSavedQuoteId] = useState<string | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  // inserting a duplicate. Restored from the draft so a crash mid-edit doesn't
+  // turn the next save into a duplicate insert.
+  const [savedQuoteId, setSavedQuoteId] = useState<string | null>(
+    restored?.savedQuoteId ?? null
+  );
+  // The archive's updated_at when this quote was loaded — used in Step 5 to
+  // detect that someone else changed it while it was open.
+  const [baseUpdatedAt, setBaseUpdatedAt] = useState<string | null>(
+    restored?.baseUpdatedAt ?? null
+  );
+  const [saveState, setSaveState] = useState<
+    "idle" | "saving" | "saved" | "error" | "conflict"
+  >("idle");
   const [saveError, setSaveError] = useState("");
+  /** Set when another rep saved this quote while it was open. */
+  const [conflict, setConflict] = useState<{ by: string; at: string } | null>(null);
+  const [confirmDiscardMine, setConfirmDiscardMine] = useState(false);
+  // Opening a saved quote is a *read*, tracked separately from the save state so
+  // a failed open can't masquerade as a failed save.
+  const [opening, setOpening] = useState<string | null>(null);
+  const [openError, setOpenError] = useState("");
+
+  // Which rep is at this browser. Held in state, not read from localStorage at
+  // each call site, so the header updates the moment it changes.
+  const [rep, setRep] = useState(() => getRepName());
+  const [repPickerOpen, setRepPickerOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   // Resolve the session before deciding what to render, and follow sign-out.
   useEffect(() => {
@@ -99,12 +134,25 @@ export default function App() {
   }, []);
 
   const refreshCatalogue = useCallback(() => {
-    loadCatalogue().then((result) => {
-      setPrices(result.prices);
-      setLoad(result);
-      dispatch({ type: "SET_CONFIG", config: result.config });
-    });
-  }, []);
+    loadCatalogue()
+      .then((result) => {
+        setPrices(result.prices);
+        setLoad(result);
+        dispatch({ type: "SET_CONFIG", config: result.config });
+      })
+      .catch((err: unknown) => {
+        // loadCatalogue is written not to throw, so this is a backstop rather
+        // than an expected path — but without it a defect in that promise chain
+        // is an invisible unhandled rejection, and Retry silently does nothing.
+        setPrices(seed.prices);
+        setLoad({
+          prices: seed.prices,
+          config: seed.config,
+          source: "seed",
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+  }, [seed]);
 
   // The catalogue needs a session (RLS), so load it only once signed in.
   useEffect(() => {
@@ -116,27 +164,60 @@ export default function App() {
   // blank one — a quote loaded from the archive keeps whoever signed it.
   useEffect(() => {
     if (!signedIn) return;
-    const rep = getRepName();
     if (rep && !resolvedSignatory(state.signatory)) {
       dispatch({ type: "SET_SIGNATORY", patch: { choice: rep, custom: "" } });
     }
-  }, [signedIn, state.signatory]);
+  }, [signedIn, rep, state.signatory]);
+
+  /**
+   * Switching rep also moves the signatory — but only when the quote is unsigned
+   * or signed by the outgoing rep, so opening a colleague's archived quote and
+   * then switching doesn't silently re-sign their work as you.
+   */
+  function changeRep(name: string) {
+    const next = signatoryAfterRepSwitch(rep, name, state.signatory);
+    setRepName(name);
+    setRep(name);
+    if (next !== state.signatory) dispatch({ type: "SET_SIGNATORY", patch: next });
+    setRepPickerOpen(false);
+  }
+
+  async function doSignOut() {
+    setConfirmSignOut(false);
+    // Nothing local is cleared on purpose. Signing out ends a session; it
+    // shouldn't destroy an in-progress quote, the offline price cache, or the
+    // rep name (which pre-selects the login dropdown next time).
+    await supabase?.auth.signOut();
+  }
+
+  // The stored rep name can be missing (fresh browser, cleared storage) or stale
+  // (removed from the signatory list). Either way the quote can't be signed and
+  // — with no signatory control in the editor — Generate is unblockable. Wait
+  // for the real signatory list before judging; the seed one is empty.
+  const repIsValid = isValidRep(rep, state.config.signatories);
+  const mustPickRep =
+    signedIn === true && state.config.signatories.length > 0 && !repIsValid;
 
   // Autosave the in-progress quote on every change (survives refresh / crash).
   useEffect(() => {
     saveDraft({
-      customer: state.customer,
-      company: state.company,
-      quoteNumber: state.quoteNumber,
-      sections: state.sections,
-      lines: state.lines,
-      terms: state.terms,
-      signatory: state.signatory,
-      discountByCategory: state.discountByCategory,
-      additionalDiscountPct: state.additionalDiscountPct,
-      notes: state.notes,
+      v: 2,
+      savedQuoteId,
+      baseUpdatedAt,
+      quote: {
+        customer: state.customer,
+        company: state.company,
+        quoteNumber: state.quoteNumber,
+        sections: state.sections,
+        lines: state.lines,
+        terms: state.terms,
+        signatory: state.signatory,
+        discountByCategory: state.discountByCategory,
+        additionalDiscountPct: state.additionalDiscountPct,
+        notes: state.notes,
+      },
     });
-  }, [state]);
+  }, [state, savedQuoteId, baseUpdatedAt]);
 
   const totals = useMemo(
     () => computeTotals(state.lines, state.additionalDiscountPct),
@@ -180,10 +261,11 @@ export default function App() {
       setSaveState("saving");
       setSaveError("");
       try {
-        const id = await saveQuote({
+        const { id, updatedAt } = await saveQuote({
           id: savedQuoteId ?? undefined,
-          createdBy: getRepName(),
+          createdBy: rep,
           sourceText,
+          expectedUpdatedAt: baseUpdatedAt,
           quote: {
             customer: state.customer,
             company: state.company,
@@ -198,13 +280,21 @@ export default function App() {
           },
         });
         setSavedQuoteId(id);
+        setBaseUpdatedAt(updatedAt);
         setSaveState("saved");
       } catch (err) {
+        if (err instanceof QuoteConflictError) {
+          // Nothing of the rep's is lost — their quote is still in state and on
+          // screen. They choose what to do about the other version.
+          setConflict({ by: err.createdBy, at: err.updatedAt });
+          setSaveState("conflict");
+          return;
+        }
         setSaveState("error");
         setSaveError(err instanceof Error ? err.message : String(err));
       }
     },
-    [signedIn, savedQuoteId, state, quoteNumberPlaceholder]
+    [signedIn, savedQuoteId, baseUpdatedAt, state, quoteNumberPlaceholder, rep]
   );
 
   function handleGenerate() {
@@ -219,14 +309,24 @@ export default function App() {
   }
 
   async function openSavedQuote(id: string) {
+    setOpening(id);
+    setOpenError("");
     try {
-      const { quote } = await loadQuote(id);
+      const { quote, updatedAt } = await loadQuote(id);
       dispatch({ type: "RESTORE", payload: quote });
       setSavedQuoteId(id);
+      setBaseUpdatedAt(updatedAt);
+      setConflict(null);
       setSaveState("idle");
+      // Only on success: a failed open used to still switch to the editor,
+      // leaving the rep looking at the *previous* quote as if it had loaded.
       setMode("edit");
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : String(err));
+      // Deliberately not saveError — that drives the editor's "this quote isn't
+      // saved to the archive" banner, which would be a lie about a read failure.
+      setOpenError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOpening(null);
     }
   }
 
@@ -236,6 +336,7 @@ export default function App() {
     setTriedGenerate(false);
     // A fresh quote must not overwrite the one just saved.
     setSavedQuoteId(null);
+    setBaseUpdatedAt(null);
     setSaveState("idle");
     setSaveError("");
   }
@@ -294,6 +395,110 @@ export default function App() {
   };
   const signatoryName = resolvedSignatory(state.signatory);
 
+  /**
+   * Keep this quote as a brand new one, leaving the other rep's version alone.
+   * The number has to be released too — reusing it would hit quotes_number_unique.
+   */
+  async function saveAsSeparateQuote() {
+    setConflict(null);
+    setSavedQuoteId(null);
+    setBaseUpdatedAt(null);
+    dispatch({ type: "SET_QUOTE_NUMBER", value: "" });
+    let fresh = quoteNumberPlaceholder;
+    try {
+      fresh = await dbNextQuoteNumber(state.company);
+      setQuoteNumberPlaceholder(fresh);
+    } catch {
+      /* offline — the existing suggestion still applies */
+    }
+    await persistQuoteAsNew(fresh);
+  }
+
+  /**
+   * Insert, explicitly. Can't go through persistQuote: its savedQuoteId /
+   * baseUpdatedAt come from a closure that hasn't seen the resets above yet.
+   */
+  async function persistQuoteAsNew(quoteNumber: string) {
+    setSaveState("saving");
+    setSaveError("");
+    try {
+      const { id, updatedAt } = await saveQuote({
+        createdBy: rep,
+        quote: {
+          customer: state.customer,
+          company: state.company,
+          quoteNumber,
+          sections: state.sections,
+          lines: state.lines,
+          terms: state.terms,
+          signatory: state.signatory,
+          discountByCategory: state.discountByCategory,
+          additionalDiscountPct: state.additionalDiscountPct,
+          notes: state.notes,
+        },
+      });
+      setSavedQuoteId(id);
+      setBaseUpdatedAt(updatedAt);
+      setSaveState("saved");
+    } catch (err) {
+      setSaveState("error");
+      setSaveError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** Banner shown when another rep saved this quote while it was open. */
+  function ConflictBanner() {
+    if (!conflict) return null;
+    const when = conflict.at
+      ? new Date(conflict.at).toLocaleString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "just now";
+    return (
+      <div className="banner warn no-print" style={{ marginTop: 12 }}>
+        <strong>This quote was changed by someone else.</strong>{" "}
+        {conflict.by || "Another rep"} saved changes at {when} while you had it open, so
+        we haven't overwritten them. <strong>Your work is still on screen</strong> —
+        nothing has been lost, and you can still print it.
+        <div className="btn-row" style={{ marginTop: 10 }}>
+          <button className="primary btn-sm" onClick={() => void saveAsSeparateQuote()}>
+            Save as a separate quote
+          </button>
+          <button className="ghost btn-sm" onClick={() => setConfirmDiscardMine(true)}>
+            Discard mine and load theirs
+          </button>
+          <button className="ghost btn-sm" onClick={() => setConflict(null)}>
+            Keep editing
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /** The quote as the draft stores it — used to ask "is there work in progress?". */
+  function currentDraft() {
+    return {
+      v: 2 as const,
+      savedQuoteId,
+      baseUpdatedAt,
+      quote: {
+        customer: state.customer,
+        company: state.company,
+        quoteNumber: state.quoteNumber,
+        sections: state.sections,
+        lines: state.lines,
+        terms: state.terms,
+        signatory: state.signatory,
+        discountByCategory: state.discountByCategory,
+        additionalDiscountPct: state.additionalDiscountPct,
+        notes: state.notes,
+      },
+    };
+  }
+
   // Still resolving whether there's a session — render nothing rather than
   // flashing the login screen at someone who is already signed in.
   if (signedIn === null) {
@@ -301,22 +506,114 @@ export default function App() {
   }
 
   if (!signedIn) {
-    return <LoginScreen config={state.config} onSignedIn={() => setSignedIn(true)} />;
+    return (
+      <LoginScreen
+        config={state.config}
+        initialRep={rep}
+        onSignedIn={(name) => {
+          setRep(name);
+          setSignedIn(true);
+        }}
+      />
+    );
   }
+
+  // Shared by every screen's header, and mounted once at the end of each branch.
+  const accountProps = supabaseConfigured
+    ? {
+        rep,
+        onSwitchRep: () => setRepPickerOpen(true),
+        onSignOut: () => {
+          if (draftHasContent(currentDraft(), makeInitialState(state.config))) {
+            setConfirmSignOut(true);
+          } else {
+            void doSignOut();
+          }
+        },
+      }
+    : undefined;
+
+  /**
+   * "Please complete: …", with Signatory made actionable.
+   *
+   * The editor has no signatory control — it comes from the rep name chosen at
+   * login — so a rep whose name is missing or stale would otherwise be told to
+   * complete a field that exists nowhere in the UI. This is their way out.
+   */
+  function ValidationBanner() {
+    const needsSignatory = validation.missing.includes("Signatory");
+    const others = validation.missing.filter((m) => m !== "Signatory");
+    return (
+      <div className="banner error no-print" style={{ marginTop: 12 }}>
+        {others.length > 0 && <>Please complete: {others.join(" · ")}</>}
+        {needsSignatory && (
+          <>
+            {others.length > 0 && " · "}
+            No signatory —{" "}
+            <button className="link-btn" onClick={() => setRepPickerOpen(true)}>
+              choose who's signing
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  const modals = (
+    <>
+      {(repPickerOpen || mustPickRep) && (
+        <RepPicker
+          signatories={state.config.signatories}
+          currentRep={rep}
+          forced={mustPickRep}
+          onSave={changeRep}
+          onCancel={mustPickRep ? undefined : () => setRepPickerOpen(false)}
+        />
+      )}
+      {confirmSignOut && (
+        <ConfirmModal
+          title="Sign out?"
+          message="You have a quote in progress. It stays on this computer and will be here when you sign back in."
+          confirmLabel="Sign out"
+          cancelLabel="Stay signed in"
+          onConfirm={() => void doSignOut()}
+          onCancel={() => setConfirmSignOut(false)}
+        />
+      )}
+      {confirmDiscardMine && (
+        <ConfirmModal
+          title="Discard your changes?"
+          message="Your version of this quote will be replaced by the one in the archive. This can't be undone."
+          confirmLabel="Discard mine"
+          cancelLabel="Keep mine"
+          onConfirm={() => {
+            setConfirmDiscardMine(false);
+            setConflict(null);
+            if (savedQuoteId) void openSavedQuote(savedQuoteId);
+          }}
+          onCancel={() => setConfirmDiscardMine(false)}
+        />
+      )}
+    </>
+  );
 
   if (mode === "quotes") {
     return (
       <div>
-        <header className="app-header no-print">
-          <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
-          <span className="sub">Quotation Generator</span>
-          <span className="spacer" style={{ flex: 1 }} />
+        {modals}
+        <AppHeader account={accountProps}>
           <button className="ghost btn-sm" onClick={() => setMode("edit")}>
             ← Back to editor
           </button>
-        </header>
+        </AppHeader>
         <div className="page-stage">
-          <QuotesList onOpen={(id) => void openSavedQuote(id)} />
+          {openError && (
+            <div className="banner error" style={{ marginBottom: 12 }}>
+              <strong>Couldn't open that quote:</strong> {openError} — it's still in the
+              archive, nothing has been lost. Try again in a moment.
+            </div>
+          )}
+          <QuotesList onOpen={(id) => void openSavedQuote(id)} openingId={opening} />
         </div>
       </div>
     );
@@ -329,6 +626,13 @@ export default function App() {
           <button className="tb-btn" onClick={() => setMode("edit")}>
             ← Back to editor
           </button>
+          {/* Generate lands here, so a conflict raised during that save has to be
+              visible from this screen too or it'd be printed and forgotten. */}
+          {saveState === "conflict" && (
+            <button className="tb-btn tb-warn" onClick={() => setMode("edit")}>
+              ⚠ Not saved — changed elsewhere
+            </button>
+          )}
           <button
             className="tb-btn"
             onClick={() => {
@@ -376,10 +680,8 @@ export default function App() {
   if (mode === "enquiry") {
     return (
       <div>
-        <header className="app-header no-print">
-          <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
-          <span className="sub">Quotation Generator</span>
-          <span className="spacer" style={{ flex: 1 }} />
+        {modals}
+        <AppHeader account={accountProps}>
           <button className="ghost btn-sm" onClick={() => setMode("edit")}>
             ← Back to editor
           </button>
@@ -397,13 +699,9 @@ export default function App() {
           >
             Reset
           </button>
-        </header>
+        </AppHeader>
 
-        {triedGenerate && !validation.ok && (
-          <div className="banner error no-print" style={{ marginTop: 12 }}>
-            Please complete: {validation.missing.join(" · ")}
-          </div>
-        )}
+        {triedGenerate && !validation.ok && <ValidationBanner />}
 
         <div className="page-stage">
           <EnquiryPanel
@@ -418,13 +716,14 @@ export default function App() {
 
   return (
     <div>
-      <header className="app-header no-print">
-        <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
-        <span className="sub">Quotation Generator</span>
-        <span className="spacer" style={{ flex: 1 }} />
+      {modals}
+      <AppHeader account={accountProps}>
         {saveState === "saving" && <span className="save-chip">Saving…</span>}
         {saveState === "saved" && <span className="save-chip saved">✓ Saved</span>}
         {saveState === "error" && <span className="save-chip failed">Not saved</span>}
+        {saveState === "conflict" && (
+          <span className="save-chip failed">Not saved — changed elsewhere</span>
+        )}
         {supabaseConfigured && (
           <button className="ghost btn-sm" onClick={() => setMode("quotes")}>
             📁 Past quotes
@@ -447,13 +746,11 @@ export default function App() {
         >
           Reset
         </button>
-      </header>
+      </AppHeader>
 
-      {triedGenerate && !validation.ok && (
-        <div className="banner error no-print" style={{ marginTop: 12 }}>
-          Please complete: {validation.missing.join(" · ")}
-        </div>
-      )}
+      {triedGenerate && !validation.ok && <ValidationBanner />}
+
+      <ConflictBanner />
 
       {saveState === "error" && (
         <div className="banner warn no-print" style={{ marginTop: 12 }}>

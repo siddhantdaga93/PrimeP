@@ -7,13 +7,17 @@ import type { Config } from "../data/types";
 
 type Props = {
   config: Config;
-  onSignedIn: () => void;
+  /** Last rep on this device — preselected so re-signing in is one click. */
+  initialRep?: string;
+  onSignedIn: (rep: string) => void;
 };
 
-export default function LoginScreen({ config, onSignedIn }: Props) {
+export default function LoginScreen({ config, initialRep = "", onSignedIn }: Props) {
   const [email, setEmail] = useState("team@primepipes.com");
   const [password, setPassword] = useState("");
-  const [rep, setRep] = useState("");
+  const [rep, setRep] = useState(() =>
+    config.signatories.includes(initialRep) ? initialRep : ""
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -39,7 +43,7 @@ export default function LoginScreen({ config, onSignedIn }: Props) {
       return;
     }
     setRepName(rep);
-    onSignedIn();
+    onSignedIn(rep);
   }
 
   return (

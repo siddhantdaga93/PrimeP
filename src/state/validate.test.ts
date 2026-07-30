@@ -1,0 +1,109 @@
+// What Generate requires before a quote can go out.
+//
+// Untested until now, and it gates the whole flow. The Signatory rule matters
+// most: the editor has no signatory control, so if that check fails the rep's
+// only way forward is the rep picker — which is why the validation banner makes
+// it clickable.
+import { describe, it, expect } from "vitest";
+import { loadSeed } from "../data/sheet";
+import { makeInitialState, quoteReducer, validateForGenerate } from "./quoteReducer";
+
+const { config, prices } = loadSeed();
+const hdpe = prices.find((p) => p.category === "HDPE")!;
+
+/** A quote that passes, so each test can break exactly one thing. */
+function validQuote() {
+  let state = makeInitialState(config);
+  state = quoteReducer(state, {
+    type: "SET_CUSTOMER_BULK",
+    patch: { name: "ABC TRADERS", address: "12 MG Road", pincode: "560034" },
+  });
+  state = quoteReducer(state, { type: "ADD_LINE", row: hdpe, unit: "MTR", qty: 5 });
+  state = quoteReducer(state, {
+    type: "SET_SIGNATORY",
+    patch: { choice: "LALITHA", custom: "" },
+  });
+  return state;
+}
+
+describe("validateForGenerate", () => {
+  it("passes a complete quote", () => {
+    const v = validateForGenerate(validQuote());
+    expect(v.ok).toBe(true);
+    expect(v.missing).toEqual([]);
+  });
+
+  it("requires a customer name", () => {
+    const state = quoteReducer(validQuote(), {
+      type: "SET_CUSTOMER",
+      field: "name",
+      value: "   ",
+    });
+    expect(validateForGenerate(state).missing).toContain("Customer name");
+  });
+
+  it("requires an address", () => {
+    const state = quoteReducer(validQuote(), {
+      type: "SET_CUSTOMER",
+      field: "address",
+      value: "",
+    });
+    expect(validateForGenerate(state).missing).toContain("Address");
+  });
+
+  it("requires a pincode", () => {
+    const state = quoteReducer(validQuote(), {
+      type: "SET_CUSTOMER",
+      field: "pincode",
+      value: "",
+    });
+    expect(validateForGenerate(state).missing).toContain("Pincode");
+  });
+
+  it("requires at least one line", () => {
+    const base = validQuote();
+    const state = quoteReducer(base, { type: "DELETE_LINE", id: base.lines[0].id });
+    expect(validateForGenerate(state).missing).toContain("At least one line item");
+  });
+
+  it("requires a signatory", () => {
+    const state = quoteReducer(validQuote(), {
+      type: "SET_SIGNATORY",
+      patch: { choice: "", custom: "" },
+    });
+    expect(validateForGenerate(state).missing).toContain("Signatory");
+  });
+
+  it("rejects a whitespace-only custom signatory", () => {
+    // resolvedSignatory trims, so this would print as no signatory at all.
+    const state = quoteReducer(validQuote(), {
+      type: "SET_SIGNATORY",
+      patch: { choice: "{custom}", custom: "   " },
+    });
+    expect(validateForGenerate(state).missing).toContain("Signatory");
+  });
+
+  it("accepts a real custom signatory", () => {
+    const state = quoteReducer(validQuote(), {
+      type: "SET_SIGNATORY",
+      patch: { choice: "{custom}", custom: "R. SHARMA" },
+    });
+    expect(validateForGenerate(state).ok).toBe(true);
+  });
+
+  it("reports every missing field at once, not just the first", () => {
+    // The banner lists them all, so a rep isn't sent round the loop repeatedly.
+    const blank = makeInitialState(config);
+    const v = validateForGenerate(blank);
+    expect(v.ok).toBe(false);
+    expect(v.missing).toEqual(
+      expect.arrayContaining([
+        "Customer name",
+        "Address",
+        "Pincode",
+        "At least one line item",
+        "Signatory",
+      ])
+    );
+  });
+});

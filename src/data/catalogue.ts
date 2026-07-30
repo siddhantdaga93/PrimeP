@@ -187,14 +187,19 @@ export async function loadCatalogue(): Promise<CatalogueResult> {
     return { prices: seed.prices, config: seed.config, source: "seed" };
   }
 
-  // RLS means a signed-out read returns nothing, which would look like an empty
-  // catalogue rather than an error. Don't even try until there's a session.
-  const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData.session) {
-    return { prices: seed.prices, config: seed.config, source: "seed" };
-  }
-
   try {
+    // Inside the try on purpose: getSession() touches the network when it needs
+    // to refresh an expired token, so a blip here used to escape this function's
+    // "never throws" contract as an unhandled rejection — no banner, and the
+    // stale seed prices silently in use.
+    //
+    // RLS means a signed-out read returns nothing, which would look like an empty
+    // catalogue rather than an error. Don't even try until there's a session.
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) {
+      return { prices: seed.prices, config: seed.config, source: "seed" };
+    }
+
     const [prices, configRes] = await Promise.all([
       fetchProductsWithRetry(),
       supabase.from("app_config").select("key,value").order("key").order("sort_order"),

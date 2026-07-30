@@ -10,7 +10,7 @@ import type { LineItem, Section } from "../data/types";
 import type { PersistedQuote, Signatory, Terms } from "../state/quoteReducer";
 import type { CompanyKey } from "./companies";
 import { supabase } from "./supabase";
-import { computeTotals } from "./pricing";
+import { toQuotePayload, parseSaveResult, type SaveQuoteResult } from "./quotePayload";
 
 export type QuoteStatus = "draft" | "sent" | "won" | "lost";
 
@@ -41,7 +41,18 @@ export type SaveQuoteInput = {
   sourceText?: string;
   /** Existing id — set when updating a quote rather than creating one. */
   id?: string;
+  /**
+   * The `updated_at` this quote had when it was loaded. The save is refused if
+   * the archive has moved on since — i.e. another rep saved it meanwhile.
+   * Omitted for a new quote, or to save unconditionally.
+   */
+  expectedUpdatedAt?: string | null;
 };
+
+// Re-exported so callers have one place to import archive concerns from, while
+// the pure mapping stays free of the Supabase client (see quotePayload.ts).
+export { QuoteConflictError } from "./quotePayload";
+export type { SaveQuoteResult } from "./quotePayload";
 
 function requireClient() {
   if (!supabase) {
@@ -53,93 +64,28 @@ function requireClient() {
 // --- save -----------------------------------------------------------------
 
 /**
- * Insert or update a quote with its sections and lines.
+ * Insert or update a quote with its sections and lines, atomically.
  *
- * Sections and lines are deleted and rewritten rather than diffed: they're a
- * small, wholly-owned child set, and rewriting keeps ordering exact after a
- * rep has reordered or removed rows.
+ * One RPC, one transaction. This used to be up to five separate PostgREST
+ * requests including a delete-then-reinsert of every line, so a connection lost
+ * midway left a quote with a grand total and no lines at all. PostgREST can't
+ * span a transaction across requests, so the replace lives in the database.
  */
-export async function saveQuote(input: SaveQuoteInput): Promise<string> {
+export async function saveQuote(input: SaveQuoteInput): Promise<SaveQuoteResult> {
   const client = requireClient();
-  const { quote, createdBy, status = "draft", sourceText, id } = input;
-  const totals = computeTotals(quote.lines, quote.additionalDiscountPct);
+  const { quote, createdBy, status = "draft", sourceText, id, expectedUpdatedAt } = input;
 
-  const row = {
-    quote_number: quote.quoteNumber,
-    company: quote.company,
-    quote_date: quote.customer.date ?? "",
-    customer_name: quote.customer.name ?? "",
-    customer_kind_attn_title: quote.customer.kindAttnTitle ?? "",
-    customer_kind_attn_name: quote.customer.kindAttnName ?? "",
-    customer_address: quote.customer.address ?? "",
-    customer_city: quote.customer.city ?? "",
-    customer_state: quote.customer.state ?? "",
-    customer_pincode: quote.customer.pincode ?? "",
-    customer_mobile: quote.customer.mobile ?? "",
-    customer_gst: quote.customer.gst ?? "",
-    terms: quote.terms,
-    signatory: quote.signatory,
-    discount_by_category: quote.discountByCategory,
-    additional_discount_pct: quote.additionalDiscountPct,
-    notes: quote.notes ?? "",
-    sub_total: totals.subTotal,
-    grand_total: totals.grandTotal,
-    created_by: createdBy,
-    ...(sourceText ? { source_text: sourceText } : {}),
-  };
+  const { data, error } = await client.rpc("save_quote", {
+    p_id: id ?? null,
+    p_quote: toQuotePayload(quote, createdBy),
+    p_created_by: createdBy,
+    p_status: status,
+    p_source_text: sourceText ?? null,
+    p_expected_updated_at: expectedUpdatedAt ?? null,
+  });
+  if (error) throw new Error(error.message);
 
-  let quoteId = id;
-  if (quoteId) {
-    // `status` is intentionally absent here — see SaveQuoteInput.
-    const { error } = await client.from("quotes").update(row).eq("id", quoteId);
-    if (error) throw new Error(error.message);
-  } else {
-    const { data, error } = await client
-      .from("quotes")
-      .insert({ ...row, status })
-      .select("id")
-      .single();
-    if (error) throw new Error(error.message);
-    quoteId = data.id as string;
-  }
-
-  await client.from("quote_sections").delete().eq("quote_id", quoteId);
-  await client.from("quote_lines").delete().eq("quote_id", quoteId);
-
-  if (quote.sections.length > 0) {
-    const { error } = await client.from("quote_sections").insert(
-      quote.sections.map((s, i) => ({
-        quote_id: quoteId,
-        section_key: s.id,
-        letter: s.letter,
-        header: s.header,
-        sort_order: i,
-      }))
-    );
-    if (error) throw new Error(error.message);
-  }
-
-  if (quote.lines.length > 0) {
-    const { error } = await client.from("quote_lines").insert(
-      quote.lines.map((l, i) => ({
-        quote_id: quoteId,
-        section_key: l.sectionId,
-        sort_order: i,
-        is_custom: l.isCustom,
-        category: l.category,
-        description: l.description,
-        qty: l.qty,
-        unit: l.unit,
-        list_price: l.listPrice,
-        discount_pct: l.discountPct,
-        price_unit_basis: l.priceUnitBasis,
-        od_mm: l.odMM ?? null,
-      }))
-    );
-    if (error) throw new Error(error.message);
-  }
-
-  return quoteId;
+  return parseSaveResult(data);
 }
 
 // --- list -----------------------------------------------------------------
@@ -180,7 +126,13 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
 
 // --- load -----------------------------------------------------------------
 
-export type LoadedQuote = { id: string; quote: PersistedQuote; status: QuoteStatus };
+export type LoadedQuote = {
+  id: string;
+  quote: PersistedQuote;
+  status: QuoteStatus;
+  /** Baseline for conflict detection on the next save. */
+  updatedAt: string;
+};
 
 export async function loadQuote(id: string): Promise<LoadedQuote> {
   const client = requireClient();
@@ -246,7 +198,12 @@ export async function loadQuote(id: string): Promise<LoadedQuote> {
     notes: q.notes ?? "",
   };
 
-  return { id: q.id, quote, status: q.status as QuoteStatus };
+  return {
+    id: q.id,
+    quote,
+    status: q.status as QuoteStatus,
+    updatedAt: q.updated_at as string,
+  };
 }
 
 export async function setQuoteStatus(id: string, status: QuoteStatus): Promise<void> {
