@@ -22,6 +22,14 @@ type Props = {
 
 const STD = "(standard)";
 
+// Every category needs 1-3 dropdown fields (verified against categoryConfig.ts).
+// Always reserving all 3 slots — blank until a category fills them — means the
+// card is always Category + 3 slots + Unit + Qty = 6 cells = exactly two grid
+// rows, whether or not a category is chosen yet. Without this, the card's
+// height (and everything below it) changed size every time a different
+// category was picked, e.g. jumping from one row to two.
+const MAX_DROPDOWN_SLOTS = 3;
+
 const DEFAULT_FIELD_LABELS: Record<DropdownField, string> = {
   productFamily: "Product type",
   sizeMM: "Size",
@@ -197,7 +205,10 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
           </select>
         </label>
 
-        {dropdowns.map((field, index) => {
+        {Array.from({ length: MAX_DROPDOWN_SLOTS }, (_, index) => {
+          const field = dropdowns[index];
+          if (!field) return <div className="field-placeholder" key={`empty-${index}`} />;
+
           const { options, rows } = dropdownOptions[index] ?? { options: [], rows: [] };
           const needsChoice = options.length > 1;
           const value = selections[field] ?? "";
