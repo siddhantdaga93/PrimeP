@@ -1210,16 +1210,13 @@ button.block {
   color: var(--accent);
   font-weight: bold;
   font-size: 17px;
-  /* Left, not centered — a centered block of now-longer, all-caps address
-     lines of differing lengths left a ragged, uneven gap on either side of
-     each line rather than one consistent edge. */
-  text-align: left;
+  text-align: center;
   letter-spacing: 0.3px;
   /* Previously touched the address block directly below with no separation. */
   margin-bottom: 4px;
 }
 .q-addr {
-  text-align: left;
+  text-align: center;
   font-size: 9.5px;
   line-height: 1.3;
 }
