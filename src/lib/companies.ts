@@ -28,7 +28,7 @@ export type CompanyInfo = {
   logoFallback: string; // short text shown if the logo image fails to load
   name: string; // header company name
   addressLines: string[]; // header address block, top to bottom
-  titleLine: string; // "Quotation / Proforma Invoice." (Rishi omits the period)
+  titleLine: string; // "QUOTATION / PROFORMA INVOICE."
   gstNo: string;
   panNo: string;
   msmeNo: string;
@@ -44,12 +44,12 @@ export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
     logoFallback: "PRIME",
     name: COMPANY,
     addressLines: [...REG_OFF, UNIT1, UNIT2],
-    titleLine: "Quotation / Proforma Invoice.",
+    titleLine: "QUOTATION / PROFORMA INVOICE.",
     gstNo: GST_NO,
     panNo: PAN,
     msmeNo: MSME,
     bank: { ...BANK },
-    footerCompanyLine: "For Prime Pipes & Fittings Private Limited",
+    footerCompanyLine: "FOR PRIME PIPES & FITTINGS PRIVATE LIMITED",
     // Confirmed from an issued PPF quote (Minimines Cleantech Solutions 64) — this
     // tagline isn't Rishi-only, it's just wearing each company's own name.
     footerNote: ["PRIME PIPES - THE NAME THAT SPELLS QUALITY"],
@@ -60,25 +60,27 @@ export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
     logoFallback: "RISHI",
     name: "RISHI POLYMACH PRIVATE LIMITED",
     addressLines: [
-      "Reg Off : C-2, DAGA ICON, Kudremukh Colony, Kormangala 2nd Block, Sajapura Road, Bangalore - 560034.",
-      "Factory :  Plot No. 39 & 40, Harohalli 1st Phase, Industrial Area, Kanakapura Tq, Ramanagara Dist-562112",
-      "E.Mail : info@rishipipes.com / sales@primepipes.com / info@primepipes.com   Tel - 080 25522365/66",
+      "REG OFF : C-2, DAGA ICON, KUDREMUKH COLONY, KORMANGALA 2ND BLOCK, SAJAPURA ROAD, BANGALORE - 560034.",
+      "FACTORY : PLOT NO. 39 & 40, HAROHALLI 1ST PHASE, INDUSTRIAL AREA, KANAKAPURA TQ, RAMANAGARA DIST-562112",
+      "E.MAIL : INFO@RISHIPIPES.COM / SALES@PRIMEPIPES.COM / INFO@PRIMEPIPES.COM  TEL - 080 25522365/66",
     ],
-    titleLine: "Quotation / Proforma Invoice",
+    // Standardized to match PPF/PTEL, which both end in a period — previously
+    // the one place the three companies' letterhead text genuinely disagreed.
+    titleLine: "QUOTATION / PROFORMA INVOICE.",
     gstNo: "29AAACR8789A1Z1",
     panNo: "AAACR8789A",
     msmeNo: "UDYAM- KR-03-0054211",
     bank: {
       name: "RISHI POLYMACH PRIVATE LIMITED",
       bank: "STATE BANK OF INDIA",
-      branch: "Bangalore City, Bangalore",
+      branch: "BANGALORE CITY, BANGALORE",
       acc: "52075185341",
       ifsc: "SBIN0000814",
     },
-    footerCompanyLine: "For Rishi Polymach Private Limited",
+    footerCompanyLine: "FOR RISHI POLYMACH PRIVATE LIMITED",
     footerNote: [
       "RISHI PIPES - THE NAME THAT SPELLS QUALITY",
-      "ISO Clause 8.2.2 of  ISO 9001:2015     Doc No : F - CRP - 02 & Issue Date: 01.01.2018",
+      "ISO CLAUSE 8.2.2 OF ISO 9001:2015  DOC NO : F - CRP - 02 & ISSUE DATE: 01.01.2018",
     ],
   },
   PTEL: {
@@ -89,23 +91,25 @@ export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
     logoFallback: "PTEL",
     name: "PRIME TELE-EXTRUSIONS LIMITED",
     addressLines: [
-      "Reg Off : C-2, DAGA ICON, 1st Floor, Kudremukh Colony, Kormangala 2nd Block,",
-      "Sajapura Road, Bangalore - 560034. Tel - 080 25534026/2553402666     E.Mail: info@primepipes.com",
-      "Factory :  #143C-1, Bommasandra Indl.Area, Hosur Road, Bangalore-560099.",
-      "Tel: 080 41658995,  www.primepipes.com",
+      "REG OFF : C-2, DAGA ICON, 1ST FLOOR, KUDREMUKH COLONY, KORMANGALA 2ND BLOCK,",
+      "SAJAPURA ROAD, BANGALORE - 560034. TEL - 080 25534026/2553402666  E.MAIL: INFO@PRIMEPIPES.COM",
+      "FACTORY : #143C-1, BOMMASANDRA INDL.AREA, HOSUR ROAD, BANGALORE-560099.",
+      "TEL: 080 41658995, WWW.PRIMEPIPES.COM",
     ],
-    titleLine: "Quotation / Proforma Invoice.",
+    titleLine: "QUOTATION / PROFORMA INVOICE.",
     gstNo: "29AACCP0375N1Z0",
     panNo: "AACCP0375N",
     msmeNo: "UDYAM- KR-03-0048302",
     bank: {
-      name: "PRIME TELE- EXTRUSIONS  LIMITED",
+      // Cleaned up a stray double-space/hyphen quirk in the source data
+      // ("PRIME TELE- EXTRUSIONS  LIMITED") while touching this for caps anyway.
+      name: "PRIME TELE-EXTRUSIONS LIMITED",
       bank: "STATE BANK OF INDIA",
-      branch: "NCC Basavangudi, Bangalore",
+      branch: "NCC BASAVANGUDI, BANGALORE",
       acc: "40887509860",
       ifsc: "SBIN0040014",
     },
-    footerCompanyLine: "For Prime Tele Extrusions Limited",
+    footerCompanyLine: "FOR PRIME TELE EXTRUSIONS LIMITED",
   },
 };
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import type { LineItem } from "../data/types";
 import type { Customer } from "../state/quoteReducer";
 import { lineAmount, netBasic, type Totals } from "../lib/pricing";
@@ -86,6 +87,35 @@ export default function QuotationPrint({
     ? `${customer.kindAttnTitle ? customer.kindAttnTitle + ". " : ""}${kindAttnName}`
     : "";
 
+  // Built as a list rather than inline JSX so a note (below) can attach a single
+  // cell spanning every one of these rows — same set of lines as before, laid
+  // out as on the issued quote "Minimines Cleantech Solutions 64": sub total,
+  // the negotiated discount on its own row, GST on the discounted figure, then
+  // a round-off to a whole rupee.
+  const totalRows: { label: ReactNode; value: string }[] = [
+    { label: "SUB TOTAL", value: money(totals.subTotal) },
+    ...(totals.additionalDiscountPct > 0
+      ? [
+          {
+            label: `AFTER ${formatPct(totals.additionalDiscountPct)}% ADDITIONAL DISCOUNT`,
+            value: money(totals.afterDiscount),
+          },
+        ]
+      : []),
+    { label: <>CGST&nbsp;&nbsp;@ 9%</>, value: money(totals.cgst) },
+    { label: <>SGST&nbsp;&nbsp;@ 9%</>, value: money(totals.sgst) },
+    ...(totals.roundOff !== 0
+      ? [
+          {
+            label: `ROUND OFF(${totals.roundOff > 0 ? "+" : "−"})`,
+            value: money(Math.abs(totals.roundOff)),
+          },
+        ]
+      : []),
+    { label: "GRAND TOTAL", value: rupees(totals.grandTotal) },
+  ];
+  const hasNote = Boolean(notes?.trim());
+
   return (
     <div className="quotation">
       {/* Header */}
@@ -127,14 +157,14 @@ export default function QuotationPrint({
               {customer.gst && <div>GST: {customer.gst}</div>}
               {kindAttn && (
                 <div>
-                  <span className="lbl">Kind att: </span>
+                  <span className="lbl">KIND ATT: </span>
                   {kindAttn}
                 </div>
               )}
             </td>
             <td>
               <div>
-                <span className="lbl">Date : </span>
+                <span className="lbl">DATE : </span>
                 {customer.date}
               </div>
               <div>
@@ -142,15 +172,15 @@ export default function QuotationPrint({
                 {quoteNumber}
               </div>
               <div>
-                <span className="lbl">GST No : </span>
+                <span className="lbl">GST NO : </span>
                 {info.gstNo}
               </div>
               <div>
-                <span className="lbl">PAN No : </span>
+                <span className="lbl">PAN NO : </span>
                 {info.panNo}
               </div>
               <div>
-                <span className="lbl">MSME No : </span>
+                <span className="lbl">MSME NO : </span>
                 {info.msmeNo}
               </div>
             </td>
@@ -162,11 +192,11 @@ export default function QuotationPrint({
       <table className="q-table q-items">
         <thead>
           <tr>
-            <th style={{ width: "48px" }}>Sl. No.</th>
+            <th style={{ width: "48px" }}>SL. NO.</th>
             <th>DESCRIPTION</th>
             <th style={{ width: "62px" }}>QUANTITY</th>
             <th style={{ width: "52px" }}>UNIT</th>
-            <th style={{ width: "90px" }}>Basic Price (₹)</th>
+            <th style={{ width: "90px" }}>BASIC PRICE (₹)</th>
             <th style={{ width: "88px" }}>AMOUNT (₹)</th>
           </tr>
         </thead>
@@ -188,58 +218,29 @@ export default function QuotationPrint({
             <td colSpan={NUM_COLS}></td>
           </tr>
 
-          {/* Totals — laid out as on the issued quote "Minimines Cleantech
-              Solutions 64": sub total, the negotiated discount on its own row,
-              GST on the discounted figure, then a round-off to a whole rupee. */}
-          <tr className="q-totals">
-            <td colSpan={NUM_COLS - 1} className="r">
-              SUB TOTAL
-            </td>
-            <td className="r">{money(totals.subTotal)}</td>
-          </tr>
-          {totals.additionalDiscountPct > 0 && (
-            <tr className="q-totals">
-              <td colSpan={NUM_COLS - 1} className="r">
-                AFTER {formatPct(totals.additionalDiscountPct)}% ADDITIONAL DISCOUNT
+          {/* Without a note, unchanged from before: a label spanning the first
+              five columns plus a value column, each row fully bordered.
+              With one, the same rows narrow to make room for a cell (attached
+              to the first row only, via rowSpan) holding the note over on the
+              left — in the same column position as Sl. No. + Description
+              above, so the vertical rule there lines up with the one before
+              Quantity in the items grid rather than introducing a new one. */}
+          {totalRows.map((t, i) => (
+            <tr className={hasNote ? "q-totals q-totals-merged" : "q-totals"} key={i}>
+              {hasNote && i === 0 && (
+                <td colSpan={2} rowSpan={totalRows.length} className="q-note-cell">
+                  <span className="lbl">NOTE: </span>
+                  {notes}
+                </td>
+              )}
+              <td colSpan={hasNote ? 3 : NUM_COLS - 1} className="r">
+                {t.label}
               </td>
-              <td className="r">{money(totals.afterDiscount)}</td>
+              <td className="r">{t.value}</td>
             </tr>
-          )}
-          <tr className="q-totals">
-            <td colSpan={NUM_COLS - 1} className="r">
-              CGST&nbsp;&nbsp;@ 9%
-            </td>
-            <td className="r">{money(totals.cgst)}</td>
-          </tr>
-          <tr className="q-totals">
-            <td colSpan={NUM_COLS - 1} className="r">
-              SGST&nbsp;&nbsp;@ 9%
-            </td>
-            <td className="r">{money(totals.sgst)}</td>
-          </tr>
-          {totals.roundOff !== 0 && (
-            <tr className="q-totals">
-              <td colSpan={NUM_COLS - 1} className="r">
-                ROUND OFF({totals.roundOff > 0 ? "+" : "−"})
-              </td>
-              <td className="r">{money(Math.abs(totals.roundOff))}</td>
-            </tr>
-          )}
-          <tr className="q-totals">
-            <td colSpan={NUM_COLS - 1} className="r">
-              GRAND TOTAL
-            </td>
-            <td className="r">{rupees(totals.grandTotal)}</td>
-          </tr>
+          ))}
         </tbody>
       </table>
-
-      {notes?.trim() && (
-        <div className="q-note">
-          <span className="lbl">Note: </span>
-          {notes}
-        </div>
-      )}
 
       {/* Terms */}
       <table className="q-table q-terms" style={{ marginTop: "4px" }}>
@@ -262,17 +263,30 @@ export default function QuotationPrint({
             <td style={{ width: "48%" }}>
               <div>{info.footerCompanyLine}</div>
               <div className="q-sign-name">{signatoryName}</div>
-              <div>Authorised Signatory</div>
+              <div>AUTHORISED SIGNATORY</div>
             </td>
             <td>
-              <div className="lbl" style={{ fontWeight: "bold" }}>
-                Bank details
+              <div className="lbl">BANK DETAILS</div>
+              <div className="q-bank-line">
+                <span className="lbl">NAME: </span>
+                {info.bank.name}
               </div>
-              <div className="q-bank-line">Name: {info.bank.name}</div>
-              <div className="q-bank-line">Bank: {info.bank.bank}</div>
-              <div className="q-bank-line">Branch: {info.bank.branch}</div>
-              <div className="q-bank-line">A/C NO: {info.bank.acc}</div>
-              <div className="q-bank-line">IFSC CODE: {info.bank.ifsc}</div>
+              <div className="q-bank-line">
+                <span className="lbl">BANK: </span>
+                {info.bank.bank}
+              </div>
+              <div className="q-bank-line">
+                <span className="lbl">BRANCH: </span>
+                {info.bank.branch}
+              </div>
+              <div className="q-bank-line">
+                <span className="lbl">A/C NO: </span>
+                {info.bank.acc}
+              </div>
+              <div className="q-bank-line">
+                <span className="lbl">IFSC CODE: </span>
+                {info.bank.ifsc}
+              </div>
             </td>
           </tr>
         </tbody>
