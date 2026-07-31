@@ -230,7 +230,7 @@ export default function QuotationPrint({
               {hasNote && i === 0 && (
                 <td colSpan={2} rowSpan={totalRows.length} className="q-note-cell">
                   <span className="lbl">NOTE: </span>
-                  {notes}
+                  <span className="q-note-text">{notes}</span>
                 </td>
               )}
               <td colSpan={hasNote ? 3 : NUM_COLS - 1} className="r">

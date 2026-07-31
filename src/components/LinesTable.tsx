@@ -7,7 +7,6 @@ type SortKey = "category" | "description" | "price";
 
 type Props = {
   lines: LineItem[];
-  discountByCategory: Record<string, number>;
   onUpdate: (id: string, patch: Partial<LineItem>) => void;
   onDelete: (id: string) => void;
   onReorder: (id: string, beforeId: string | null) => void;
@@ -24,7 +23,6 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
 
 export default function LinesTable({
   lines,
-  discountByCategory,
   onUpdate,
   onDelete,
   onReorder,
@@ -188,7 +186,9 @@ export default function LinesTable({
                       min={0}
                       max={100}
                       className="disc"
-                      value={row.category in discountByCategory ? row.discountPct : ""}
+                      // 0% displays the same as untouched — see DiscountPanel
+                      // for why. The underlying data still distinguishes them.
+                      value={row.discountPct || ""}
                       placeholder="0"
                       onChange={(e) =>
                         onUpdate(row.id, { discountPct: Number(e.target.value) })

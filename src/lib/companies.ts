@@ -62,7 +62,7 @@ export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
     addressLines: [
       "REG OFF : C-2, DAGA ICON, KUDREMUKH COLONY, KORMANGALA 2ND BLOCK, SAJAPURA ROAD, BANGALORE - 560034.",
       "FACTORY : PLOT NO. 39 & 40, HAROHALLI 1ST PHASE, INDUSTRIAL AREA, KANAKAPURA TQ, RAMANAGARA DIST-562112",
-      "E.MAIL : INFO@RISHIPIPES.COM / SALES@PRIMEPIPES.COM / INFO@PRIMEPIPES.COM  TEL - 080 25522365/66",
+      "E.MAIL : info@rishipipes.com / sales@primepipes.com / info@primepipes.com  TEL - 080 25522365/66",
     ],
     // Standardized to match PPF/PTEL, which both end in a period — previously
     // the one place the three companies' letterhead text genuinely disagreed.
@@ -92,9 +92,9 @@ export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
     name: "PRIME TELE-EXTRUSIONS LIMITED",
     addressLines: [
       "REG OFF : C-2, DAGA ICON, 1ST FLOOR, KUDREMUKH COLONY, KORMANGALA 2ND BLOCK,",
-      "SAJAPURA ROAD, BANGALORE - 560034. TEL - 080 25534026/2553402666  E.MAIL: INFO@PRIMEPIPES.COM",
+      "SAJAPURA ROAD, BANGALORE - 560034. TEL - 080 25534026/2553402666  E.MAIL: info@primepipes.com",
       "FACTORY : #143C-1, BOMMASANDRA INDL.AREA, HOSUR ROAD, BANGALORE-560099.",
-      "TEL: 080 41658995, WWW.PRIMEPIPES.COM",
+      "TEL: 080 41658995, www.primepipes.com",
     ],
     titleLine: "QUOTATION / PROFORMA INVOICE.",
     gstNo: "29AACCP0375N1Z0",

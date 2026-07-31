@@ -801,7 +801,6 @@ export default function App() {
           />
           <LinesTable
             lines={state.lines}
-            discountByCategory={state.discountByCategory}
             onUpdate={(id, patch) => dispatch({ type: "UPDATE_LINE", id, patch })}
             onDelete={(id) => dispatch({ type: "DELETE_LINE", id })}
             onReorder={(id, beforeId) => dispatch({ type: "REORDER_LINE", id, beforeId })}

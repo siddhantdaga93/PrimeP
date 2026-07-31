@@ -40,7 +40,15 @@ export default function DiscountPanel({
     <div className="card">
       <h2>Discounts</h2>
       {rows.map((row) => {
-        const touched = row.key in discountByCategory;
+        // A 0% discount reads as "blank" here, same as an untouched category —
+        // there's no practical difference between the two to a rep looking at
+        // the form, and showing "0" as a real (non-placeholder) value made a
+        // handful of categories look permanently filled in when they weren't
+        // meant to be. The distinction between "never touched" and "explicitly
+        // set to 0" is still preserved in discountByCategory itself (that's
+        // what a saved quote's fidelity depends on) — this only changes how
+        // the input displays it.
+        const value = discountByCategory[row.key];
         return (
           <div className="disc-row" key={row.key}>
             <span className="label">{row.label}</span>
@@ -48,7 +56,7 @@ export default function DiscountPanel({
               type="number"
               min={0}
               max={100}
-              value={touched ? discountByCategory[row.key] : ""}
+              value={value || ""}
               placeholder="0"
               onChange={(e) => onCategoryDiscount(row.key, Number(e.target.value))}
               aria-label={`${row.label} discount %`}
