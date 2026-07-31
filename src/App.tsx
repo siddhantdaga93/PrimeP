@@ -318,9 +318,13 @@ export default function App() {
       setBaseUpdatedAt(updatedAt);
       setConflict(null);
       setSaveState("idle");
-      // Only on success: a failed open used to still switch to the editor,
-      // leaving the rep looking at the *previous* quote as if it had loaded.
-      setMode("edit");
+      // Opening a past quote is for looking it over, not editing it — land on
+      // the printable preview and let the rep press through to the editor
+      // ("← Back to editor" in the preview toolbar) if they actually need to
+      // change something. Only on success: a failed open used to still switch
+      // screens, leaving the rep looking at the *previous* quote as if it had
+      // loaded.
+      setMode("preview");
     } catch (err) {
       // Deliberately not saveError — that drives the editor's "this quote isn't
       // saved to the archive" banner, which would be a lie about a read failure.
@@ -613,7 +617,12 @@ export default function App() {
               archive, nothing has been lost. Try again in a moment.
             </div>
           )}
-          <QuotesList onOpen={(id) => void openSavedQuote(id)} openingId={opening} />
+          <QuotesList
+            onOpen={(id) => void openSavedQuote(id)}
+            openingId={opening}
+            signatories={state.config.signatories}
+            currentRep={rep}
+          />
         </div>
       </div>
     );
@@ -626,6 +635,13 @@ export default function App() {
           <button className="tb-btn" onClick={() => setMode("edit")}>
             ← Back to editor
           </button>
+          {/* A rep who opened a past quote just to look it over shouldn't have
+              to detour through the editor to get back to the list. */}
+          {supabaseConfigured && (
+            <button className="tb-btn" onClick={() => setMode("quotes")}>
+              📁 Past quotes
+            </button>
+          )}
           {/* Generate lands here, so a conflict raised during that save has to be
               visible from this screen too or it'd be printed and forgotten. */}
           {saveState === "conflict" && (

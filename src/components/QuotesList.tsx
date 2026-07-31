@@ -16,7 +16,13 @@ type Props = {
   onOpen: (id: string) => void;
   /** Id currently being opened, so that row can show progress and not be double-clicked. */
   openingId?: string | null;
+  /** For the rep filter pills — same list the login screen and rep picker use. */
+  signatories: string[];
+  /** Whoever is signed in on this device — the filter defaults to just their quotes. */
+  currentRep: string;
 };
+
+const ALL_REPS = "__all__";
 
 const STATUSES: QuoteStatus[] = ["draft", "sent", "won", "lost"];
 
@@ -30,10 +36,21 @@ function companyLabel(key: string): string {
   return COMPANY_OPTIONS.find((c) => c.key === key)?.label ?? key;
 }
 
-export default function QuotesList({ onOpen, openingId = null }: Props) {
+export default function QuotesList({
+  onOpen,
+  openingId = null,
+  signatories,
+  currentRep,
+}: Props) {
   const [rows, setRows] = useState<QuoteSummary[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | QuoteStatus>("all");
+  // Defaults to whoever's signed in — with the archive shared across the whole
+  // team, "everyone's quotes" is the wrong default the moment there's more than
+  // a handful; a rep almost always wants their own first.
+  const [repFilter, setRepFilter] = useState(
+    signatories.includes(currentRep) ? currentRep : ALL_REPS
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -54,12 +71,14 @@ export default function QuotesList({ onOpen, openingId = null }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Search hits the database (it can match beyond the loaded page); the status
-  // filter is local, since it's just narrowing what's already on screen.
-  const visible = useMemo(
-    () => (statusFilter === "all" ? rows : rows.filter((r) => r.status === statusFilter)),
-    [rows, statusFilter]
-  );
+  // Search hits the database (it can match beyond the loaded page); status and
+  // rep are local, since they're just narrowing what's already on screen.
+  const visible = useMemo(() => {
+    let out = rows;
+    if (statusFilter !== "all") out = out.filter((r) => r.status === statusFilter);
+    if (repFilter !== ALL_REPS) out = out.filter((r) => r.createdBy === repFilter);
+    return out;
+  }, [rows, statusFilter, repFilter]);
 
   async function changeStatus(id: string, status: QuoteStatus) {
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
@@ -84,6 +103,23 @@ export default function QuotesList({ onOpen, openingId = null }: Props) {
 
   return (
     <div className="card quotes-card">
+      <div className="rep-filter-row">
+        <button
+          className={repFilter === ALL_REPS ? "primary" : "ghost"}
+          onClick={() => setRepFilter(ALL_REPS)}
+        >
+          All
+        </button>
+        {signatories.map((name) => (
+          <button
+            key={name}
+            className={repFilter === name ? "primary" : "ghost"}
+            onClick={() => setRepFilter(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       <div className="lines-table-head">
         <div>
           <h2 style={{ margin: 0 }}>Past quotes</h2>
@@ -149,7 +185,9 @@ export default function QuotesList({ onOpen, openingId = null }: Props) {
                 <th>Date</th>
                 <th>Customer</th>
                 <th>Company</th>
-                <th className="num">Total (₹)</th>
+                <th className="num" style={{ width: 110 }}>
+                  Total (₹)
+                </th>
                 <th>By</th>
                 <th>Status</th>
                 <th style={{ width: 90 }}></th>
