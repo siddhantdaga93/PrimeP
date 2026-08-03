@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { LineItem } from "../data/types";
 import { netBasic, lineAmount } from "../lib/pricing";
 import { money } from "../lib/format";
+import NumberField from "./NumberField";
 
 type SortKey = "category" | "description" | "price";
 
@@ -139,13 +140,12 @@ export default function LinesTable({
                     )}
                   </td>
                   <td className="num">
-                    <input
-                      type="number"
+                    <NumberField
                       min={1}
                       step={1}
                       className="qty"
                       value={row.qty}
-                      onChange={(e) => onUpdate(row.id, { qty: Number(e.target.value) })}
+                      onCommit={(qty) => onUpdate(row.id, { qty })}
                     />
                   </td>
                   <td>
@@ -167,14 +167,12 @@ export default function LinesTable({
                   </td>
                   <td className="num">
                     {row.isCustom ? (
-                      <input
-                        type="number"
+                      <NumberField
                         min={0}
+                        step="any"
                         className="price"
                         value={row.listPrice}
-                        onChange={(e) =>
-                          onUpdate(row.id, { listPrice: Number(e.target.value) })
-                        }
+                        onCommit={(listPrice) => onUpdate(row.id, { listPrice })}
                       />
                     ) : (
                       money(row.listPrice)

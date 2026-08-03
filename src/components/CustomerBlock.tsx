@@ -132,13 +132,14 @@ export default function CustomerBlock({
               onChange={(e) => onChange("state", e.target.value)}
             />
           </label>
+          {/* Not marked "(optional)" on purpose — it's the normal thing to fill
+              in, it just no longer blocks Generate when it's missing. */}
           <label className="field">
             <span className="cap">Pincode</span>
             <input
               list="dl-pincodes"
               value={customer.pincode}
               onChange={(e) => onChange("pincode", e.target.value)}
-              className={errors?.pincode ? "invalid" : ""}
             />
           </label>
           <label className="field">

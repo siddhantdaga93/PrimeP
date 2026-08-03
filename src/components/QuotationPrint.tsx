@@ -5,6 +5,7 @@ import type { Customer } from "../state/quoteReducer";
 import { lineAmount, netBasic, type Totals } from "../lib/pricing";
 import { money, rupees } from "../lib/format";
 import { COMPANIES, type CompanyKey } from "../lib/companies";
+import NumberField from "./NumberField";
 
 export type ResolvedTerms = {
   gst: string;
@@ -339,13 +340,12 @@ function ItemRow({
       </td>
       <td className="c">
         {editable ? (
-          <input
-            type="number"
+          <NumberField
             min={1}
             step={1}
             className="q-edit q-edit-num"
             value={row.qty}
-            onChange={(e) => onUpdateLine!(row.id, { qty: Number(e.target.value) })}
+            onCommit={(qty) => onUpdateLine!(row.id, { qty })}
           />
         ) : (
           row.qty
@@ -371,12 +371,12 @@ function ItemRow({
       </td>
       <td className="r">
         {editable && row.isCustom ? (
-          <input
-            type="number"
+          <NumberField
             min={0}
+            step="any"
             className="q-edit q-edit-num"
             value={row.listPrice}
-            onChange={(e) => onUpdateLine!(row.id, { listPrice: Number(e.target.value) })}
+            onCommit={(listPrice) => onUpdateLine!(row.id, { listPrice })}
           />
         ) : (
           money(netBasic(row.listPrice, row.unit, row.discountPct, row.priceUnitBasis, row.category))

@@ -342,6 +342,12 @@ button.block {
   color: var(--accent);
   border: 1px solid #f2b8b8;
 }
+/* Neutral, for stating what's about to happen — not a problem to fix. */
+.banner.info {
+  background: #eaf1fb;
+  color: var(--accent-blue);
+  border: 1px solid #bed3ef;
+}
 
 /* ---------------- Lines table ---------------- */
 
@@ -731,6 +737,11 @@ button.block {
 .status-select.status-sent {
   background: #eaf1fb;
   color: var(--accent-blue);
+}
+/* Amber — in flight, neither settled nor merely posted. */
+.status-select.status-bidding {
+  background: #fdf1de;
+  color: #9a5b00;
 }
 
 /* Save state, shown in the header next to Generate. */
@@ -1124,6 +1135,14 @@ button.block {
 .preview-toolbar .tb-btn {
   background: #fff;
   color: var(--ink);
+}
+/* Revise re-issues the quote, so it reads as an action rather than as the
+   plain "back" it replaces. */
+.preview-toolbar .tb-revise {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+  font-weight: 600;
 }
 .preview-toolbar .tb-warn {
   background: var(--warn-bg);

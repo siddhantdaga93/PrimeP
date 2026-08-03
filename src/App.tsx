@@ -21,6 +21,8 @@ import { loadDraft, saveDraft, clearDraft, draftHasContent } from "./lib/draft";
 import { nextQuoteNumber as localNextQuoteNumber, commitQuoteNumber } from "./lib/quoteNumber";
 import { supabase, supabaseConfigured, getRepName, setRepName } from "./lib/supabase";
 import { isValidRep, signatoryAfterRepSwitch } from "./lib/repName";
+import { reviseQuote } from "./lib/revision";
+import { todayDDMMYYYY } from "./lib/format";
 import {
   saveQuote,
   loadQuote,
@@ -110,6 +112,16 @@ export default function App() {
   // a failed open can't masquerade as a failed save.
   const [opening, setOpening] = useState<string | null>(null);
   const [openError, setOpenError] = useState("");
+  /**
+   * True while looking at a quote that came out of the archive, which is what
+   * turns the preview's "Back to editor" into "Revise". It can't be inferred
+   * from `savedQuoteId` — that's also set right after Generate, and stepping
+   * back into the editor from a quote you just generated is plain editing, not
+   * a revision.
+   */
+  const [openedFromArchive, setOpenedFromArchive] = useState(false);
+  /** Set by Revise, so the editor can say what's about to be saved. */
+  const [revising, setRevising] = useState<null | { isNew: boolean }>(null);
 
   // Which rep is at this browser. Held in state, not read from localStorage at
   // each call site, so the header updates the moment it changes.
@@ -226,11 +238,11 @@ export default function App() {
   const validation = validateForGenerate(state);
 
   // Only highlight empty required customer fields once a Generate was attempted.
+  // Pincode isn't one of them — see validateForGenerate.
   const custErrors = triedGenerate
     ? {
         name: !state.customer.name.trim(),
         address: !state.customer.address.trim(),
-        pincode: !state.customer.pincode.trim(),
       }
     : undefined;
 
@@ -302,10 +314,40 @@ export default function App() {
       setHistory(saveCustomer(state.customer)); // remember for repeat customers
       commitQuoteNumber(state.quoteNumber); // keep the local fallback in step
       void persistQuote();
+      // Whatever this was, it's now just a saved quote sitting in the preview.
+      setOpenedFromArchive(false);
+      setRevising(null);
       setMode("preview");
     } else {
       setTriedGenerate(true);
     }
+  }
+
+  /**
+   * Re-issue the archived quote currently on screen.
+   *
+   * Nothing is written here — this only re-labels the quote and detaches it, so
+   * a rep who presses Revise and changes their mind has still altered nothing in
+   * the archive. The new record appears when they press Generate.
+   */
+  function startRevision() {
+    const rev = reviseQuote(state.quoteNumber, todayDDMMYYYY());
+    dispatch({ type: "SET_QUOTE_NUMBER", value: rev.quoteNumber });
+    dispatch({ type: "SET_CUSTOMER", field: "date", value: rev.date });
+
+    if (rev.detach) {
+      // Forget which record this came from, so Generate inserts a fresh one and
+      // the quote it was revised from stays exactly as it was issued.
+      setSavedQuoteId(null);
+      setBaseUpdatedAt(null);
+    }
+
+    setConflict(null);
+    setSaveState("idle");
+    setSaveError("");
+    setOpenedFromArchive(false);
+    setRevising({ isNew: rev.detach });
+    setMode("edit");
   }
 
   async function openSavedQuote(id: string) {
@@ -318,6 +360,9 @@ export default function App() {
       setBaseUpdatedAt(updatedAt);
       setConflict(null);
       setSaveState("idle");
+      setRevising(null);
+      // Unlocks Revise in the preview toolbar below.
+      setOpenedFromArchive(true);
       // Opening a past quote is for looking it over, not editing it — land on
       // the printable preview and let the rep press through to the editor
       // ("← Back to editor" in the preview toolbar) if they actually need to
@@ -343,6 +388,8 @@ export default function App() {
     setBaseUpdatedAt(null);
     setSaveState("idle");
     setSaveError("");
+    setOpenedFromArchive(false);
+    setRevising(null);
   }
 
   function startNewQuote() {
@@ -632,9 +679,18 @@ export default function App() {
     return (
       <div>
         <div className="preview-toolbar no-print">
-          <button className="tb-btn" onClick={() => setMode("edit")}>
-            ← Back to editor
-          </button>
+          {/* A quote opened from the archive has already gone out to a customer,
+              so editing it means re-issuing it — Revise marks it REVISED, dates
+              it today and files it separately, leaving the original as sent. */}
+          {openedFromArchive ? (
+            <button className="tb-btn tb-revise" onClick={startRevision}>
+              ✏️ Revise
+            </button>
+          ) : (
+            <button className="tb-btn" onClick={() => setMode("edit")}>
+              ← Back to editor
+            </button>
+          )}
           {/* A rep who opened a past quote just to look it over shouldn't have
               to detour through the editor to get back to the list. */}
           {supabaseConfigured && (
@@ -767,6 +823,15 @@ export default function App() {
       {triedGenerate && !validation.ok && <ValidationBanner />}
 
       <ConflictBanner />
+
+      {revising && (
+        <div className="banner info no-print" style={{ marginTop: 12 }}>
+          <strong>Revising {state.quoteNumber}.</strong> Dated today.{" "}
+          {revising.isNew
+            ? "Generate will file this as a new quote — the one it was revised from stays as it was issued."
+            : "This quote is already a revision, so Generate updates it and moves its date."}
+        </div>
+      )}
 
       {saveState === "error" && (
         <div className="banner warn no-print" style={{ marginTop: 12 }}>

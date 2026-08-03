@@ -1,8 +1,28 @@
-// Autosave the in-progress quote so a refresh / accidental close never loses work.
-// Stored in localStorage (per device); config is never persisted (loaded fresh).
+// Autosave the in-progress quote so a refresh never loses work.
+// Config is never persisted (loaded fresh).
 import type { PersistedQuote } from "../state/quoteReducer";
 
 const KEY = "quoteDraftV1";
+
+/**
+ * sessionStorage, deliberately — the draft is crash/refresh insurance, not an
+ * archive.
+ *
+ * In localStorage it outlived the browser session, so opening the app in the
+ * morning restored last week's half-finished quote as if it were today's work:
+ * a rep starting a fresh quote had to notice and Reset first, and one who
+ * didn't notice would edit somebody else's leftovers. A finished quote's home
+ * is Supabase (Generate saves it); anything still only in a draft is genuinely
+ * in-progress work belonging to this sitting. Scoping it to the tab keeps the
+ * refresh/crash protection and drops the stale-restore.
+ */
+function store(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null; // private mode / storage disabled
+  }
+}
 
 /**
  * The draft carries more than the quote itself.
@@ -31,7 +51,7 @@ function looksLikeQuote(x: unknown): x is PersistedQuote {
 
 export function saveDraft(envelope: DraftEnvelope): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(envelope));
+    store()?.setItem(KEY, JSON.stringify(envelope));
   } catch {
     /* ignore quota / private-mode errors */
   }
@@ -39,21 +59,22 @@ export function saveDraft(envelope: DraftEnvelope): void {
 
 export function loadDraft(): DraftEnvelope | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    // Drop the old localStorage draft on the way past. It can never be read
+    // again now that drafts are per-session, and it's the stale quote that
+    // used to greet reps on opening the app.
+    localStorage.removeItem(KEY);
+
+    const raw = store()?.getItem(KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object") return null;
 
     const maybe = parsed as Partial<DraftEnvelope> & Partial<PersistedQuote>;
 
-    // v1 drafts were a bare PersistedQuote with no version field. Migrate rather
-    // than discard — someone mid-quote when this shipped shouldn't lose it.
-    if (maybe.v === undefined) {
-      return looksLikeQuote(parsed)
-        ? { v: 2, quote: parsed, savedQuoteId: null, baseUpdatedAt: null }
-        : null;
-    }
-
+    // There's deliberately no v1 migration here any more. v1 drafts were bare,
+    // unversioned quotes and only ever lived in localStorage, which is now read
+    // solely to be cleared — so nothing unversioned can reach this point.
+    //
     // A version from the future (a rolled-back deploy) is safer discarded than
     // guessed at.
     if (maybe.v !== 2 || !looksLikeQuote(maybe.quote)) return null;
@@ -71,7 +92,7 @@ export function loadDraft(): DraftEnvelope | null {
 
 export function clearDraft(): void {
   try {
-    localStorage.removeItem(KEY);
+    store()?.removeItem(KEY);
   } catch {
     /* ignore */
   }

@@ -24,7 +24,8 @@ type Props = {
 
 const ALL_REPS = "__all__";
 
-const STATUSES: QuoteStatus[] = ["draft", "sent", "won", "lost"];
+// Lifecycle order, not alphabetical — this is the order the dropdown offers.
+const STATUSES: QuoteStatus[] = ["draft", "sent", "bidding", "won", "lost"];
 
 function formatDate(iso: string): string {
   const d = new Date(iso);

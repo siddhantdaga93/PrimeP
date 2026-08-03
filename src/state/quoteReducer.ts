@@ -446,12 +446,18 @@ export type Validation = {
   missing: string[];
 };
 
-/** Generate is allowed only when name+address+pincode filled, >=1 line, signatory chosen. §5.8 */
+/**
+ * Generate is allowed only when name+address filled, >=1 line, signatory chosen. §5.8
+ *
+ * Pincode is deliberately not required. Plenty of real enquiries arrive without
+ * one, and the printed quote already handles a blank pincode (the city/state
+ * line just omits the " - 560034" suffix) — so blocking Generate over it only
+ * ever meant a rep inventing a number to get past the banner.
+ */
 export function validateForGenerate(state: QuoteState): Validation {
   const missing: string[] = [];
   if (!state.customer.name.trim()) missing.push("Customer name");
   if (!state.customer.address.trim()) missing.push("Address");
-  if (!state.customer.pincode.trim()) missing.push("Pincode");
   if (state.lines.length === 0) missing.push("At least one line item");
   if (!resolvedSignatory(state.signatory)) missing.push("Signatory");
   return { ok: missing.length === 0, missing };

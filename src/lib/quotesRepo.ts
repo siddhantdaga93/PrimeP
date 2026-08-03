@@ -12,7 +12,8 @@ import type { CompanyKey } from "./companies";
 import { supabase } from "./supabase";
 import { toQuotePayload, parseSaveResult, type SaveQuoteResult } from "./quotePayload";
 
-export type QuoteStatus = "draft" | "sent" | "won" | "lost";
+// Mirrors the quotes_status_check constraint — keep the two in step.
+export type QuoteStatus = "draft" | "sent" | "bidding" | "won" | "lost";
 
 /** One row of the quotes list — enough to display without loading the lines. */
 export type QuoteSummary = {

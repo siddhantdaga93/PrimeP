@@ -19,17 +19,31 @@ import {
 
 // vitest runs in node here and jsdom isn't installed; a tiny stub exercises the
 // real functions without adding a dependency or changing the vite config.
-const store = new Map<string, string>();
-(globalThis as unknown as { localStorage: Storage }).localStorage = {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => void store.set(k, v),
-  removeItem: (k: string) => void store.delete(k),
-  clear: () => store.clear(),
-  key: (i: number) => Array.from(store.keys())[i] ?? null,
-  get length() {
-    return store.size;
-  },
-} as Storage;
+function makeStorage() {
+  const map = new Map<string, string>();
+  return {
+    map,
+    api: {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, v),
+      removeItem: (k: string) => void map.delete(k),
+      clear: () => map.clear(),
+      key: (i: number) => Array.from(map.keys())[i] ?? null,
+      get length() {
+        return map.size;
+      },
+    } as Storage,
+  };
+}
+
+// Both are needed now that drafts live in sessionStorage: localStorage is still
+// touched, but only to evict the legacy draft left there by older builds.
+const session = makeStorage();
+const local = makeStorage();
+(globalThis as unknown as { localStorage: Storage }).localStorage = local.api;
+(globalThis as unknown as { window: { sessionStorage: Storage } }).window = {
+  sessionStorage: session.api,
+};
 
 const KEY = "quoteDraftV1";
 const { config } = loadSeed();
@@ -39,7 +53,10 @@ function blank(): PersistedQuote {
   return rest;
 }
 
-beforeEach(() => store.clear());
+beforeEach(() => {
+  session.map.clear();
+  local.map.clear();
+});
 
 describe("draft round-trip", () => {
   it("preserves savedQuoteId and baseUpdatedAt", () => {
@@ -67,33 +84,52 @@ describe("draft round-trip", () => {
   });
 });
 
-describe("migration from the old format", () => {
-  it("restores a v1 draft (a bare quote, no version) rather than discarding it", () => {
-    // Whoever is mid-quote when this ships has a v1 draft in their browser.
-    const v1: PersistedQuote = { ...blank(), notes: "work in progress" };
-    localStorage.setItem(KEY, JSON.stringify(v1));
+describe("drafts are scoped to the browser session", () => {
+  // The bug: with the draft in localStorage it outlived the tab, so opening the
+  // app restored a quote from a previous day as though it were today's work.
+  it("saves to sessionStorage, not localStorage", () => {
+    saveDraft({ v: 2, quote: { ...blank(), notes: "hi" }, savedQuoteId: null, baseUpdatedAt: null });
+    expect(session.map.has(KEY)).toBe(true);
+    expect(local.map.has(KEY)).toBe(false);
+  });
 
-    const back = loadDraft();
-    expect(back?.v).toBe(2);
-    expect(back?.quote.notes).toBe("work in progress");
-    // A v1 draft can't know this, so it must not claim one.
-    expect(back?.savedQuoteId).toBeNull();
-    expect(back?.baseUpdatedAt).toBeNull();
+  it("ignores a draft left in localStorage by an older build", () => {
+    local.map.set(
+      KEY,
+      JSON.stringify({ v: 2, quote: { ...blank(), notes: "last week" }, savedQuoteId: null, baseUpdatedAt: null })
+    );
+    expect(loadDraft()).toBeNull();
+  });
+
+  it("evicts that legacy draft rather than leaving it to linger", () => {
+    local.map.set(KEY, JSON.stringify({ v: 2, quote: blank(), savedQuoteId: null, baseUpdatedAt: null }));
+    loadDraft();
+    expect(local.map.has(KEY)).toBe(false);
+  });
+});
+
+describe("rejecting drafts it can't trust", () => {
+  it("does not resurrect an unversioned v1 draft", () => {
+    // v1 drafts were bare, unversioned quotes and only ever lived in
+    // localStorage — which is now read only to be cleared.
+    const v1: PersistedQuote = { ...blank(), notes: "work in progress" };
+    local.map.set(KEY, JSON.stringify(v1));
+    expect(loadDraft()).toBeNull();
   });
 
   it("discards a draft from a newer version rather than guessing at it", () => {
-    localStorage.setItem(KEY, JSON.stringify({ v: 99, quote: blank() }));
+    session.map.set(KEY, JSON.stringify({ v: 99, quote: blank() }));
     expect(loadDraft()).toBeNull();
   });
 
   it("discards unparseable or wrong-shaped junk", () => {
-    localStorage.setItem(KEY, "{not json");
+    session.map.set(KEY, "{not json");
     expect(loadDraft()).toBeNull();
 
-    localStorage.setItem(KEY, JSON.stringify({ v: 2, quote: { nope: true } }));
+    session.map.set(KEY, JSON.stringify({ v: 2, quote: { nope: true } }));
     expect(loadDraft()).toBeNull();
 
-    localStorage.setItem(KEY, JSON.stringify("a string"));
+    session.map.set(KEY, JSON.stringify("a string"));
     expect(loadDraft()).toBeNull();
   });
 });
