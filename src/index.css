@@ -1009,76 +1009,191 @@ button.block {
   color: var(--accent);
 }
 
+/* Status strip: who this quote is for, then a row-by-row account of what the
+   parse did with the enquiry. */
 .parse-summary {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: #fafbfc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.parse-summary-customer {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  font-size: 14px;
+  min-width: 0;
   padding-bottom: 10px;
+  margin-bottom: 10px;
   border-bottom: 1px solid var(--border);
 }
-
-.parse-summary .pill {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 10px;
+.parse-summary-icon {
+  font-size: 16px;
+  line-height: 1;
 }
-
-.parse-summary .pill.ok {
-  background: #e4f3ea;
-  color: var(--ok);
-}
-
-.parse-summary .pill.warn {
-  background: var(--warn-bg);
+.parse-summary-nocustomer {
   color: var(--warn);
 }
 
-.parse-summary .pill.bad {
-  background: #fdeaea;
+.parse-breakdown-total {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 5px;
+}
+.parse-breakdown-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.parse-breakdown-list li {
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+/* An en dash rather than a list bullet — reads as a plain summary line, not a
+   nested list inside a card that already has plenty of structure. */
+.parse-breakdown-list li::before {
+  content: "–";
+  color: var(--border-strong);
+}
+/* Only the count carries the colour. Tinting the whole line would give four
+   competing colours in a block that is meant to be scanned in one pass. */
+.parse-breakdown-list .n {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.parse-breakdown-list li.ok .n {
+  color: var(--ok);
+}
+.parse-breakdown-list li.warn .n {
+  color: var(--warn);
+}
+.parse-breakdown-list li.bad .n {
   color: var(--accent);
 }
-
-.parse-group {
-  margin-top: 16px;
-}
-
-.parse-group h3 {
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.parse-breakdown-list li.muted .n {
   color: var(--muted);
-  margin: 0 0 6px;
 }
 
-.parse-group summary {
-  font-size: 13px;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.parse-row {
+/* Missing-fields callout: a lead-in line plus a row of chips, not a sentence
+   to parse. */
+.missing-fields-banner {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.missing-fields-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.missing-fields-banner .pill.bad {
+  background: #fdeaea;
+  color: var(--accent);
+  font-weight: 700;
+  padding: 3px 10px;
+}
+
+.parse-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* One shared shape for every bucket: a coloured left accent (echoes the
+   `.card h2::before` tick used everywhere else), an icon + title + count, and
+   a plain-English line under it — so a first-timer never has to infer what
+   "ambiguous" or "unavailable" is supposed to mean. */
+.result-section {
+  position: relative;
+  padding: 14px 14px 14px 18px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.result-section::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.result-section.tone-ok::before {
+  background: var(--ok);
+}
+.result-section.tone-warn::before {
+  background: var(--warn);
+}
+.result-section.tone-bad::before {
+  background: var(--accent);
+}
+.result-section-head {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--border);
+  gap: 10px;
+}
+.result-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.result-section-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+.result-section-title h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.pill.count-pill {
+  background: #eef1f4;
+  color: var(--muted);
+  font-weight: 700;
+  padding: 1px 9px;
+}
+.result-section-help {
+  margin: 3px 0 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.4;
 }
 
-.parse-row:last-child {
-  border-bottom: none;
+/* One customer line inside a bucket — the raw text, plus whatever decision UI
+   that bucket needs beneath it. */
+.parse-item {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
 }
-
-.parse-row select {
-  flex: 0 0 auto;
-  max-width: 55%;
+.parse-item:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+.parse-item.needs-attention {
+  /* A quiet reminder that this line hasn't been decided yet — no colour
+     shouting, just a slightly firmer left rule than its neighbours. */
+  box-shadow: inset 2px 0 0 0 var(--warn);
+  padding-left: 10px;
+  margin-left: -10px;
 }
 
 .parse-raw {
-  flex: 1 1 auto;
-  min-width: 0;
   font-size: 14px;
+  margin-bottom: 8px;
   /* Previews how the line will actually print — descriptions render in caps
      everywhere else in the quote (.desc-cell), so this should match. */
   text-transform: uppercase;
@@ -1088,6 +1203,7 @@ button.block {
   font-size: 12px;
   color: var(--muted);
   margin-top: 2px;
+  margin-bottom: 8px;
   /* Claude's own commentary ("customer wrote...", "we don't stock this size"),
      not quote text — reads better in normal case, like the Note field. */
   text-transform: none;
@@ -1097,6 +1213,210 @@ button.block {
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
+}
+
+/* Candidate rows — replaces a native <select> whose options were one long,
+   hard-to-scan string. Category, description and price each get their own
+   column, and the chosen row is visibly highlighted rather than hidden inside
+   a closed dropdown. */
+.option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+.option-row:hover {
+  border-color: var(--accent-blue);
+  background: #f5f8fc;
+}
+.option-row.selected {
+  border-color: var(--ok);
+  background: #eef7f1;
+}
+.option-check {
+  flex: none;
+  width: 14px;
+  color: var(--ok);
+  font-weight: 700;
+}
+.option-category {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  background: #eef1f4;
+  border-radius: 5px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.option-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.option-price {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Add-as-manual vs leave-out — a two-way toggle rather than two options
+   buried in a dropdown, since one of them is always the effective default. */
+.choice-toggle {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.choice-btn {
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  cursor: pointer;
+}
+.choice-btn:hover {
+  border-color: var(--accent-blue);
+  color: var(--ink);
+}
+.choice-btn.active {
+  border-color: var(--accent-blue);
+  background: #eaf1fb;
+  color: var(--accent-blue);
+}
+
+.substitute-block {
+  margin-top: 10px;
+}
+.substitute-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+/* Ready-to-quote as a real table — same conventions as the app's other
+   tables (lines-table/quotes-table): light header, right-aligned numbers. */
+.matched-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.matched-table th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 700;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+.matched-table th.num,
+.matched-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.matched-table td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.matched-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.matched-desc {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.matched-table tfoot td {
+  padding-top: 10px;
+  border-bottom: none;
+  border-top: 2px solid var(--border-strong);
+  font-weight: 700;
+}
+.matched-subtotal-label {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.matched-subtotal-value {
+  color: var(--ink);
+}
+
+/* Skipped items — kept as a native disclosure (rarely opened) but restyled so
+   it doesn't look like the odd one out next to the other sections. */
+.parse-ignored {
+  padding: 10px 14px;
+  background: #fafbfc;
+}
+.parse-ignored summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.parse-ignored summary::-webkit-details-marker {
+  display: none;
+}
+.ignored-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Pinned to the bottom of the viewport while scrolling a long enquiry, the
+   same mechanic as .app-header at the top — so the primary action is never a
+   long scroll away. */
+.parse-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 16px -18px -18px;
+  padding: 14px 18px;
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 12px 12px;
+  box-shadow: 0 -6px 16px rgba(15, 30, 50, 0.06);
+}
+.unanswered-note {
+  color: var(--warn);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 /* ---------------- Discount panel ---------------- */
