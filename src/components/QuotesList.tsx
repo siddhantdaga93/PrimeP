@@ -11,6 +11,17 @@ import {
 } from "../lib/quotesRepo";
 import { COMPANY_OPTIONS } from "../lib/companies";
 import { money } from "../lib/format";
+import {
+  applyQuoteFilters,
+  activeFilterCount,
+  distinctCustomers,
+  NO_FILTERS,
+  PERIOD_OPTIONS,
+  SORT_OPTIONS,
+  type QuoteFilters,
+  type DatePeriod,
+  type SortKey,
+} from "../lib/quoteFilters";
 
 type Props = {
   onOpen: (id: string) => void;
@@ -21,8 +32,6 @@ type Props = {
   /** Whoever is signed in on this device — the filter defaults to just their quotes. */
   currentRep: string;
 };
-
-const ALL_REPS = "__all__";
 
 // Lifecycle order, not alphabetical — this is the order the dropdown offers.
 const STATUSES: QuoteStatus[] = ["draft", "sent", "bidding", "won", "lost"];
@@ -45,15 +54,20 @@ export default function QuotesList({
 }: Props) {
   const [rows, setRows] = useState<QuoteSummary[]>([]);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | QuoteStatus>("all");
-  // Defaults to whoever's signed in — with the archive shared across the whole
-  // team, "everyone's quotes" is the wrong default the moment there's more than
-  // a handful; a rep almost always wants their own first.
-  const [repFilter, setRepFilter] = useState(
-    signatories.includes(currentRep) ? currentRep : ALL_REPS
-  );
+  // Rep defaults to whoever's signed in — with the archive shared across the
+  // whole team, "everyone's quotes" is the wrong default the moment there's
+  // more than a handful; a rep almost always wants their own first.
+  const [filters, setFilters] = useState<QuoteFilters>(() => ({
+    ...NO_FILTERS,
+    rep: signatories.includes(currentRep) ? currentRep : "",
+  }));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  /** Change one filter, leaving the rest alone. */
+  function setFilter<K extends keyof QuoteFilters>(key: K, value: QuoteFilters[K]) {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+  }
 
   async function refresh(term = search) {
     setLoading(true);
@@ -72,14 +86,13 @@ export default function QuotesList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Search hits the database (it can match beyond the loaded page); status and
-  // rep are local, since they're just narrowing what's already on screen.
-  const visible = useMemo(() => {
-    let out = rows;
-    if (statusFilter !== "all") out = out.filter((r) => r.status === statusFilter);
-    if (repFilter !== ALL_REPS) out = out.filter((r) => r.createdBy === repFilter);
-    return out;
-  }, [rows, statusFilter, repFilter]);
+  // Search hits the database (it can match beyond the loaded page); everything
+  // else is local, since it only narrows what's already on screen.
+  const visible = useMemo(() => applyQuoteFilters(rows, filters), [rows, filters]);
+  // Built from the unfiltered rows so choosing a customer never empties the
+  // dropdown that chose them.
+  const customers = useMemo(() => distinctCustomers(rows), [rows]);
+  const activeCount = activeFilterCount(filters);
 
   async function changeStatus(id: string, status: QuoteStatus) {
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
@@ -104,23 +117,6 @@ export default function QuotesList({
 
   return (
     <div className="card quotes-card">
-      <div className="rep-filter-row">
-        <button
-          className={repFilter === ALL_REPS ? "primary" : "ghost"}
-          onClick={() => setRepFilter(ALL_REPS)}
-        >
-          All
-        </button>
-        {signatories.map((name) => (
-          <button
-            key={name}
-            className={repFilter === name ? "primary" : "ghost"}
-            onClick={() => setRepFilter(name)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
       <div className="lines-table-head">
         <div>
           <h2 style={{ margin: 0 }}>Past quotes</h2>
@@ -145,21 +141,116 @@ export default function QuotesList({
               }}
             />
           </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as "all" | QuoteStatus)}
+          <button className="ghost" onClick={() => void refresh()}>
+            Search
+          </button>
+        </div>
+      </div>
+
+      {/* Rep stays as pills rather than a dropdown: it's the one filter almost
+          every rep changes, and it's worth the horizontal space. */}
+      <div className="rep-filter-row">
+        <button
+          className={filters.rep === "" ? "primary" : "ghost"}
+          onClick={() => setFilter("rep", "")}
+        >
+          All reps
+        </button>
+        {signatories.map((name) => (
+          <button
+            key={name}
+            className={filters.rep === name ? "primary" : "ghost"}
+            onClick={() => setFilter("rep", name)}
           >
-            <option value="all">All statuses</option>
+            {name}
+          </button>
+        ))}
+      </div>
+
+      <div className="filter-bar">
+        <label className="filter-field">
+          <span>Company</span>
+          <select
+            value={filters.company}
+            onChange={(e) => setFilter("company", e.target.value)}
+          >
+            <option value="">All</option>
+            {COMPANY_OPTIONS.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="filter-field">
+          <span>Customer</span>
+          <select
+            value={filters.customer}
+            onChange={(e) => setFilter("customer", e.target.value)}
+          >
+            <option value="">All ({customers.length})</option>
+            {customers.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="filter-field">
+          <span>Status</span>
+          <select
+            value={filters.status}
+            onChange={(e) => setFilter("status", e.target.value)}
+          >
+            <option value="">All</option>
             {STATUSES.map((s) => (
               <option key={s} value={s}>
                 {s[0].toUpperCase() + s.slice(1)}
               </option>
             ))}
           </select>
-          <button className="ghost" onClick={() => void refresh()}>
-            Search
+        </label>
+
+        <label className="filter-field">
+          <span>Date</span>
+          <select
+            value={filters.period}
+            onChange={(e) => setFilter("period", e.target.value as DatePeriod)}
+          >
+            {PERIOD_OPTIONS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="filter-field">
+          <span>Sort</span>
+          <select
+            value={filters.sort}
+            onChange={(e) => setFilter("sort", e.target.value as SortKey)}
+          >
+            {SORT_OPTIONS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {/* Only offered when something is actually hidden — otherwise it's a
+            button that visibly does nothing. */}
+        {activeCount > 0 && (
+          <button
+            className="ghost btn-sm clear-filters"
+            onClick={() => setFilters({ ...NO_FILTERS, sort: filters.sort })}
+          >
+            Clear {activeCount} filter{activeCount === 1 ? "" : "s"}
           </button>
-        </div>
+        )}
       </div>
 
       {error && (
@@ -173,9 +264,26 @@ export default function QuotesList({
       ) : visible.length === 0 ? (
         <div className="empty-hint">
           <div className="empty-icon">📁</div>
-          {rows.length === 0
-            ? "No quotes saved yet. Generate one and it'll appear here."
-            : "No quotes match that filter."}
+          {rows.length === 0 ? (
+            "No quotes saved yet. Generate one and it'll appear here."
+          ) : (
+            <>
+              None of the {rows.length} loaded quote{rows.length === 1 ? "" : "s"} match
+              these filters.
+              {/* The way out, offered where the rep is actually looking rather
+                  than back up in the bar they've scrolled past. */}
+              {activeCount > 0 && (
+                <div style={{ marginTop: 10 }}>
+                  <button
+                    className="ghost btn-sm"
+                    onClick={() => setFilters({ ...NO_FILTERS, sort: filters.sort })}
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              )}
+            </>
+          )}
         </div>
       ) : (
         <div style={{ overflowX: "auto" }}>

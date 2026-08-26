@@ -758,6 +758,44 @@ button.block {
 .quotes-filters select {
   width: auto;
 }
+
+/* The secondary filters, one labelled control each. A row of bare dropdowns
+   is unreadable once there are five of them — the label above each is what
+   makes the bar scannable without clicking anything. */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.filter-field select {
+  width: auto;
+  min-width: 120px;
+  max-width: 220px;
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
+}
+.clear-filters {
+  /* Sits on the control baseline, not the label baseline, so it lines up with
+     the dropdowns rather than floating above them. */
+  margin-bottom: 1px;
+}
 .quotes-table .quote-no {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
