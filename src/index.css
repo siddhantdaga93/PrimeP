@@ -625,6 +625,59 @@ button.block {
   color: var(--ink);
 }
 
+/* Password box with an in-field Show/Hide. The button sits inside the input's
+   padding rather than beside it, so the field keeps the same width and baseline
+   as Email and You-are above and below it. */
+.password-wrap {
+  position: relative;
+  display: block;
+}
+.password-wrap input {
+  width: 100%;
+  padding-right: 58px; /* clears the button */
+}
+.password-peek {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-blue);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.password-peek:hover {
+  background: rgba(16, 66, 138, 0.09);
+}
+
+.remember-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.remember-row input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent-blue);
+  cursor: pointer;
+}
+.remember-row:hover span {
+  color: var(--ink);
+}
+
 @media (max-width: 720px) {
   .login-shell {
     grid-template-columns: 1fr;
