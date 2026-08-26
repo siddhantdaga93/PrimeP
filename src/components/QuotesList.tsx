@@ -147,110 +147,116 @@ export default function QuotesList({
         </div>
       </div>
 
-      {/* Rep stays as pills rather than a dropdown: it's the one filter almost
-          every rep changes, and it's worth the horizontal space. */}
-      <div className="rep-filter-row">
-        <button
-          className={filters.rep === "" ? "primary" : "ghost"}
-          onClick={() => setFilter("rep", "")}
-        >
-          All reps
-        </button>
-        {signatories.map((name) => (
+      {/* One toolbar, two rows: who (rep pills — the filter almost every rep
+          changes, worth the horizontal space as real buttons) and what (the
+          rest, as compact chips). Grouped in a single tinted panel rather than
+          two independently-bordered sections, so it reads as one control
+          surface instead of two unrelated strips stacked with dead space
+          between them. */}
+      <div className="quotes-toolbar">
+        <div className="toolbar-row">
           <button
-            key={name}
-            className={filters.rep === name ? "primary" : "ghost"}
-            onClick={() => setFilter("rep", name)}
+            className={filters.rep === "" ? "primary" : "ghost"}
+            onClick={() => setFilter("rep", "")}
           >
-            {name}
+            All reps
           </button>
-        ))}
-      </div>
+          {signatories.map((name) => (
+            <button
+              key={name}
+              className={filters.rep === name ? "primary" : "ghost"}
+              onClick={() => setFilter("rep", name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
 
-      <div className="filter-bar">
-        <label className="filter-field">
-          <span>Company</span>
-          <select
-            value={filters.company}
-            onChange={(e) => setFilter("company", e.target.value)}
-          >
-            <option value="">All</option>
-            {COMPANY_OPTIONS.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="toolbar-row toolbar-row-chips">
+          <label className="filter-chip">
+            <span className="filter-chip-label">Company</span>
+            <select
+              value={filters.company}
+              onChange={(e) => setFilter("company", e.target.value)}
+            >
+              <option value="">All</option>
+              {COMPANY_OPTIONS.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <label className="filter-field">
-          <span>Customer</span>
-          <select
-            value={filters.customer}
-            onChange={(e) => setFilter("customer", e.target.value)}
-          >
-            <option value="">All ({customers.length})</option>
-            {customers.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <label className="filter-chip">
+            <span className="filter-chip-label">Customer</span>
+            <select
+              value={filters.customer}
+              onChange={(e) => setFilter("customer", e.target.value)}
+            >
+              <option value="">All ({customers.length})</option>
+              {customers.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <label className="filter-field">
-          <span>Status</span>
-          <select
-            value={filters.status}
-            onChange={(e) => setFilter("status", e.target.value)}
-          >
-            <option value="">All</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s[0].toUpperCase() + s.slice(1)}
-              </option>
-            ))}
-          </select>
-        </label>
+          <label className="filter-chip">
+            <span className="filter-chip-label">Status</span>
+            <select
+              value={filters.status}
+              onChange={(e) => setFilter("status", e.target.value)}
+            >
+              <option value="">All</option>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s[0].toUpperCase() + s.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <label className="filter-field">
-          <span>Date</span>
-          <select
-            value={filters.period}
-            onChange={(e) => setFilter("period", e.target.value as DatePeriod)}
-          >
-            {PERIOD_OPTIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <label className="filter-chip">
+            <span className="filter-chip-label">Date</span>
+            <select
+              value={filters.period}
+              onChange={(e) => setFilter("period", e.target.value as DatePeriod)}
+            >
+              {PERIOD_OPTIONS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <label className="filter-field">
-          <span>Sort</span>
-          <select
-            value={filters.sort}
-            onChange={(e) => setFilter("sort", e.target.value as SortKey)}
-          >
-            {SORT_OPTIONS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <label className="filter-chip">
+            <span className="filter-chip-label">Sort</span>
+            <select
+              value={filters.sort}
+              onChange={(e) => setFilter("sort", e.target.value as SortKey)}
+            >
+              {SORT_OPTIONS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        {/* Only offered when something is actually hidden — otherwise it's a
-            button that visibly does nothing. */}
-        {activeCount > 0 && (
-          <button
-            className="ghost btn-sm clear-filters"
-            onClick={() => setFilters({ ...NO_FILTERS, sort: filters.sort })}
-          >
-            Clear {activeCount} filter{activeCount === 1 ? "" : "s"}
-          </button>
-        )}
+          {/* Only offered when something is actually hidden — otherwise it's a
+              control that visibly does nothing. */}
+          {activeCount > 0 && (
+            <button
+              className="clear-chip"
+              onClick={() => setFilters({ ...NO_FILTERS, sort: filters.sort })}
+            >
+              ✕ Clear {activeCount}
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -275,10 +281,10 @@ export default function QuotesList({
               {activeCount > 0 && (
                 <div style={{ marginTop: 10 }}>
                   <button
-                    className="ghost btn-sm"
+                    className="clear-chip"
                     onClick={() => setFilters({ ...NO_FILTERS, sort: filters.sort })}
                   >
-                    Clear filters
+                    ✕ Clear filters
                   </button>
                 </div>
               )}

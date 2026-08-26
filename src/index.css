@@ -715,19 +715,6 @@ button.block {
 .quotes-card {
   margin: 0 auto;
 }
-.rep-filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border);
-}
-.rep-filter-row button {
-  padding: 5px 12px;
-  font-size: 12.5px;
-  border-radius: 999px;
-}
 .quotes-count {
   font-size: 12px;
   color: var(--muted);
@@ -759,42 +746,122 @@ button.block {
   width: auto;
 }
 
-/* The secondary filters, one labelled control each. A row of bare dropdowns
-   is unreadable once there are five of them — the label above each is what
-   makes the bar scannable without clicking anything. */
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
+/* One tinted panel holding both filter rows, so they read as a single control
+   surface — a distinct "filter toolbar" sitting above the table — rather than
+   two independently-bordered strips with dead space between them. */
+.quotes-toolbar {
+  background: #f8f9fb;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
   margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border);
-}
-.filter-field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 8px;
+}
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+/* Rep pills keep their own row and get real buttons (not chips) — it's the
+   filter almost every rep touches, so it earns the extra visual weight. */
+.toolbar-row button {
+  padding: 6px 13px;
+  font-size: 12.5px;
+  border-radius: 999px;
+}
+/* A hairline rather than a full section border: the two rows are one toolbar,
+   not two — this only separates "who" from "what" within it. */
+.toolbar-row-chips {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* A filter chip reads as one pill — a muted label fused to its current value —
+   rather than a caption stacked over a boxed native <select>. The select is
+   stripped of its own border/background/OS chrome and made to fill the chip,
+   so the whole pill is one click target and the browser's default dropdown
+   styling never shows through. */
+.filter-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 22px 0 12px;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.filter-chip:hover {
+  border-color: var(--accent-blue);
+}
+.filter-chip:focus-within {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 2px rgba(16, 66, 138, 0.12);
+}
+.filter-chip-label {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
 }
-.filter-field select {
+.filter-chip select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
   width: auto;
-  min-width: 120px;
-  max-width: 220px;
-  font-size: 13px;
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: normal;
+  max-width: 160px;
+  height: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--ink);
+  cursor: pointer;
+  /* No focus ring of its own — .filter-chip:focus-within draws it on the
+     whole pill instead, so focus reads as "this filter" not "this box". */
+  outline: none;
 }
-.clear-filters {
-  /* Sits on the control baseline, not the label baseline, so it lines up with
-     the dropdowns rather than floating above them. */
-  margin-bottom: 1px;
+/* The select's own arrow is gone (appearance: none above); this stands in for
+   it without blocking clicks on the select beneath. */
+.filter-chip::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: translateY(-65%) rotate(45deg);
+  pointer-events: none;
+}
+
+.clear-chip {
+  height: 30px;
+  padding: 0 13px;
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.clear-chip:hover {
+  border-color: var(--accent);
+  border-style: solid;
+  color: var(--accent);
+  background: #fdeaea;
 }
 .quotes-table .quote-no {
   font-variant-numeric: tabular-nums;
@@ -1791,13 +1858,7 @@ button.block {
 .q-totals-merged + .q-totals-merged td {
   border-top: none;
 }
-/* `td.`, not just `.q-note-cell` — this cell's own <tr> carries `q-totals`,
-   and `.q-totals td { text-align: right }` (specificity 0,1,1) would otherwise
-   beat a bare single-class selector (0,1,0) regardless of which rule comes
-   later in the file. Same reasoning for padding against `.q-table td`. Without
-   the element in the selector this cell silently rendered right-aligned with
-   the generic table-cell padding instead of its own. */
-td.q-note-cell {
+.q-note-cell {
   vertical-align: top;
   text-align: left;
   padding: 8px 10px;
