@@ -1791,7 +1791,13 @@ button.block {
 .q-totals-merged + .q-totals-merged td {
   border-top: none;
 }
-.q-note-cell {
+/* `td.`, not just `.q-note-cell` — this cell's own <tr> carries `q-totals`,
+   and `.q-totals td { text-align: right }` (specificity 0,1,1) would otherwise
+   beat a bare single-class selector (0,1,0) regardless of which rule comes
+   later in the file. Same reasoning for padding against `.q-table td`. Without
+   the element in the selector this cell silently rendered right-aligned with
+   the generic table-cell padding instead of its own. */
+td.q-note-cell {
   vertical-align: top;
   text-align: left;
   padding: 8px 10px;
