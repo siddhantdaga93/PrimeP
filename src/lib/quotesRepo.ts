@@ -84,7 +84,23 @@ export async function saveQuote(input: SaveQuoteInput): Promise<SaveQuoteResult>
     p_source_text: sourceText ?? null,
     p_expected_updated_at: expectedUpdatedAt ?? null,
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    // 23505 = unique_violation, which on this table means quotes_number_unique:
+    // somebody has already used this quote number. Reps type the number by
+    // hand, so two people picking the same one is ordinary human error rather
+    // than an exotic race — and the raw Postgres text ("duplicate key value
+    // violates unique constraint...") tells them nothing about what to do.
+    // Nothing was written: the constraint fires on the first statement of the
+    // function, so the whole transaction rolls back.
+    if (error.code === "23505") {
+      const number = quote.quoteNumber.trim();
+      throw new Error(
+        `Quote number ${number ? `"${number}" ` : ""}is already used by another quote. ` +
+          `Change the Quote No. and press Generate again.`
+      );
+    }
+    throw new Error(error.message);
+  }
 
   return parseSaveResult(data);
 }

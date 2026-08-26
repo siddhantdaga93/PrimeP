@@ -199,7 +199,14 @@ export default function App() {
     // Nothing local is cleared on purpose. Signing out ends a session; it
     // shouldn't destroy an in-progress quote, the offline price cache, or the
     // rep name (which pre-selects the login dropdown next time).
-    await supabase?.auth.signOut();
+    //
+    // scope:"local" is load-bearing, not a tidy-up. supabase-js defaults to
+    // scope:"global", which revokes every refresh token belonging to the
+    // account — and the whole team shares one account. One rep signing out at
+    // the end of their shift would quietly log out all the others as soon as
+    // their access tokens next refreshed, dropping them on the login screen
+    // mid-quote. This ends only this browser's session.
+    await supabase?.auth.signOut({ scope: "local" });
   }
 
   // The stored rep name can be missing (fresh browser, cleared storage) or stale
@@ -698,8 +705,23 @@ export default function App() {
               📁 Past quotes
             </button>
           )}
-          {/* Generate lands here, so a conflict raised during that save has to be
-              visible from this screen too or it'd be printed and forgotten. */}
+          {/* Generate lands here, so the outcome of that save has to be visible
+              from this screen or it'd be printed and forgotten.
+
+              handleGenerate fires persistQuote without awaiting it and switches
+              to preview immediately, so the save resolves *after* this screen is
+              already up. The editor's "isn't saved to the archive" banner and
+              its ✓ Saved chip both live in the editor branch, which the rep
+              never sees on this path — so a failed save used to look exactly
+              like a successful one, and the quote would be printed and sent
+              while missing from the archive entirely. */}
+          {saveState === "saving" && <span className="save-chip">Saving…</span>}
+          {saveState === "saved" && <span className="save-chip saved">✓ Saved</span>}
+          {saveState === "error" && (
+            <button className="tb-btn tb-warn" onClick={() => setMode("edit")}>
+              ⚠ NOT SAVED — tap to fix
+            </button>
+          )}
           {saveState === "conflict" && (
             <button className="tb-btn tb-warn" onClick={() => setMode("edit")}>
               ⚠ Not saved — changed elsewhere
