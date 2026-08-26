@@ -218,7 +218,19 @@ export default function QuotationPrint({
           <tr className="spacer-row">
             <td colSpan={NUM_COLS}></td>
           </tr>
+        </tbody>
 
+        {/* A second <tbody> — a table may legally have more than one — purely so
+            print pagination can be told to keep the totals block together as one
+            unit (see .q-totals-body under @media print). Per-row `break-inside:
+            avoid` on individual totals <tr>s (kept below) stops a single row from
+            being sliced, but says nothing about a break landing *between* two of
+            them; with a note attached, that gap would fall inside the rowSpan
+            note cell that visually stretches across every totals row, which
+            browsers render as a broken/duplicated box rather than a clean
+            continuation. Grouping the whole row-set into its own tbody gives the
+            print engine one atomic thing to place, so it moves as a whole. */}
+        <tbody className="q-totals-body">
           {/* Without a note, unchanged from before: a label spanning the first
               five columns plus a value column, each row fully bordered.
               With one, the same rows narrow to make room for a cell (attached

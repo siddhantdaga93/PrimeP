@@ -1862,7 +1862,24 @@ button.block {
   }
   .q-totals,
   .q-foot tr,
+  .q-terms tr,
   .q-items tr {
+    break-inside: avoid;
+  }
+  /* The totals rows are only individually protected above — nothing stops a
+     break landing *between* two of them, which (when a note is present) would
+     tear straight through the rowSpan note cell that visually spans all of
+     them, since only the first <tr> actually owns that cell in the DOM. They
+     live in their own <tbody> (see QuotationPrint.tsx) specifically so this
+     selector can treat the whole totals block as one atomic unit instead. */
+  .q-totals-body {
+    break-inside: avoid;
+  }
+  /* Likewise for TERMS: individual-row protection above stops a row being cut
+     mid-line, but the 6–8 short rows could still be scattered across a page
+     break. The block is small enough (~130px) that keeping it whole never
+     costs more than it would anyway. */
+  .q-terms {
     break-inside: avoid;
   }
   @page {
