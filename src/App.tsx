@@ -23,6 +23,7 @@ import { supabase, supabaseConfigured, getRepName, setRepName } from "./lib/supa
 import { isValidRep, signatoryAfterRepSwitch } from "./lib/repName";
 import { reviseQuote } from "./lib/revision";
 import { todayDDMMYYYY } from "./lib/format";
+import { lookupPincode, isValidPincode } from "./lib/pincode";
 import {
   saveQuote,
   loadQuote,
@@ -268,6 +269,34 @@ export default function App() {
       cancelled = true;
     };
   }, [signedIn, state.company]);
+
+  // City/State from Pincode — a lookup, not something a rep should have to
+  // type twice.
+  //
+  // No dedup ref needed: this depends only on the pincode string itself, and
+  // React already skips re-running an effect whose dependency didn't change.
+  // That alone gives the right behaviour throughout — it doesn't refire while
+  // typing an incomplete code (isValidPincode gates the lookup), it doesn't
+  // loop on its own SET_CUSTOMER_BULK dispatch (that dispatch never touches
+  // `pincode`, so the dependency is unaffected), and — the case an earlier
+  // draft of this effect got wrong with a "last looked up" ref — retyping the
+  // very same pincode for a *different* quote after a Reset still triggers a
+  // fresh lookup, because the value genuinely passed through "" in between.
+  useEffect(() => {
+    const pincode = state.customer.pincode.trim();
+    if (!isValidPincode(pincode)) return;
+    let cancelled = false;
+    lookupPincode(pincode).then((result) => {
+      // Never blocks, never errors into the UI: a failed or offline lookup
+      // just leaves City/State exactly as the rep left them.
+      if (!cancelled && result) {
+        dispatch({ type: "SET_CUSTOMER_BULK", patch: result });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.customer.pincode]);
 
   /**
    * Persist the quote. Deliberately not blocking: a failed save leaves the quote

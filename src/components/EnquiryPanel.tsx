@@ -13,6 +13,7 @@ import { sizeLabel } from "../lib/catalogueDigest";
 import { categoryLabel } from "../data/categoryConfig";
 import { money } from "../lib/format";
 import { netBasic } from "../lib/pricing";
+import { lookupPincode, isValidPincode, extractPincode } from "../lib/pincode";
 import type { Customer } from "../state/quoteReducer";
 
 export type EnquiryOutcome = {
@@ -55,6 +56,35 @@ function describe(row: PriceRow): string {
   const size = sizeLabel(row);
   const spec = row.spec ? ` ${row.spec}` : "";
   return `${row.productFamily}${size ? ` ${size}` : ""}${spec}`;
+}
+
+/**
+ * Override the model's city/state with a deterministic lookup whenever a
+ * pincode is available — either the one it returned, or one sitting inside
+ * the address text it left whole. An official district/state beats an LLM's
+ * guess at where "address" ends and "city" begins; see pincode.ts for why
+ * this is a lookup rather than something worth re-prompting the model for.
+ *
+ * Always overwrites when a pincode resolves — a real lookup is more reliable
+ * than the model's guess even when it did offer one, and it stops repeat
+ * customers from accumulating spelling variants ("Blore" / "Bengaluru") across
+ * quotes. Leaves city/state untouched when no pincode can be found at all —
+ * no regression from before this existed.
+ */
+async function withLookedUpCityState(request: ParsedRequest): Promise<ParsedRequest> {
+  const { customer } = request;
+  const typed = customer.pincode?.trim();
+  const candidate =
+    typed && isValidPincode(typed) ? typed : extractPincode(customer.address ?? "");
+  if (!candidate) return request;
+
+  const resolved = await lookupPincode(candidate);
+  if (!resolved) return request;
+
+  return {
+    ...request,
+    customer: { ...customer, ...resolved, pincode: candidate },
+  };
 }
 
 /**
@@ -164,7 +194,7 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
       return;
     }
     const resolved = resolveRequest(outcome.request, prices);
-    setParsed(outcome.request);
+    setParsed(await withLookedUpCityState(outcome.request));
     setResolutions(resolved);
     // Default every unavailable line to "add manually" — a rep is far more likely
     // to want to quote an alternative than to silently drop a customer's request.
