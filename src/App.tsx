@@ -743,9 +743,13 @@ export default function App() {
               its ✓ Saved chip both live in the editor branch, which the rep
               never sees on this path — so a failed save used to look exactly
               like a successful one, and the quote would be printed and sent
-              while missing from the archive entirely. */}
-          {saveState === "saving" && <span className="save-chip">Saving…</span>}
-          {saveState === "saved" && <span className="save-chip saved">✓ Saved</span>}
+              while missing from the archive entirely.
+
+              The two failure states are actionable buttons — clicking one takes
+              you back to the editor to fix it — so they stay grouped with the
+              other left-hand navigation buttons. Saving/Saved are pure status,
+              nothing to click, so they sit with the export actions instead (see
+              below), right where a rep's eye already goes before printing. */}
           {saveState === "error" && (
             <button className="tb-btn tb-warn" onClick={() => setMode("edit")}>
               ⚠ NOT SAVED — tap to fix
@@ -768,6 +772,8 @@ export default function App() {
           <span className="spacer" />
           <strong>Quotation preview</strong>
           <span className="spacer" />
+          {saveState === "saving" && <span className="save-chip">Saving…</span>}
+          {saveState === "saved" && <span className="save-chip saved">✓ Saved</span>}
           <button className="tb-pdf" onClick={() => window.print()}>
             Save as PDF
           </button>
