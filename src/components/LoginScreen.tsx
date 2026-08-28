@@ -8,7 +8,21 @@ import {
   saveRememberedLogin,
   clearRememberedLogin,
 } from "../lib/rememberedLogin";
+import { retryOnNoAnswer } from "../lib/retry";
 import type { Config } from "../data/types";
+
+/**
+ * How long to wait for the sign-in service before treating the attempt as
+ * unanswered, and how many attempts to make in total.
+ *
+ * 15s is comfortably longer than a healthy sign-in (~200ms measured) while
+ * still short enough that a rep isn't left staring at a dead button. Two
+ * attempts, because the failure this was written for was intermittent — a
+ * gateway wobble where roughly 2 in 5 requests hung and the rest were instant,
+ * so a single retry silently recovers most of them.
+ */
+const SIGN_IN_TIMEOUT_MS = 15_000;
+const SIGN_IN_ATTEMPTS = 2;
 
 type Props = {
   config: Config;
@@ -59,12 +73,41 @@ export default function LoginScreen({ config, initialRep = "", onSignedIn }: Pro
     setBusy(true);
     setError("");
     const trimmedEmail = email.trim();
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email: trimmedEmail,
-      password,
-    });
+    const client = supabase;
+
+    const attempt = await retryOnNoAnswer(
+      () => client.auth.signInWithPassword({ email: trimmedEmail, password }),
+      { timeoutMs: SIGN_IN_TIMEOUT_MS, attempts: SIGN_IN_ATTEMPTS }
+    );
     setBusy(false);
+
+    // No answer at all, twice over — the service didn't reject us, it never
+    // replied. Say so plainly rather than leaving the button spinning, and
+    // don't blame the rep's password for something upstream.
+    if (!attempt.ok) {
+      setError(
+        "Couldn't reach the sign-in service — it didn't respond. This is " +
+          "usually temporary; please try again in a moment."
+      );
+      return;
+    }
+
+    const { error: authError } = attempt.value;
     if (authError) {
+      // A remembered password that no longer works is worse than none: it gets
+      // pre-filled every time, so the rep keeps pressing Sign in on a password
+      // that cannot succeed and has no way to know why. Drop it and say so.
+      const staleRemembered = Boolean(remembered?.password) && password === remembered?.password;
+      if (staleRemembered && /invalid login credentials/i.test(authError.message)) {
+        clearRememberedLogin();
+        setRemember(false);
+        setPassword("");
+        setError(
+          "The password saved on this device is out of date — it may have been " +
+            "changed. Enter the current password to sign in."
+        );
+        return;
+      }
       setError(authError.message);
       return;
     }
