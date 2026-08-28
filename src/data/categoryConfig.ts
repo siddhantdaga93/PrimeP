@@ -32,7 +32,7 @@ export type CategoryConfig = {
 };
 
 export const BRAND_OPTIONS: { key: BrandKey; label: string }[] = [
-  { key: "PPF", label: "PPF" },
+  { key: "PPF", label: "Prime" },
   { key: "SPECTRA", label: "Spectra" },
 ];
 
@@ -50,7 +50,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   },
   {
     category: "UGD_FOAM",
-    label: "uPVC UGD FOAM CORE DRAIN PIPES",
+    label: "PVC-U UGD Foam Core Drain Pipe",
     // Verified against "PRIME uPVC UGD Foam Core Drain Pipes AS PER IS:16098-Part
     // II": Rs./mtr only, no length convention. Spec/class (SN4/SN8 x
     // Pasting/Ring) picked first, then Size.
@@ -60,7 +60,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   },
   {
     category: "UGD_SOLID",
-    label: "uPVC UGD SOLID WALL DRAIN PIPES",
+    label: "PVC-U UGD Solid Wall Drain Pipe",
     // Verified against "PRIME uPVC UGD Solid Wall Drain Pipes AS PER IS:15328":
     // Rs./mtr only, no length convention. Spec/class (SN4/SN8 x Pasting/Ring)
     // picked first, then Size.
@@ -70,7 +70,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   },
   {
     category: "PVC_AGRI",
-    label: "PVC Agri Pipe",
+    label: "PVC Pipe",
     // Verified against "PRIME PVC Agri Pipes as Per IS:4985": Rs./mtr only, no
     // length convention. Spec/class (Kg rating x Pasting/Ring) picked first,
     // then Size.

@@ -109,6 +109,13 @@ export function defaultDescription(row: PriceRow): string {
     bits.push(row.sizeInch);
   }
   if (row.spec) bits.push(row.spec);
+  // The standard reference (e.g. "IS 4985") always comes last. The column
+  // existed since the initial schema but nothing ever read it until this —
+  // deliberately excludes PPH, whose "DIN8077/ISO15494" value predates this
+  // feature and hasn't been confirmed correct. Printing an unverified
+  // standard on a customer-facing quote is worse than printing none; drop
+  // this exclusion once PPH's real standard is confirmed.
+  if (row.standard && row.category !== "PPH") bits.push(row.standard);
   return bits.join(" ");
 }
 

@@ -12,6 +12,7 @@ import {
 } from "../data/categoryConfig";
 import { netBasic, coerceQty } from "../lib/pricing";
 import { money } from "../lib/format";
+import { sizeNumbers } from "../lib/resolve";
 
 type Props = {
   prices: PriceRow[];
@@ -114,7 +115,18 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
     let filtered = prices.filter((p) => p.category === category);
     for (const field of dropdowns) {
       let opts = distinct(filtered.map((p) => fieldValue(p, field)));
-      if (field === "sizeMM") opts = opts.sort((a, b) => Number(a) - Number(b));
+      if (field === "sizeMM") {
+        opts = opts.sort((a, b) => Number(a) - Number(b));
+      } else if (field === "sizeInch") {
+        // sizeMM already sorts numerically (above); sizeInch never did, so a
+        // category picked by inch size (ASTM, the saddle/threaded-fitting
+        // families) listed its sizes in raw catalogue order instead of small
+        // to large. sizeNumbers() is the same size-text parser resolve.ts
+        // uses to compare sizes for matching — reused here to sort by the
+        // first number it finds (a fraction resolved to its decimal value),
+        // so '1-1/4"' sorts after '1"' and before '1-1/2"' correctly.
+        opts = opts.sort((a, b) => (sizeNumbers(a)[0] ?? 0) - (sizeNumbers(b)[0] ?? 0));
+      }
       results.push({ field, options: opts, rows: filtered });
       const val = selections[field];
       if (val) filtered = filtered.filter((p) => fieldValue(p, field) === val);

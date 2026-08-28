@@ -1,4 +1,13 @@
 :root {
+  /* This app is light-only — no dark palette exists anywhere below. Without
+     this, a native control's own popup (a <select>'s option list, in
+     particular) renders using the OS's own appearance rather than the page's,
+     so a system in dark mode shows a dark, semi-transparent dropdown floating
+     over an otherwise light page — exactly the Company picker screenshot that
+     prompted this line. Declaring the page as light-only tells the browser to
+     render every native control with the light widget set regardless of the
+     OS setting. */
+  color-scheme: light;
   --bg: #f4f6f8;
   --panel: #ffffff;
   --border: #d7dde3;

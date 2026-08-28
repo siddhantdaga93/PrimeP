@@ -17,7 +17,7 @@ const elbowHW = prices.find(
   (p) => p.category === "SPECTRA_PVC_FITTING" && p.productFamily === "Elbow HW" && p.sizeInch.includes("32mm")
 )!;
 // A different category entirely — under the old model this got its own section.
-const hdpe = prices.find((p) => p.category === "HDPE" && p.productFamily === "PE100")!;
+const hdpe = prices.find((p) => p.category === "HDPE" && p.productFamily === "HDPE Pipe PE100")!;
 
 function threeLines() {
   let state = makeInitialState(config);

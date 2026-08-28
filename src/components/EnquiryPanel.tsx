@@ -55,7 +55,10 @@ const REQUIRED_FIELDS: { key: keyof Customer; label: string }[] = [
 function describe(row: PriceRow): string {
   const size = sizeLabel(row);
   const spec = row.spec ? ` ${row.spec}` : "";
-  return `${row.productFamily}${size ? ` ${size}` : ""}${spec}`;
+  // Same exclusion as defaultDescription() in quoteReducer.ts, and for the
+  // same reason: keeps this preview honest about what will actually print.
+  const standard = row.standard && row.category !== "PPH" ? ` ${row.standard}` : "";
+  return `${row.productFamily}${size ? ` ${size}` : ""}${spec}${standard}`;
 }
 
 /**
