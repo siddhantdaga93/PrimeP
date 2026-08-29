@@ -68,6 +68,18 @@ function distinct<T>(arr: T[]): T[] {
 
 // Whenever a sizeMM option's rows also carry a (single, consistent) inch size,
 // show it alongside — e.g. "20 MM / 1/2"" — so the rep doesn't have to guess.
+//
+// The same decoration applies when sizeInch is itself the active dropdown
+// field (HDPE_EF_FITTING, after Electrofusion Reducer folded in: a reducer
+// genuinely needs sizeInch as its size axis, e.g. "160 x 140mm", so the
+// whole category picks by sizeInch — but its single-size items, e.g. a plain
+// Coupler, still carry a real sizeMM and shouldn't lose the "63 MM / ..."
+// framing just because sizeMM isn't the picker here). Deliberately keyed off
+// the matched rows actually having a *consistent, nonzero* sizeMM, so a
+// reducer's compound sizeInch (sizeMM always 0) falls through to the plain
+// value untouched — this can't affect any pre-existing sizeInch-keyed
+// category (MDPE_SADDLE, PPR_REDUCING, the Spectra reducing fittings, ...),
+// since none of them ever populate sizeMM on a sizeInch-keyed row.
 function optionLabel(field: DropdownField, value: string, rowsAtThisLevel: PriceRow[]): string {
   if (field === "sizeMM") {
     const inches = distinct(
@@ -75,6 +87,12 @@ function optionLabel(field: DropdownField, value: string, rowsAtThisLevel: Price
     );
     const suffix = inches.length === 1 ? ` / ${inches[0]}` : "";
     return `${value} MM${suffix}`;
+  }
+  if (field === "sizeInch") {
+    const mms = distinct(
+      rowsAtThisLevel.filter((r) => r.sizeInch === value && r.sizeMM > 0).map((r) => r.sizeMM)
+    );
+    if (mms.length === 1) return `${mms[0]} MM / ${value}`;
   }
   return value || STD;
 }
@@ -91,7 +109,17 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
   const dropdowns = useMemo(() => config?.dropdowns ?? [], [config]);
 
   const categories = useMemo(
-    () => distinct(prices.map((p) => p.category)).filter((c) => categoryBrand(c) === brand),
+    () =>
+      distinct(prices.map((p) => p.category))
+        .filter((c) => categoryBrand(c) === brand)
+        // Alphabetical by the label the rep actually reads (not the internal
+        // code), so families sharing a name naturally end up adjacent — e.g.
+        // every "PPR ..." entry together, "HDPE Pipe" next to "HDPE
+        // Electrofusion Fitting". Previously unsorted: categories() came back
+        // in whatever order rows first appear in `prices` (effectively
+        // insertion/id order), so a newly added category always landed at
+        // the very end regardless of what it was.
+        .sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b))),
     [prices, brand]
   );
 

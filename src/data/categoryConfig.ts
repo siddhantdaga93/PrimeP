@@ -214,40 +214,35 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     label: "HDPE Electrofusion Fitting",
     // Verified against "PRIME ELECTROFUSION FITTINGS PRICE LIST AS ON
     // 12.06.2026": one flat Item dropdown (Electrofusion Saddle, Tapping
-    // Saddle, Coupler, Elbow 90, Elbow 45, Stub End, End Cap — matches the
-    // source table's own columns, plain names with no degree symbol, same
-    // convention as PPR_FITTING's "Elbow 45"/"Elbow 90"), then a Spec level
-    // for the two items that actually vary by outlet/clamp (Saddle: with/
-    // without bottom clamp x 1/2"/3/4" outlet; Tapping Saddle: 20/25/32mm
-    // outlet) — empty for the rest, which LineBuilder already renders as a
-    // disabled "Standard" field with nothing to pick. Size is the mainline
-    // pipe size (63-160mm depending on item; the source table's smallest two
-    // rows, 20mm and 25mm, are blank for every item except Coupler's 20mm and
-    // are not fabricated here). Stored as sizeMM, not sizeInch, since it's a
-    // genuine single number and sizeMM sorts numerically for free — every row
-    // also carries the source table's own inch label (e.g. 63mm -> 2") in
-    // sizeInch purely for the sizeMM dropdown's existing inch-decoration
-    // display (see optionLabel in LineBuilder.tsx) and the printed line
-    // (defaultDescription prints it in parentheses after the mm size,
-    // already shipped for CASING).
-    dropdowns: ["productFamily", "spec", "sizeMM"],
-    unitOptions: ["NOS"],
-    referenceFields: [],
-  },
-  {
-    category: "HDPE_EF_REDUCER",
-    label: "HDPE Electrofusion Reducer",
-    // Verified against the same price list's Electrofusion Reducer table — a
-    // genuine two-size fitting (e.g. "160 x 140mm"), so it needs its own
-    // category rather than sizeMM: same descriptive-compound-string pattern
-    // as PPR_REDUCING/the Spectra reducing fittings, one dropdown, no
-    // separate productFamily level since there's only the one item (still
-    // stored on every row — defaultDescription always prints it regardless
-    // of whether it's a pickable dropdown, same as PP_COMP_FITTING).
-    // "Electrofusion Reducer Tee" appears as a column header on the source
-    // sheet but every price in it is blank — not added; add it once real
-    // prices exist rather than guessing at them.
-    dropdowns: ["sizeInch"],
+    // Saddle, Coupler, Elbow 90, Elbow 45, Stub End, End Cap, Electrofusion
+    // Reducer — matches the source table's own columns, plain names with no
+    // degree symbol, same convention as PPR_FITTING's "Elbow 45"/"Elbow 90"),
+    // then a Spec level for the two items that actually vary by outlet/clamp
+    // (Saddle: with/without bottom clamp x 1/2"(20mm)/3/4"(25mm) outlet —
+    // the source table pairs inch and mm for this one; Tapping Saddle:
+    // 20/25/32mm outlet, mm only, no inch pairing in the source) — empty for
+    // the rest, which LineBuilder already renders as a disabled "Standard"
+    // field with nothing to pick. Size is sizeInch, not sizeMM: Electrofusion
+    // Reducer was originally its own category for exactly this reason (a
+    // reducer is a genuine two-size fitting, e.g. "160 x 140mm", that can't
+    // sit on a single sizeMM axis) but merged in here, so every row —
+    // including the single-size items — now keys on a descriptive sizeInch
+    // string instead: "63 MM / 2"" for a plain size (baked in manually,
+    // rather than relying on sizeMM's automatic inch-decoration in
+    // LineBuilder's optionLabel, which only fires when sizeMM is itself the
+    // active dropdown field), "160 x 140mm" for a reducer. sizeMM is still
+    // populated on every non-reducer row (defaultDescription prints it
+    // regardless of which field is the picker), so the printed line is
+    // unaffected. Verified the size dropdown still sorts correctly under
+    // sizeInch's number-extraction sort (sizeNumbers in resolve.ts) — inch is
+    // a strictly increasing function of mm across this whole list, so eg.
+    // "20 MM / 1/2"" (0.5) sorts before "63 MM / 2"" (2) exactly as it would
+    // by raw mm. The source table's smallest two mainline sizes (1/2"/20mm,
+    // 3/4"/25mm) are blank for every item except Coupler's 20mm row and
+    // aren't fabricated here. "Electrofusion Reducer Tee" is a column header
+    // on the source sheet with every price blank — not added; add it once
+    // real prices exist rather than guessing at them.
+    dropdowns: ["productFamily", "spec", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: [],
   },
