@@ -209,6 +209,49 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     referenceFields: ["joint"],
   },
 
+  {
+    category: "HDPE_EF_FITTING",
+    label: "HDPE Electrofusion Fitting",
+    // Verified against "PRIME ELECTROFUSION FITTINGS PRICE LIST AS ON
+    // 12.06.2026": one flat Item dropdown (Electrofusion Saddle, Tapping
+    // Saddle, Coupler, Elbow 90, Elbow 45, Stub End, End Cap — matches the
+    // source table's own columns, plain names with no degree symbol, same
+    // convention as PPR_FITTING's "Elbow 45"/"Elbow 90"), then a Spec level
+    // for the two items that actually vary by outlet/clamp (Saddle: with/
+    // without bottom clamp x 1/2"/3/4" outlet; Tapping Saddle: 20/25/32mm
+    // outlet) — empty for the rest, which LineBuilder already renders as a
+    // disabled "Standard" field with nothing to pick. Size is the mainline
+    // pipe size (63-160mm depending on item; the source table's smallest two
+    // rows, 20mm and 25mm, are blank for every item except Coupler's 20mm and
+    // are not fabricated here). Stored as sizeMM, not sizeInch, since it's a
+    // genuine single number and sizeMM sorts numerically for free — every row
+    // also carries the source table's own inch label (e.g. 63mm -> 2") in
+    // sizeInch purely for the sizeMM dropdown's existing inch-decoration
+    // display (see optionLabel in LineBuilder.tsx) and the printed line
+    // (defaultDescription prints it in parentheses after the mm size,
+    // already shipped for CASING).
+    dropdowns: ["productFamily", "spec", "sizeMM"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "HDPE_EF_REDUCER",
+    label: "HDPE Electrofusion Reducer",
+    // Verified against the same price list's Electrofusion Reducer table — a
+    // genuine two-size fitting (e.g. "160 x 140mm"), so it needs its own
+    // category rather than sizeMM: same descriptive-compound-string pattern
+    // as PPR_REDUCING/the Spectra reducing fittings, one dropdown, no
+    // separate productFamily level since there's only the one item (still
+    // stored on every row — defaultDescription always prints it regardless
+    // of whether it's a pickable dropdown, same as PP_COMP_FITTING).
+    // "Electrofusion Reducer Tee" appears as a column header on the source
+    // sheet but every price in it is blank — not added; add it once real
+    // prices exist rather than guessing at them.
+    dropdowns: ["sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+
   // --- Spectra (traded brand) ---
   {
     category: "SPECTRA_CPVC_PIPE",
