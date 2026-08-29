@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { PriceRow, LineItem, LineUnit } from "../data/types";
 import {
   categoryBrand,
+  categoryGroup,
   categoryLabel,
   fieldValue,
   getCategoryConfig,
@@ -108,20 +109,32 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
   const config = category ? getCategoryConfig(category) : undefined;
   const dropdowns = useMemo(() => config?.dropdowns ?? [], [config]);
 
-  const categories = useMemo(
-    () =>
-      distinct(prices.map((p) => p.category))
-        .filter((c) => categoryBrand(c) === brand)
-        // Alphabetical by the label the rep actually reads (not the internal
-        // code), so families sharing a name naturally end up adjacent — e.g.
-        // every "PPR ..." entry together, "HDPE Pipe" next to "HDPE
-        // Electrofusion Fitting". Previously unsorted: categories() came back
-        // in whatever order rows first appear in `prices` (effectively
-        // insertion/id order), so a newly added category always landed at
-        // the very end regardless of what it was.
-        .sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b))),
-    [prices, brand]
-  );
+  // Grouped under an <optgroup> per product-line/material family (see
+  // CategoryConfig.group) rather than one flat list — with ~19 PPF categories
+  // alone, a flat alphabetical-by-label list already clustered same-family
+  // entries together (every "PPR ..." next to each other) but still made a
+  // rep scan past every PPR entry to find, say, "PPH Pipe" sitting right in
+  // the middle of them. Groups and the categories within each are both
+  // alphabetical — by group name, and by the label the rep actually reads
+  // (not the internal code) respectively.
+  const categoryGroups = useMemo(() => {
+    const cats = distinct(prices.map((p) => p.category)).filter(
+      (c) => categoryBrand(c) === brand
+    );
+    const byGroup = new Map<string, string[]>();
+    for (const c of cats) {
+      const group = categoryGroup(c);
+      const list = byGroup.get(group);
+      if (list) list.push(c);
+      else byGroup.set(group, [c]);
+    }
+    return Array.from(byGroup.entries())
+      .map(([group, groupCats]) => ({
+        group,
+        categories: groupCats.sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b))),
+      }))
+      .sort((a, b) => a.group.localeCompare(b.group));
+  }, [prices, brand]);
 
   // Switching catalogues clears any in-progress selection from the other one
   // (already-added lines are untouched — this only resets the picker).
@@ -243,10 +256,14 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
           Category
           <select value={category} onChange={(e) => chooseCategory(e.target.value)}>
             <option value="">— select —</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {categoryLabel(c)}
-              </option>
+            {categoryGroups.map(({ group, categories: groupCategories }) => (
+              <optgroup key={group} label={group}>
+                {groupCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {categoryLabel(c)}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>

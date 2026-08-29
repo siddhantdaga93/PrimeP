@@ -26,6 +26,15 @@ export type CategoryConfig = {
   category: string;
   label: string;
   brand?: BrandKey;
+  // Which header the Category dropdown groups this under (see the
+  // <optgroup> block in LineBuilder.tsx) — e.g. "HDPE" for both HDPE Pipe
+  // and HDPE Electrofusion Fitting. Grouped by product-line/material family
+  // as a rep would recognise it, not always by literal label prefix: PP
+  // Service Saddle and PP Compression Fitting sit under "MDPE" because
+  // that's the pipe system they're sold alongside, not because they're
+  // MDPE material. Required on every entry rather than optional-with-a-
+  // fallback, so a newly added category can't silently end up ungrouped.
+  group: string;
   dropdowns: DropdownField[]; // ordered; each filters the price rows
   unitOptions: LineUnit[]; // e.g. ["MTR","LENGTH"] or ["NOS"] — verified per source list
   referenceFields: ReferenceField[]; // read-only, shown once matched, in order
@@ -41,6 +50,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "HDPE",
     label: "HDPE Pipe",
+    group: "HDPE",
     // Verified against "PRIME HDPE Pipes - PE100/PE80" price lists: Rs./mtr only,
     // no length convention. Family (PE80/PE100) picked first, then SDR/PN class,
     // then Size.
@@ -51,6 +61,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "UGD_FOAM",
     label: "PVC-U UGD Foam Core Drain Pipe",
+    group: "PVC",
     // Verified against "PRIME uPVC UGD Foam Core Drain Pipes AS PER IS:16098-Part
     // II": Rs./mtr only, no length convention. Spec/class (SN4/SN8 x
     // Pasting/Ring) picked first, then Size.
@@ -61,6 +72,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "UGD_SOLID",
     label: "PVC-U UGD Solid Wall Drain Pipe",
+    group: "PVC",
     // Verified against "PRIME uPVC UGD Solid Wall Drain Pipes AS PER IS:15328":
     // Rs./mtr only, no length convention. Spec/class (SN4/SN8 x Pasting/Ring)
     // picked first, then Size.
@@ -71,6 +83,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "PVC_AGRI",
     label: "PVC Pipe",
+    group: "PVC",
     // Verified against "PRIME PVC Agri Pipes as Per IS:4985": Rs./mtr only, no
     // length convention. Spec/class (Kg rating x Pasting/Ring) picked first,
     // then Size.
@@ -81,6 +94,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "PPR",
     label: "PPR-C Pipe",
+    group: "PPR",
     // Verified against the PPR price list: Rs./mtr only, no length convention.
     dropdowns: ["productFamily", "sizeMM", "spec"],
     unitOptions: ["MTR"],
@@ -89,6 +103,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "PPR_FITTING",
     label: "PPR Fitting",
+    group: "PPR",
     dropdowns: ["productFamily", "sizeMM"],
     unitOptions: ["NOS"],
     referenceFields: [],
@@ -96,6 +111,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "PPR_THREADED",
     label: "PPR Threaded Fitting",
+    group: "PPR",
     // Verified against the PPR Threaded Fittings price list: there is no
     // separate spec/class — just a size, shown as "mm x inch" (e.g.
     // "20mm x 1/2""), since one mm size can pair with more than one thread
@@ -109,6 +125,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "PPR_REDUCING",
     label: "PPR Reducing Fitting",
+    group: "PPR",
     // Verified against the PPR Reducing Fitting price list: there is no
     // separate spec/class — just a compound size (e.g. "25 x 20mm"), stored
     // as one descriptive SizeInch string, SizeMM left at 0 — same item-style
@@ -120,6 +137,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "PPR_SADDLE",
     label: "PPR Weld Saddle",
+    group: "PPR",
     // Verified against the PPR Threaded Weld Saddle price list: same
     // "mm x inch" size format as PPR_THREADED (e.g. "63mm x 1/2""), no
     // separate spec/class. Stored as one descriptive SizeInch string,
@@ -133,6 +151,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "ASTM",
     label: "uPVC ASTM D",
+    group: "PVC",
     // Verified against "PRIME uPVC ASTM D PL.pdf": a Size(inch) × SCH(40/80) matrix,
     // quoted Rs./mtr ONLY — no length-quoting convention for this list.
     dropdowns: ["spec", "sizeInch"], // SCH picked first, then Size
@@ -142,6 +161,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "DWC_DRAIN",
     label: "DWC Drainage Pipe",
+    group: "DWC",
     // Verified against "DWC PL 01 07 2022.pdf": quoted Rs./mtr only, no length
     // convention. Spec (SN4/SN8) picked first, then ID; OD is reference-only.
     dropdowns: ["spec", "sizeMM"],
@@ -151,6 +171,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "DWC_ELEC",
     label: "DWC Electrical Pipe",
+    group: "DWC",
     dropdowns: ["sizeMM"],
     unitOptions: ["MTR"],
     referenceFields: ["odMM"],
@@ -158,6 +179,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "CASING",
     label: "uPVC Threaded Casing",
+    group: "PVC",
     // Verified against "PRIME uPVC Casing pipe Price List...pdf": table columns are
     // Size(inch) | Nominal Dia(DN) | OD(mm) | CS rate | CM rate. The rep picks by
     // Nominal Dia (the technical spec on a PO); Size-in-Inches and OD both show as
@@ -169,6 +191,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "PPH",
     label: "PPH Pipe",
+    group: "PPH",
     // Verified against the PPH price list: Rs./mtr only, no length convention.
     // Spec/class (PN10/16/20) picked first, then Size.
     dropdowns: ["spec", "sizeMM"],
@@ -178,6 +201,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "PPH_FITTING",
     label: "PPH Fitting",
+    group: "PPH",
     dropdowns: ["productFamily", "sizeMM"],
     unitOptions: ["NOS"],
     referenceFields: [],
@@ -185,6 +209,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "PP_COMP_FITTING",
     label: "PP Compression Fitting",
+    group: "MDPE",
     dropdowns: ["sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: [],
@@ -192,6 +217,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "MDPE_PIPE",
     label: "MDPE Pipe PE80",
+    group: "MDPE",
     // Verified against the MDPE Pipe PE80 price list: Rs./mtr only, no length
     // convention. Spec/class (PN12.5/PN16) picked first, then Size.
     dropdowns: ["spec", "sizeMM"],
@@ -201,6 +227,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "MDPE_SADDLE",
     label: "PP Service Saddle",
+    group: "MDPE",
     // Verified against the PP Service Saddle table: Item -> Type (Plastic/Brass) ->
     // Size. Colour ("BLUE/BLACK") is its own column in the source, constant across
     // every row — stored in Joint and shown as a reference, not a pickable field.
@@ -212,6 +239,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "HDPE_EF_FITTING",
     label: "HDPE Electrofusion Fitting",
+    group: "HDPE",
     // Verified against "PRIME ELECTROFUSION FITTINGS PRICE LIST AS ON
     // 12.06.2026": one flat Item dropdown (Electrofusion Saddle, Tapping
     // Saddle, Coupler, Elbow 90, Elbow 45, Stub End, End Cap, Electrofusion
@@ -251,6 +279,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "SPECTRA_CPVC_PIPE",
     label: "CPVC Pipe",
+    group: "CPVC",
     brand: "SPECTRA",
     // Verified against the Spectra CPVC Pipes price list: Rate is per PIECE (a
     // fixed 3m or 5m length, confirmed by the ratio between each size's 3MTR
@@ -264,6 +293,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "SPECTRA_CPVC_FITTING",
     label: "CPVC Fitting",
+    group: "CPVC",
     brand: "SPECTRA",
     // Verified against the Spectra CPVC Fittings price list (Elbow 90/45, Tee,
     // Coupler, End Cap, Union, Tank Connectors, FTA, MTA, Cross Tee, Metal
@@ -283,6 +313,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "SPECTRA_UPVC_PIPE",
     label: "UPVC Pipe",
+    group: "UPVC",
     brand: "SPECTRA",
     // Verified against the Spectra UPVC Pipes price list (SCH-40/SCH-80/
     // Plumbing, each in 3MTR and 6MTR): Rate is per PIECE, confirmed by the
@@ -296,6 +327,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "SPECTRA_UPVC_FITTING",
     label: "UPVC Fitting",
+    group: "UPVC",
     brand: "SPECTRA",
     // Verified against the Spectra UPVC Fittings price list — same flat
     // one-Item-dropdown structure as SPECTRA_CPVC_FITTING (Elbow 90/45, Tee,
@@ -311,6 +343,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "SPECTRA_SWR_PIPE",
     label: "SWR Pipe",
+    group: "SWR",
     brand: "SPECTRA",
     // Verified against the Spectra SWR Pipes (Ring Socket + Pasting Socket)
     // price lists: Rate is per PIECE, confirmed by the exact 3MTR:6MTR = 1:2
@@ -324,6 +357,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "SPECTRA_SWR_FITTING",
     label: "SWR Fitting",
+    group: "SWR",
     brand: "SPECTRA",
     // Verified against the Spectra SWR Ring Socket Fittings + Pasting Socket
     // Fittings price lists. Same flat one-Item-dropdown structure as the
@@ -341,6 +375,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "SPECTRA_PVC_PIPE",
     label: "PVC Pipe",
+    group: "PVC",
     brand: "SPECTRA",
     // Verified against the Spectra "PVC PIPES" class table (Class 1–5,
     // Plumbing, Cold Water SDR11 — Non-ISI has zero populated rows in this
@@ -355,6 +390,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   {
     category: "SPECTRA_PVC_FITTING",
     label: "PVC Fitting",
+    group: "PVC",
     brand: "SPECTRA",
     // Verified against the Spectra PVC Fittings + PVC Fabricated Fittings
     // price lists — same flat one-Item-dropdown structure as the other
@@ -380,6 +416,11 @@ export function categoryLabel(category: string): string {
 
 export function categoryBrand(category: string): BrandKey {
   return CONFIG_BY_CATEGORY.get(category)?.brand ?? "PPF";
+}
+
+/** The Category dropdown's group header for this category — see CategoryConfig.group. */
+export function categoryGroup(category: string): string {
+  return CONFIG_BY_CATEGORY.get(category)?.group ?? category;
 }
 
 /** Field getter that copes with sizeMM being numeric while the rest are strings. */
