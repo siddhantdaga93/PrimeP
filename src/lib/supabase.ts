@@ -73,3 +73,28 @@ export function setRepName(name: string): void {
     /* private mode — the quote still saves, just without a rep name */
   }
 }
+
+/**
+ * Forget the session on this device, without waiting on the network.
+ *
+ * supabase-js's own `signOut()` always makes a real request to invalidate the
+ * token server-side and only clears local storage once that call resolves —
+ * so during exactly the kind of Auth-gateway outage this app has already hit
+ * once, a rep pressing "Sign out" would sit there forever, still signed in,
+ * with no way off the machine. This clears the one piece of state that
+ * actually gates whether the app treats the browser as signed in, directly
+ * and synchronously, so a hung or failed server call can never trap someone.
+ *
+ * Deliberately keyed to the same storage this client was configured with
+ * (see AUTH_KEY above) rather than something more general like clearing all
+ * of sessionStorage — this must never touch the rep name, the in-progress
+ * quote draft, or the offline price cache, none of which have anything to do
+ * with the session.
+ */
+export function clearLocalSession(): void {
+  try {
+    window.sessionStorage.removeItem(AUTH_KEY);
+  } catch {
+    /* private mode — nothing was persisted there anyway */
+  }
+}

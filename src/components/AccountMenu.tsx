@@ -11,9 +11,13 @@ type Props = {
   rep: string;
   onSwitchRep: () => void;
   onSignOut: () => void;
+  /** True while a sign-out is in flight — no confirm dialog was in the way to
+   * carry that state, e.g. because the draft was empty and sign-out fired
+   * straight away. The chip itself has to say so instead. */
+  signingOut?: boolean;
 };
 
-export default function AccountMenu({ rep, onSwitchRep, onSignOut }: Props) {
+export default function AccountMenu({ rep, onSwitchRep, onSignOut, signingOut = false }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -40,16 +44,19 @@ export default function AccountMenu({ rep, onSwitchRep, onSignOut }: Props) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={rep ? `Signed in as ${rep}` : "No rep selected"}
+        disabled={signingOut}
+        title={signingOut ? "Signing out…" : rep ? `Signed in as ${rep}` : "No rep selected"}
       >
         <span className="account-dot" aria-hidden />
-        {rep || "Not set"}
-        <span className="account-caret" aria-hidden>
-          ▾
-        </span>
+        {signingOut ? "Signing out…" : rep || "Not set"}
+        {!signingOut && (
+          <span className="account-caret" aria-hidden>
+            ▾
+          </span>
+        )}
       </button>
 
-      {open && (
+      {open && !signingOut && (
         <div className="account-menu" role="menu">
           <div className="account-menu-head">Signed in as {rep || "—"}</div>
           <button

@@ -29,9 +29,15 @@ type Props = {
   /** Last rep on this device — preselected so re-signing in is one click. */
   initialRep?: string;
   onSignedIn: (rep: string) => void;
+  /**
+   * What just happened on the way here, e.g. "Signed out." — this screen is
+   * the only thing a rep sees right after signing out, so it's the one place
+   * that confirmation can land.
+   */
+  notice?: { kind: "ok" | "warn"; text: string } | null;
 };
 
-export default function LoginScreen({ config, initialRep = "", onSignedIn }: Props) {
+export default function LoginScreen({ config, initialRep = "", onSignedIn, notice }: Props) {
   // Read once: the initialisers below must agree on the same entry, or the tick
   // could say "remembered" while the box sat empty.
   const remembered = useMemo(() => loadRememberedLogin(), []);
@@ -138,6 +144,15 @@ export default function LoginScreen({ config, initialRep = "", onSignedIn }: Pro
         <div className="login-form-panel">
           <form className="login-card" onSubmit={signIn}>
             <h2>Sign in</h2>
+
+            {notice && (
+              <div
+                className={`banner ${notice.kind === "warn" ? "warn" : "info"}`}
+                style={{ margin: "14px 0 0" }}
+              >
+                {notice.text}
+              </div>
+            )}
 
             <label className="field">
               <span className="cap">Email</span>

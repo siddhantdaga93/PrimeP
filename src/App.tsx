@@ -19,7 +19,14 @@ import {
 } from "./lib/customerHistory";
 import { loadDraft, saveDraft, clearDraft, draftHasContent } from "./lib/draft";
 import { nextQuoteNumber as localNextQuoteNumber, commitQuoteNumber } from "./lib/quoteNumber";
-import { supabase, supabaseConfigured, getRepName, setRepName } from "./lib/supabase";
+import {
+  supabase,
+  supabaseConfigured,
+  getRepName,
+  setRepName,
+  clearLocalSession,
+} from "./lib/supabase";
+import { callWithTimeout } from "./lib/retry";
 import { isValidRep, signatoryAfterRepSwitch } from "./lib/repName";
 import { reviseQuote } from "./lib/revision";
 import { todayDDMMYYYY } from "./lib/format";
@@ -45,10 +52,21 @@ import QuotationPrint, { type ResolvedTerms } from "./components/QuotationPrint"
 import LoginScreen from "./components/LoginScreen";
 import QuotesList from "./components/QuotesList";
 import AppHeader from "./components/AppHeader";
+import AccountMenu from "./components/AccountMenu";
 import RepPicker from "./components/RepPicker";
 
 type Mode = "edit" | "preview" | "enquiry" | "quotes";
 type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
+
+/**
+ * How long to wait for Supabase to confirm a sign-out before giving up on it.
+ *
+ * Shorter than sign-in's 15s: signing out has an unconditional local fallback
+ * (see doSignOut), so there's nothing to gain from waiting as long — only a
+ * rep standing at a shared machine wondering why "Sign out" hasn't done
+ * anything yet.
+ */
+const SIGN_OUT_TIMEOUT_MS = 8_000;
 
 export default function App() {
   // Seed synchronously so the app renders instantly, then refresh from the Sheet.
@@ -80,7 +98,29 @@ export default function App() {
     const base = makeInitialState(cfg);
     return restored ? { ...base, ...restored.quote, config: cfg } : base;
   });
-  const [mode, setMode] = useState<Mode>("edit");
+  const [mode, setModeRaw] = useState<Mode>("edit");
+  /**
+   * Switch screens *and* leave a browser-history entry behind, so the
+   * browser's own Back button steps back through the app's screens (editor →
+   * preview → past quotes …) instead of leaving the app on the very first
+   * press — which, with no history entries of our own, is exactly what it did
+   * (landing wherever the tab was before this app: often a search results
+   * page, sometimes a blank new-tab page).
+   *
+   * The URL itself is left untouched (`pushState`'s third argument is
+   * omitted) — this is a virtual stack for in-app screens, not routing, and
+   * changing the URL would need server-side rewrites this app doesn't have to
+   * keep a refresh working.
+   *
+   * Every existing `setMode(...)` call site gets this for free by virtue of
+   * calling through this wrapper rather than the raw setter — see the
+   * popstate effect below, which calls `setModeRaw` directly so that
+   * *consuming* a history entry never pushes a new one on top of itself.
+   */
+  const setMode = useCallback((next: Mode) => {
+    setModeRaw(next);
+    window.history.pushState({ mode: next }, "");
+  }, []);
   const [triedGenerate, setTriedGenerate] = useState(false);
   const [history, setHistory] = useState<SavedCustomer[]>(() =>
     getCustomerHistory()
@@ -129,6 +169,12 @@ export default function App() {
   const [rep, setRep] = useState(() => getRepName());
   const [repPickerOpen, setRepPickerOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  /** True while a sign-out attempt is in flight — see doSignOut. */
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  /** What to tell the rep on the login screen once sign-out lands, good or bad. */
+  const [signOutNotice, setSignOutNotice] = useState<
+    { kind: "ok" | "warn"; text: string } | null
+  >(null);
 
   // Resolve the session before deciding what to render, and follow sign-out.
   useEffect(() => {
@@ -144,6 +190,29 @@ export default function App() {
       cancelled = true;
       sub.subscription.unsubscribe();
     };
+  }, []);
+
+  // Make the browser's Back button step back through the app's own screens.
+  //
+  // Two parts: stamp the *current* history entry with today's mode as soon as
+  // the app is up, so the very first Back press (before any setMode call has
+  // pushed anything) has something to restore instead of an empty state — and
+  // listen for popstate so consuming that entry (or a later pushed one) moves
+  // `mode` back without pushing yet another entry on top of itself, which
+  // would make Back a no-op.
+  useEffect(() => {
+    window.history.replaceState({ mode }, "");
+    // Deliberately once, on mount — this is the starting baseline, not meant
+    // to re-stamp on every mode change (setMode's pushState already does that).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    function onPopState(e: PopStateEvent) {
+      const s = e.state as { mode?: Mode } | null;
+      if (s?.mode) setModeRaw(s.mode);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   const refreshCatalogue = useCallback(() => {
@@ -196,18 +265,49 @@ export default function App() {
   }
 
   async function doSignOut() {
-    setConfirmSignOut(false);
-    // Nothing local is cleared on purpose. Signing out ends a session; it
-    // shouldn't destroy an in-progress quote, the offline price cache, or the
-    // rep name (which pre-selects the login dropdown next time).
-    //
+    // Only the confirm dialog's busy flag; the dialog itself stays up until
+    // this resolves, so a rep sees "Signing out…" rather than the dialog
+    // vanishing and then apparently nothing happening for up to 8s.
+    setSignOutBusy(true);
+    setSignOutNotice(null);
+
     // scope:"local" is load-bearing, not a tidy-up. supabase-js defaults to
     // scope:"global", which revokes every refresh token belonging to the
     // account — and the whole team shares one account. One rep signing out at
     // the end of their shift would quietly log out all the others as soon as
     // their access tokens next refreshed, dropping them on the login screen
     // mid-quote. This ends only this browser's session.
-    await supabase?.auth.signOut({ scope: "local" });
+    //
+    // Bounded and never allowed to fail silently: supabase-js's signOut always
+    // makes a real request and only clears the local session once that
+    // resolves, so during an Auth-side outage (this app has already hit one)
+    // it would otherwise hang forever with the rep still signed in and no way
+    // off the shared machine. Whatever the network does, the local session is
+    // cleared unconditionally below — the network attempt only decides which
+    // message the rep sees, never whether they're actually signed out here.
+    const client = supabase;
+    const attempt = client
+      ? await callWithTimeout(() => client.auth.signOut({ scope: "local" }), SIGN_OUT_TIMEOUT_MS)
+      : { ok: true as const, value: { error: null } };
+
+    // Nothing else local is cleared. Signing out ends a session; it shouldn't
+    // destroy an in-progress quote, the offline price cache, or the rep name
+    // (which pre-selects the login dropdown next time).
+    clearLocalSession();
+    setSignedIn(false);
+
+    setConfirmSignOut(false);
+    setSignOutBusy(false);
+    setSignOutNotice(
+      attempt.ok && !attempt.value.error
+        ? { kind: "ok", text: "Signed out." }
+        : {
+            kind: "warn",
+            text:
+              "Signed out on this device. Couldn't confirm it with the server just now — " +
+              "that's fine, it doesn't affect anyone else's session, and doesn't need retrying.",
+          }
+    );
   }
 
   // The stored rep name can be missing (fresh browser, cleared storage) or stale
@@ -597,9 +697,13 @@ export default function App() {
       <LoginScreen
         config={state.config}
         initialRep={rep}
+        notice={signOutNotice}
         onSignedIn={(name) => {
           setRep(name);
           setSignedIn(true);
+          // A notice from signing out shouldn't reappear next time this
+          // screen is reached some other way (e.g. a session expiring).
+          setSignOutNotice(null);
         }}
       />
     );
@@ -609,6 +713,7 @@ export default function App() {
   const accountProps = supabaseConfigured
     ? {
         rep,
+        signingOut: signOutBusy,
         onSwitchRep: () => setRepPickerOpen(true),
         onSignOut: () => {
           if (draftHasContent(currentDraft(), makeInitialState(state.config))) {
@@ -663,6 +768,8 @@ export default function App() {
           message="You have a quote in progress. It stays on this computer and will be here when you sign back in."
           confirmLabel="Sign out"
           cancelLabel="Stay signed in"
+          busy={signOutBusy}
+          busyLabel="Signing out…"
           onConfirm={() => void doSignOut()}
           onCancel={() => setConfirmSignOut(false)}
         />
@@ -714,6 +821,10 @@ export default function App() {
   if (mode === "preview") {
     return (
       <div>
+        {/* Missing on this branch until now: the only screen in the app with no
+            way to reach Sign out (or the forced rep-picker, if it comes due
+            while a rep happens to be sitting on this screen). */}
+        {modals}
         <div className="preview-toolbar no-print">
           {/* A quote opened from the archive has already gone out to a customer,
               so editing it means re-issuing it — Revise marks it REVISED, dates
@@ -785,6 +896,14 @@ export default function App() {
           >
             🖨
           </button>
+          {accountProps && (
+            <AccountMenu
+              rep={accountProps.rep}
+              onSwitchRep={accountProps.onSwitchRep}
+              onSignOut={accountProps.onSignOut}
+              signingOut={accountProps.signingOut}
+            />
+          )}
         </div>
         <div className="preview-stage">
           <QuotationPrint
