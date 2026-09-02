@@ -664,6 +664,16 @@ button.block {
 .password-peek:hover {
   background: rgba(16, 66, 138, 0.09);
 }
+/* Overrides the generic button:focus-visible (2px outline, 2px offset) below —
+   that ring is sized for a normal button with room around it. This one sits
+   6px from the password field's own border, so the same outline blows past
+   the field edge and reads as broken rather than focused. A contained
+   box-shadow ring instead, same treatment .filter-chip already uses for a
+   control tucked this close to its neighbour. */
+.password-peek:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(16, 66, 138, 0.35);
+}
 
 .remember-row {
   display: flex;
