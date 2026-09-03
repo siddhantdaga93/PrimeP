@@ -114,10 +114,9 @@ export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
 };
 
 // Company-specific Terms overrides, transcribed from each tab's actual sample
-// values. PPF keeps using the Google-Sheet-driven Config defaults unchanged
-// (this is its original behaviour); RISHI/PTEL are fixed overrides since there's
-// no per-company Config tab yet.
-const TERMS_OVERRIDES: Record<Exclude<CompanyKey, "PPF">, Partial<Terms>> = {
+// values. Kept (exported) for reference even though applyCompanyTerms no
+// longer applies them — see the note there.
+export const TERMS_OVERRIDES: Record<Exclude<CompanyKey, "PPF">, Partial<Terms>> = {
   RISHI: {
     gst: "CGST 9%. SGST 9%. (TOTAL 18%). EXTRA",
     freightChoice: "EXTRA TO YOUR ACCOUNT",
@@ -149,11 +148,15 @@ const TERMS_OVERRIDES: Record<Exclude<CompanyKey, "PPF">, Partial<Terms>> = {
   },
 };
 
-/** Apply a company's Terms overrides on top of the current (Config-driven) baseline. */
-export function applyCompanyTerms(company: CompanyKey, base: Terms): Terms {
-  // PPF's own quotes do carry a Validity line (e.g. "Today Only" on Minimines
-  // Cleantech Solutions 64) — it's set by hand per quote like the rest of Terms,
-  // not forced blank the way it was before.
-  if (company === "PPF") return base;
-  return { ...base, ...TERMS_OVERRIDES[company] };
+/**
+ * Every company's default Terms selection — every field, not just the
+ * dropdowns — is just the base (Config-driven) baseline, the same one PPF
+ * always used. Rishi/PTEL previously got their own transcribed overrides
+ * here; per instruction, only the *default selection* changes now, back to
+ * whatever the base already offers first (Freight: Included, Payment: the
+ * 50% preset, ...) — nothing about the wording of any option changes, and a
+ * rep can still hand-edit any field for a specific quote exactly as before.
+ */
+export function applyCompanyTerms(_company: CompanyKey, base: Terms): Terms {
+  return base;
 }
