@@ -1033,6 +1033,40 @@ button.block {
   max-width: 940px;
   margin: 0 auto;
 }
+/* The review phase runs two columns (results + a sidebar), so it earns more
+   width than the single-column input phase. */
+.enquiry-card-review {
+  max-width: 1180px;
+}
+
+/* Results on the left, a sticky at-a-glance panel on the right. align-items:
+   start keeps the sidebar at its own content height rather than stretched to
+   match the (often much taller) results column — without that, position:
+   sticky has nowhere to travel and never actually moves. */
+.enquiry-review-layout {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 24px;
+  align-items: start;
+}
+.enquiry-review-main {
+  min-width: 0; /* lets long unbroken text truncate instead of forcing the column wide */
+}
+.enquiry-review-sidebar {
+  position: sticky;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+@media (max-width: 860px) {
+  .enquiry-review-layout {
+    grid-template-columns: 1fr;
+  }
+  .enquiry-review-sidebar {
+    position: static;
+  }
+}
 
 .enquiry-intro {
   color: var(--muted);
@@ -1142,6 +1176,11 @@ button.block {
   border: 1px solid var(--border);
   border-radius: 10px;
 }
+/* Inside the sidebar this sits in a flex column with its own gap, so the
+   block's own bottom margin would double up the spacing. */
+.enquiry-review-sidebar .parse-summary {
+  margin-bottom: 0;
+}
 .parse-summary-customer {
   display: flex;
   align-items: center;
@@ -1206,6 +1245,78 @@ button.block {
   color: var(--muted);
 }
 
+/* Sidebar's second card: jump-straight-to-it lists for anything still needing
+   a decision. Two lists (needs a pick / not stocked) rather than one merged
+   list, matching the warn/bad colour split already used for those sections
+   in the main column — the colour is the cross-reference. */
+.sidebar-checklist {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.sidebar-checklist-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 10px;
+}
+.sidebar-jumplist + .sidebar-jumplist {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.sidebar-jumplist-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.sidebar-jumplist.tone-warn .sidebar-jumplist-label {
+  color: var(--warn);
+}
+.sidebar-jumplist.tone-bad .sidebar-jumplist-label {
+  color: var(--accent);
+}
+.sidebar-jumplist ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar-jumplist li a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px;
+  margin: 0 -6px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.sidebar-jumplist li a:hover {
+  background: #f5f6f8;
+}
+.sidebar-jump-raw {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+.sidebar-jump-qty {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+}
+
 /* Missing-fields callout: a lead-in line plus a row of chips, not a sentence
    to parse. */
 .missing-fields-banner {
@@ -1230,26 +1341,26 @@ button.block {
 .parse-sections {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
 }
 
-/* One shared shape for every bucket: a coloured left accent (echoes the
-   `.card h2::before` tick used everywhere else), an icon + title + count, and
-   a plain-English line under it — so a first-timer never has to infer what
-   "ambiguous" or "unavailable" is supposed to mean. */
+/* Deliberately NOT a card. These sections already sit inside one, and boxing
+   each of them again produced white-on-white nesting three deep once the
+   sidebar arrived — the thing that made this screen read as busier than the
+   editor or Past Quotes, both of which keep one card and let content flow
+   inside it. What's left is the app's own idiom: the 4px accent bar that
+   `.card h2::before` uses everywhere else, and a heading in the same
+   uppercase/letter-spaced style as every other section title in the app. */
 .result-section {
   position: relative;
-  padding: 14px 14px 14px 18px;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  padding-left: 14px;
 }
 .result-section::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 10px;
-  bottom: 10px;
+  top: 3px;
+  bottom: 2px;
   width: 4px;
   border-radius: 2px;
   background: var(--border-strong);
@@ -1274,15 +1385,26 @@ button.block {
   align-items: center;
   gap: 8px;
 }
-.result-section-icon {
-  font-size: 15px;
-  line-height: 1;
-}
+/* Same shape as `.card h2`, but tinted by status. The colour is what makes
+   the three buckets scannable at a glance — it replaced an emoji per heading,
+   which carried the same meaning far more loudly and matched nothing else on
+   the page. */
 .result-section-title h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 800;
-  color: var(--ink);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+}
+.result-section.tone-ok .result-section-title h3 {
+  color: var(--ok);
+}
+.result-section.tone-warn .result-section-title h3 {
+  color: var(--warn);
+}
+.result-section.tone-bad .result-section-title h3 {
+  color: var(--accent);
 }
 .pill.count-pill {
   background: #eef1f4;
@@ -1291,7 +1413,7 @@ button.block {
   padding: 1px 9px;
 }
 .result-section-help {
-  margin: 3px 0 12px;
+  margin: 4px 0 10px;
   font-size: 12.5px;
   color: var(--muted);
   line-height: 1.4;
@@ -1302,6 +1424,9 @@ button.block {
 .parse-item {
   padding: 12px 0;
   border-top: 1px solid var(--border);
+  /* A little breathing room when a sidebar jump-link lands here — otherwise
+     the item sits flush against the viewport's top edge. */
+  scroll-margin-top: 16px;
 }
 .parse-item:first-child {
   padding-top: 0;
@@ -1496,19 +1621,31 @@ button.block {
 
 /* Skipped items — kept as a native disclosure (rarely opened) but restyled so
    it doesn't look like the odd one out next to the other sections. */
+/* The one section that keeps a tinted panel: it is closed by default and
+   deliberately the quietest thing on the page, so it reads as a footnote to
+   the three real buckets rather than a fourth one competing with them. */
 .parse-ignored {
-  padding: 10px 14px;
+  padding: 10px 12px;
   background: #fafbfc;
+  border-radius: 8px;
+}
+.parse-ignored::before {
+  display: none; /* no accent bar — this isn't a decision the rep has to make */
 }
 .parse-ignored summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--muted);
   cursor: pointer;
   list-style: none;
+}
+.parse-ignored summary h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
 }
 .parse-ignored summary::-webkit-details-marker {
   display: none;

@@ -14,7 +14,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 // so Node's native ESM resolver needs the real .js filename — an extension-less
 // specifier here crashed the deployed function with a module-not-found error
 // invisible from the response (it read as a bare "FUNCTION_INVOCATION_FAILED").
-import { SYSTEM_PROMPT, PARSE_TOOL } from "./_prompt.js";
+import { SYSTEM_PROMPT, PARSE_TOOL, PROMPT_VERSION } from "./_prompt.js";
 
 const MODEL = process.env.PARSE_MODEL ?? "claude-haiku-4-5-20251001";
 
@@ -139,6 +139,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     return res.status(200).json({
       result: toolUse.input,
+      // Which prompt and model actually produced this. Reported on every
+      // response rather than only in logs: comparing two prompt versions is
+      // pointless if you can't tell which one you were looking at, and a
+      // mistyped PARSE_PROMPT_VERSION silently falling back to the default is
+      // exactly the kind of thing that wastes an afternoon otherwise.
+      promptVersion: PROMPT_VERSION,
+      model: MODEL,
       usage: {
         inputTokens: message.usage.input_tokens,
         outputTokens: message.usage.output_tokens,

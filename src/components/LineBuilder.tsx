@@ -170,7 +170,9 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
       }
       results.push({ field, options: opts, rows: filtered });
       const val = selections[field];
-      if (val) filtered = filtered.filter((p) => fieldValue(p, field) === val);
+      // undefined = not chosen yet; "" is a real choice (see the disabled-check
+      // comment below) and must still narrow the next field's candidate rows.
+      if (val !== undefined) filtered = filtered.filter((p) => fieldValue(p, field) === val);
     }
     return results;
   }, [prices, category, dropdowns, selections]);
@@ -181,7 +183,7 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
     let filtered = prices.filter((p) => p.category === category);
     for (const field of dropdowns) {
       const val = selections[field];
-      if (val) filtered = filtered.filter((p) => fieldValue(p, field) === val);
+      if (val !== undefined) filtered = filtered.filter((p) => fieldValue(p, field) === val);
     }
     return filtered.length === 1 ? filtered[0] : undefined;
   }, [prices, category, dropdowns, selections]);
@@ -191,7 +193,13 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
   useEffect(() => {
     for (const { field, options } of dropdownOptions) {
       const current = selections[field];
-      if (!current) {
+      // undefined means "not yet chosen" — not falsy. A field whose only
+      // legitimate value IS "" (e.g. Coupler/Elbow 90/Elbow 45/Stub End/End
+      // Cap/Electrofusion Reducer all have a single, empty spec) auto-selects
+      // to "" below, and a falsy check here would then see that "" and think
+      // it still needs choosing — looping on the same set-state forever and,
+      // worse, `return`-ing before ever reaching the field after it.
+      if (current === undefined) {
         if (options.length === 1) {
           setSelections((prev) => ({ ...prev, [field]: options[0] }));
         }
@@ -326,7 +334,10 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
           const { options, rows } = dropdownOptions[index] ?? { options: [], rows: [] };
           const needsChoice = options.length > 1;
           const value = selections[field] ?? "";
-          const disabled = index > 0 && !selections[dropdowns[index - 1]];
+          // undefined = not yet chosen. A prior field's value can legitimately BE "" (see the
+          // auto-select effect above) — that must count as chosen, or this field stays
+          // disabled forever even though there's nothing left for the rep to pick there.
+          const disabled = index > 0 && selections[dropdowns[index - 1]] === undefined;
           return (
             <label className="field" key={field}>
               {fieldLabel(category, field)}

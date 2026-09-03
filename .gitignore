@@ -14,3 +14,7 @@ vite.config.d.ts
 
 # Deploy tooling
 .vercel
+
+# Real customer enquiries/quotes used to build the parser eval set.
+# Contains live pricing and customer contact details — never commit.
+enquiries-local/
