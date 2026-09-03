@@ -159,7 +159,7 @@ export default function QuotesList({
             className={filters.rep === "" ? "primary" : "ghost"}
             onClick={() => setFilter("rep", "")}
           >
-            All reps
+            All
           </button>
           {signatories.map((name) => (
             <button
