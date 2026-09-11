@@ -14,22 +14,28 @@
 //    understood, what we'll charge — lives on one row, so the eye never has to
 //    hold two places at once.
 //
-// 2. SOURCE ORDER IS SACRED. The rep is reconciling against a document they did
-//    not write. Reordering it makes the reconciliation impossible, which is why
-//    grouping is offered as a filter rather than imposed as a layout.
+// 2. WHAT NEEDS ATTENTION SORTS TO THE TOP. Undecided and unconfirmed lines
+//    lead; settled ones — priced, priced by hand, or left out — trail behind,
+//    with fully-approved lines last of all. The '#' column still carries each
+//    line's position in the customer's own document, so a rep can still find
+//    "line 7" when they need to — sorting the table doesn't erase that, it
+//    just stops making them scroll past finished work to reach what isn't.
 //
 // 3. PROGRESSIVE DISCLOSURE. Twelve candidates collapse into one dropdown.
 //    The choice is still one click away; it just isn't twelve rows of noise
 //    until you want it.
 //
-// 4. THE CONSEQUENCE SITS WITH THE DECISION. Every row says what will happen to
-//    it, and the bar above the button says what will happen overall — including
-//    the lines nobody got to, which silently left the quote before.
+// 4. NOTHING REACHES THE QUOTE ON THE MODEL'S SAY-SO ALONE. A clean, single
+//    match is still the model's own opinion until a rep ticks it — a chosen
+//    candidate or substitute is already a human decision and needs nothing
+//    further, but a "ready" line nobody looked at is not ready.
 //
-// The old right-hand sidebar is gone. It listed the same undecided items the
-// main column already showed, which is two places to read for one fact; with a
-// single table the whole state fits in one scan, and the counts it used to
-// carry are now filter chips that actually do something when clicked.
+// The old right-hand sidebar and the separate Status column are both gone. The
+// sidebar listed the same undecided items the main column already showed —
+// two places to read for one fact. The Status column said, in words, exactly
+// what the row's own control already said in color and shape (an amber select
+// means "pick one" whether or not a pill next to it repeats that) — keeping
+// both was the redundancy, not the fix.
 import { useMemo, useState } from "react";
 import type { PriceRow } from "../data/types";
 import type { ParsedRequest } from "../lib/parseTypes";
@@ -40,23 +46,27 @@ import {
   decisionOptions,
   defaultDecision,
   describeRow,
+  needsApproval,
   plannedLine,
   reviewSummary,
   rowOutcome,
   OUTCOME_LABEL,
+  OUTCOME_ORDER,
   type DecisionValue,
   type RowOutcome,
 } from "../lib/enquiryReview";
+import { appendParsingNote, formatParsingNotes, loadParsingNotes } from "../lib/parsingNotes";
 import { money } from "../lib/format";
 import { netBasic } from "../lib/pricing";
 
+export type Approvals = Record<string, boolean>;
 export type Decisions = Record<string, DecisionValue>;
 
 type Props = {
   parsed: ParsedRequest;
   resolutions: Resolution[];
   missingFields: { key: string; label: string }[];
-  onConfirm: (decisions: Decisions) => void;
+  onConfirm: (decisions: Decisions, approvals: Approvals) => void;
   onBack: () => void;
   onCancel: () => void;
 };
@@ -75,9 +85,10 @@ type FilterKey = "all" | RowOutcome;
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "All lines" },
   { key: "pick", label: "Needs a pick" },
-  { key: "ready", label: "Ready" },
+  { key: "confirm", label: "Needs confirming" },
   { key: "byhand", label: "Price by hand" },
   { key: "out", label: "Left out" },
+  { key: "ready", label: "Ready" },
 ];
 
 export default function EnquiryReview({
@@ -101,13 +112,35 @@ export default function EnquiryReview({
     for (const row of rows) seed[row.key] = defaultDecision(row.resolution);
     return seed;
   });
+  // Whether a human has ticked off a clean, single-candidate match — the one
+  // case where nobody but the model has looked at the line. Starts empty
+  // (nothing approved): a 19-line BOQ that matched everything cleanly still
+  // opens with 19 lines waiting for a tick, not 19 lines already on the quote.
+  const [approvals, setApprovals] = useState<Approvals>({});
   const [filter, setFilter] = useState<FilterKey>("all");
 
+  // Flags for the parsing-prompt notebook — see parsingNotes.ts. Loaded once
+  // so the toolbar's count is right even before this screen's own rep does
+  // anything, and written through on every change.
+  const [notes, setNotes] = useState(() => loadParsingNotes());
+  const [openNoteFor, setOpenNoteFor] = useState<string | null>(null);
+  const [draftNote, setDraftNote] = useState("");
+  const [copiedNotes, setCopiedNotes] = useState(false);
+  // Only notes saved during THIS mount mark a row's 🚩 — a note from an
+  // earlier, unrelated enquiry shouldn't make a line here look flagged just
+  // because its wording happens to match.
+  const [mountedAt] = useState(() => new Date().toISOString());
+  const flaggedThisScreen = useMemo(
+    () => new Set(notes.filter((n) => n.at >= mountedAt).map((n) => n.raw)),
+    [notes, mountedAt]
+  );
+
   const outcomes = useMemo(
-    () => rows.map((row) => rowOutcome(row.resolution, decisions[row.key] ?? "")),
-    [rows, decisions]
+    () => rows.map((row) => rowOutcome(row.resolution, decisions[row.key] ?? "", !!approvals[row.key])),
+    [rows, decisions, approvals]
   );
   const summary = useMemo(() => reviewSummary(outcomes), [outcomes]);
+  const attention = summary.pick + summary.confirm;
 
   const subtotal = useMemo(
     () =>
@@ -119,9 +152,17 @@ export default function EnquiryReview({
     [rows, outcomes, decisions]
   );
 
-  const visible = rows
-    .map((row, i) => ({ row, outcome: outcomes[i] }))
-    .filter(({ outcome }) => filter === "all" || outcome === filter);
+  // Attention-first ordering: what still needs a decision leads, what's fully
+  // settled trails. Stable on position within a group, so two lines in the
+  // same bucket still read in the order the customer wrote them.
+  const ordered = useMemo(() => {
+    const withOutcome = rows.map((row, i) => ({ row, outcome: outcomes[i] }));
+    return withOutcome
+      .filter(({ outcome }) => filter === "all" || outcome === filter)
+      .sort(
+        (a, b) => OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome] || a.row.position - b.row.position
+      );
+  }, [rows, outcomes, filter]);
 
   // A chip for a bucket nobody is in is a chip that can only disappoint, so
   // empty ones are hidden — except "All lines", which is how you get back.
@@ -129,12 +170,47 @@ export default function EnquiryReview({
     all: rows.length,
     ready: summary.ready,
     pick: summary.pick,
+    confirm: summary.confirm,
     byhand: summary.byhand,
     out: summary.out,
   };
 
   function decide(key: string, value: DecisionValue) {
     setDecisions((prev) => ({ ...prev, [key]: value }));
+  }
+  function setApproved(key: string, value: boolean) {
+    setApprovals((prev) => ({ ...prev, [key]: value }));
+  }
+  function approveAllMatched() {
+    setApprovals((prev) => {
+      const next = { ...prev };
+      for (const row of rows) {
+        if (needsApproval(decisions[row.key] ?? "")) next[row.key] = true;
+      }
+      return next;
+    });
+  }
+
+  function flag(rowKey: string, raw: string, resolution: Resolution | null) {
+    if (openNoteFor === rowKey) {
+      appendParsingNote(raw, resolution, draftNote.trim());
+      setNotes(loadParsingNotes());
+      setOpenNoteFor(null);
+      setDraftNote("");
+    } else {
+      setOpenNoteFor(rowKey);
+      setDraftNote("");
+    }
+  }
+
+  async function copyNotes() {
+    try {
+      await navigator.clipboard.writeText(formatParsingNotes(notes));
+      setCopiedNotes(true);
+      window.setTimeout(() => setCopiedNotes(false), 1500);
+    } catch {
+      /* clipboard blocked — the notes are still saved for next time */
+    }
   }
 
   return (
@@ -189,14 +265,26 @@ export default function EnquiryReview({
             </button>
           ))}
         </div>
-        {/* The only progress that matters is whether anything is still
-            unanswered, so this says exactly that and then goes green. */}
-        <div className={`review-progress${summary.pick === 0 ? " done" : ""}`}>
-          {summary.pick === 0
-            ? "✓ Every line decided"
-            : `${summary.pick} line${summary.pick === 1 ? "" : "s"} still need${
-                summary.pick === 1 ? "s" : ""
-              } a decision`}
+        <div className="review-toolbar-right">
+          {summary.confirm > 0 && (
+            <button type="button" className="ghost btn-sm" onClick={approveAllMatched}>
+              ✓ Approve all {summary.confirm} matched
+            </button>
+          )}
+          {notes.length > 0 && (
+            <button type="button" className="ghost btn-sm" onClick={() => void copyNotes()}>
+              {copiedNotes ? "Copied" : `📋 Copy parsing notes (${notes.length})`}
+            </button>
+          )}
+          {/* The only progress that matters is whether anything is still
+              unanswered, so this says exactly that and then goes green. */}
+          <div className={`review-progress${attention === 0 ? " done" : ""}`}>
+            {attention === 0
+              ? "✓ Every line decided"
+              : `${attention} line${attention === 1 ? "" : "s"} still need${
+                  attention === 1 ? "s" : ""
+                } your attention`}
+          </div>
         </div>
       </div>
 
@@ -206,47 +294,98 @@ export default function EnquiryReview({
             <tr>
               <th className="review-col-n">#</th>
               <th>What they asked for</th>
-              <th className="review-col-status">Status</th>
               <th>What we'll quote</th>
               <th className="num review-col-qty">Qty</th>
               <th className="num review-col-amount">Amount (₹)</th>
+              <th className="review-col-flag" />
             </tr>
           </thead>
           <tbody>
-            {visible.map(({ row, outcome }) => {
+            {ordered.map(({ row, outcome }) => {
               const decision = decisions[row.key] ?? "";
               const options = decisionOptions(row.resolution);
               const planned = plannedLine(row.resolution, decision);
               const note = rowNote(row.resolution, decision, planned?.row);
+              const matchedRow = row.resolution?.status === "matched" ? row.resolution.row : null;
+              const isFlagged = flaggedThisScreen.has(row.raw);
+
               return (
                 <tr key={row.key} className={`review-row outcome-${outcome}`}>
                   <td className="review-col-n">{row.position}</td>
                   <td>
                     <div className="review-raw">{row.raw}</div>
                   </td>
-                  <td className="review-col-status">
-                    <span className={`pill outcome-pill outcome-${outcome}`}>
-                      {OUTCOME_LABEL[outcome]}
-                    </span>
-                  </td>
                   <td>
-                    {options.length > 1 ? (
-                      <select
-                        className={`review-select${decision === "" ? " undecided" : ""}`}
-                        value={decision}
-                        onChange={(e) => decide(row.key, e.target.value)}
-                        aria-label={`What to do with line ${row.position}`}
-                      >
-                        {options.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
+                    {matchedRow && decision === "auto" ? (
+                      <label className="review-approve">
+                        <input
+                          type="checkbox"
+                          checked={outcome === "ready"}
+                          onChange={(e) => setApproved(row.key, e.target.checked)}
+                        />
+                        <span className="review-plain">{describeRow(matchedRow)}</span>
+                      </label>
+                    ) : matchedRow && decision === "skip" ? (
+                      <div className="review-skipped">
+                        <span className="review-plain muted">Left out</span>
+                        <button type="button" className="link-btn" onClick={() => decide(row.key, "auto")}>
+                          Undo
+                        </button>
+                      </div>
+                    ) : options.length > 1 ? (
+                      <>
+                        {(outcome === "byhand" || outcome === "out" || outcome === "ready") && (
+                          <span className={`review-tag tone-${outcome}`}>
+                            {outcome === "ready" ? "✓" : OUTCOME_LABEL[outcome]}
+                          </span>
+                        )}
+                        <select
+                          className={`review-select${decision === "" ? " undecided" : ""}`}
+                          value={decision}
+                          onChange={(e) => decide(row.key, e.target.value)}
+                          aria-label={`What to do with line ${row.position}`}
+                        >
+                          {options.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      </>
                     ) : (
                       <span className="review-plain">{options[0]?.label ?? "—"}</span>
                     )}
+                    {matchedRow && decision === "auto" && (
+                      <button
+                        type="button"
+                        className="link-btn review-leaveout-link"
+                        onClick={() => decide(row.key, "skip")}
+                      >
+                        Not this — leave out
+                      </button>
+                    )}
                     {note && <div className="review-note">{note}</div>}
+                    {openNoteFor === row.key && (
+                      <div className="review-flag-input">
+                        <input
+                          autoFocus
+                          placeholder="What's wrong with this match? (optional)"
+                          value={draftNote}
+                          onChange={(e) => setDraftNote(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") flag(row.key, row.raw, row.resolution);
+                            if (e.key === "Escape") setOpenNoteFor(null);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="ghost btn-sm"
+                          onClick={() => flag(row.key, row.raw, row.resolution)}
+                        >
+                          Save
+                        </button>
+                      </div>
+                    )}
                   </td>
                   <td className="num review-col-qty">
                     {planned ? `${planned.qty} ${planned.unit}` : row.qty > 0 ? row.qty : "—"}
@@ -254,10 +393,22 @@ export default function EnquiryReview({
                   <td className="num review-col-amount">
                     {planned ? money(amountOf(planned.row, planned.unit, planned.qty)) : "—"}
                   </td>
+                  <td className="review-col-flag">
+                    {openNoteFor !== row.key && (
+                      <button
+                        type="button"
+                        className={`review-flag-btn${isFlagged ? " flagged" : ""}`}
+                        title="Flag this parse as wrong, for the prompt notebook"
+                        onClick={() => flag(row.key, row.raw, row.resolution)}
+                      >
+                        🚩
+                      </button>
+                    )}
+                  </td>
                 </tr>
               );
             })}
-            {visible.length === 0 && (
+            {ordered.length === 0 && (
               <tr>
                 <td colSpan={6} className="review-empty">
                   Nothing in this group.
@@ -268,10 +419,11 @@ export default function EnquiryReview({
           {summary.ready > 0 && (
             <tfoot>
               <tr>
-                <td colSpan={5} className="review-subtotal-label">
+                <td colSpan={4} className="review-subtotal-label">
                   Subtotal of priced lines (list price, before discount)
                 </td>
                 <td className="num review-subtotal-value">{money(subtotal)}</td>
+                <td />
               </tr>
             </tfoot>
           )}
@@ -283,7 +435,7 @@ export default function EnquiryReview({
           what pressing it is about to do. */}
       <div className="review-actions">
         <div className="review-actions-buttons">
-          <button className="primary" onClick={() => onConfirm(decisions)}>
+          <button className="primary" onClick={() => onConfirm(decisions, approvals)}>
             Add to quote →
           </button>
           <button className="ghost" onClick={onBack}>
@@ -293,7 +445,7 @@ export default function EnquiryReview({
             Cancel
           </button>
         </div>
-        <div className={`review-consequence${summary.pick > 0 ? " has-undecided" : ""}`}>
+        <div className={`review-consequence${attention > 0 ? " has-undecided" : ""}`}>
           {consequenceText(summary)}
         </div>
       </div>
@@ -315,9 +467,7 @@ function rowNote(
 ): string {
   if (!resolution) return "The model read this as not our supply";
   if (decision.startsWith("use:") && chosen) {
-    return `Different from what they asked for — the quote will say "supplying ${describeRow(
-      chosen
-    )}"`;
+    return `Different from what they asked for — the quote will supply "${describeRow(chosen)}"`;
   }
   if (resolution.status === "unavailable") return resolution.reason;
   if (resolution.notes.length > 0) return resolution.notes.join("; ");

@@ -10,8 +10,8 @@ import type { ParsedRequest } from "../lib/parseTypes";
 import type { CompanyKey } from "../lib/companies";
 import { parseEnquiry, fileToAttachment, type Attachment } from "../lib/parseClient";
 import { resolveRequest, type Resolution } from "../lib/resolve";
-import { buildReviewRows, describeRow, plannedLine } from "../lib/enquiryReview";
-import EnquiryReview, { type Decisions } from "./EnquiryReview";
+import { buildReviewRows, plannedLine, rowOutcome } from "../lib/enquiryReview";
+import EnquiryReview, { type Approvals, type Decisions } from "./EnquiryReview";
 import { lookupPincode, isValidPincode, extractPincode } from "../lib/pincode";
 import type { Customer } from "../state/quoteReducer";
 
@@ -19,12 +19,13 @@ export type EnquiryOutcome = {
   customer: Partial<Customer>;
   company?: CompanyKey;
   /**
-   * `description` is the customer's own wording. Our real quotes echo their phrasing
-   * back — "PVC COLLER 63MM ,6 Kg Pressure" — so they can tick the quote off against
-   * their enquiry line by line. It also sidesteps a catalogue description naming the
-   * wrong product when one section holds several product families.
+   * No `description` here on purpose: `ADD_LINE` falls back to the catalogue's
+   * own standard wording (`defaultDescription`) whenever none is given, and
+   * that fallback is exactly what should print — a quote reads the same way
+   * regardless of whether the line came from the catalogue picker or an
+   * enquiry, never the customer's own spelling and phrasing echoed back.
    */
-  lines: { row: PriceRow; unit: LineUnit; qty: number; description: string }[];
+  lines: { row: PriceRow; unit: LineUnit; qty: number }[];
   customLines: Partial<LineItem>[];
 };
 
@@ -159,35 +160,31 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
   /**
    * Turn the rep's decisions into quote lines.
    *
-   * Reads the same `plannedLine` the review table used to show each amount, so
-   * what the screen promised and what lands in the quote cannot drift apart —
-   * they are one calculation read twice.
+   * Reads the same `rowOutcome`/`plannedLine` the review table used to compute
+   * status and amounts, so what the screen promised and what lands in the
+   * quote cannot drift apart — a clean match that was never ticked "confirmed"
+   * is excluded here for exactly the reason it showed as unresolved there.
    */
-  function apply(decisions: Decisions) {
+  function apply(decisions: Decisions, approvals: Approvals) {
     const lines: EnquiryOutcome["lines"] = [];
     const customLines: Partial<LineItem>[] = [];
 
     for (const row of buildReviewRows(resolutions, parsed?.ignored ?? [])) {
       const decision = decisions[row.key] ?? "";
-      const planned = plannedLine(row.resolution, decision);
+      const outcome = rowOutcome(row.resolution, decision, !!approvals[row.key]);
 
-      if (planned) {
-        lines.push({
-          row: planned.row,
-          unit: planned.unit,
-          qty: planned.qty,
-          // Substituting a different size, so state what we're actually
-          // supplying alongside what they asked for — the same inline
-          // correction the reps make by hand ("U PVC COLLAR 15MM 1/2\"" against
-          // a request for 16MM).
-          description: planned.substituted
-            ? `${row.raw} — supplying ${describeRow(planned.row)}`
-            : row.raw,
-        });
+      if (outcome === "ready") {
+        const planned = plannedLine(row.resolution, decision);
+        if (planned) {
+          lines.push({ row: planned.row, unit: planned.unit, qty: planned.qty });
+        }
         continue;
       }
 
-      if (decision === "manual") {
+      if (outcome === "byhand") {
+        // No catalogue row exists to standardise to, so this is the one place
+        // the customer's own wording still reaches the quote — it's the only
+        // description a rep pricing this by hand has to go on.
         customLines.push({
           description: row.raw,
           qty: row.qty > 0 ? row.qty : 1,
@@ -195,8 +192,9 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
           listPrice: 0,
         });
       }
-      // "skip", and an ambiguous line left undecided, contribute nothing — the
-      // review screen says so beside the button before it is pressed.
+      // "pick" (undecided) and "confirm" (matched but not yet ticked) and
+      // "out" contribute nothing — the review screen said so beside the
+      // button before it was pressed.
     }
 
     onApply({

@@ -186,9 +186,13 @@ export type Action =
   | { type: "RESTORE"; payload: PersistedQuote }
   | { type: "SET_CUSTOMER"; field: keyof Customer; value: string }
   | { type: "SET_CUSTOMER_BULK"; patch: Partial<Customer> }
-  // `description` overrides the catalogue wording. Used when quoting from a customer
-  // enquiry: our own quotes echo the customer's phrasing back at them (misspellings
-  // and all) so they can tick our quote off line-by-line against their RFQ.
+  // `description` overrides the catalogue's own wording (defaultDescription
+  // below) with something else entirely. Nothing currently sends one — an
+  // enquiry line used to override it with the customer's own phrasing, until
+  // that was found to be the wrong default: a quote should read the same
+  // regardless of how it was built. Left in place as an escape hatch for a rep
+  // who needs a one-off wording on a specific line, not a name for what
+  // enquiry lines print (see EnquiryOutcome in EnquiryPanel.tsx).
   | {
       type: "ADD_LINE";
       row: PriceRow;

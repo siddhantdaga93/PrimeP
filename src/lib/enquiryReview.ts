@@ -21,8 +21,8 @@
 // tests rather than something a rep discovers with a customer on the phone.
 import type { PriceRow, LineUnit } from "../data/types";
 import type { Resolution } from "./resolve";
-import { sizeLabel } from "./catalogueDigest";
 import { categoryLabel } from "../data/categoryConfig";
+import { defaultDescription } from "../state/quoteReducer";
 import { money } from "./format";
 
 /**
@@ -41,8 +41,39 @@ export type DecisionValue = string;
  * What will actually happen to the line — which is what the status column
  * shows. Deliberately the *outcome*, not the resolver's verdict: "this line was
  * ambiguous" is our problem, "you still have to pick one" is the rep's.
+ *
+ *   pick      an ambiguous line, undecided
+ *   confirm   the resolver matched it on its own — a human hasn't looked yet
+ *   ready     going on the quote: either confirmed, or a rep actively chose it
+ *   byhand    going on the quote at ₹0 for the rep to price
+ *   out       deliberately left off
  */
-export type RowOutcome = "ready" | "pick" | "byhand" | "out";
+export type RowOutcome = "pick" | "confirm" | "ready" | "byhand" | "out";
+
+/**
+ * The order a rep's attention should land on these, top to bottom: what
+ * genuinely needs a decision first, what only needs a glance and a tick next,
+ * and what's already settled goes last — so a 19-line BOQ opens with the six
+ * lines that need something from you, not six confirmed matches you have to
+ * scroll past to find them.
+ */
+export const OUTCOME_ORDER: Record<RowOutcome, number> = {
+  pick: 0,
+  confirm: 1,
+  byhand: 2,
+  out: 3,
+  ready: 4,
+};
+
+/**
+ * Only a clean, single-candidate match needs this — a chosen candidate or
+ * substitute was already an active decision by the rep, which is its own
+ * confirmation. This is the one case where nobody but the model has looked at
+ * the line yet.
+ */
+export function needsApproval(decision: DecisionValue): boolean {
+  return decision === "auto";
+}
 
 export type DecisionOption = { value: DecisionValue; label: string };
 
@@ -92,15 +123,17 @@ export function buildReviewRows(
   return rows;
 }
 
-/** Catalogue wording for a row, matching what will actually print on the quote. */
-export function describeRow(row: PriceRow): string {
-  const size = sizeLabel(row);
-  const spec = row.spec ? ` ${row.spec}` : "";
-  // Same exclusion as defaultDescription() in quoteReducer.ts, and for the same
-  // reason: keeps this preview honest about what the quote will really say.
-  const standard = row.standard && row.category !== "PPH" ? ` ${row.standard}` : "";
-  return `${row.productFamily}${size ? ` ${size}` : ""}${spec}${standard}`;
-}
+/**
+ * Catalogue wording for a row — literally the same function the quote editor
+ * falls back to when a line is added with no description override.
+ *
+ * This used to be its own near-duplicate of that formatting, which is how the
+ * two drifted: this preview showed "coupler 110mm (4")" while a quote printed
+ * "COUPLER 110MM (4")". A rep should never see a preview here that the quote
+ * doesn't then honour, so there is now one function, not two that are supposed
+ * to agree.
+ */
+export const describeRow = defaultDescription;
 
 /**
  * Where a row starts before the rep touches it.
@@ -173,13 +206,25 @@ function optionLabel(row: PriceRow, withCategory: boolean): string {
   return `${prefix}${describeRow(row)} · ₹${price}`;
 }
 
-/** What the status column shows for this row, given where its dropdown is. */
-export function rowOutcome(resolution: Resolution | null, decision: DecisionValue): RowOutcome {
+/**
+ * What the status column shows for this row, given where its dropdown is and
+ * — for the one case that needs it — whether a human has ticked it off.
+ *
+ * `approved` is read only when `needsApproval(decision)` is true; passing it
+ * for a candidate pick or a substitute is harmless; ignored, because the
+ * rep's own selection already is the confirmation there.
+ */
+export function rowOutcome(
+  resolution: Resolution | null,
+  decision: DecisionValue,
+  approved: boolean
+): RowOutcome {
   if (decision === "skip") return "out";
   if (decision === "manual") return "byhand";
   if (decision === "") return "pick";
-  // "auto", "cand:N" and "use:N" all end with a real catalogue row at a real
-  // price; whether it was matched or chosen is history, not status.
+  if (needsApproval(decision)) return approved ? "ready" : "confirm";
+  // "cand:N" and "use:N" end with a real catalogue row at a real price, chosen
+  // by the rep rather than the model — that choice is itself the approval.
   return resolution ? "ready" : "out";
 }
 
@@ -245,6 +290,7 @@ export function plannedLine(
 export type ReviewSummary = {
   ready: number;
   pick: number;
+  confirm: number;
   byhand: number;
   out: number;
   total: number;
@@ -257,6 +303,7 @@ export function reviewSummary(outcomes: RowOutcome[]): ReviewSummary {
   return {
     ready: count("ready"),
     pick: count("pick"),
+    confirm: count("confirm"),
     byhand: count("byhand"),
     out: count("out"),
     total: outcomes.length,
@@ -266,6 +313,7 @@ export function reviewSummary(outcomes: RowOutcome[]): ReviewSummary {
 export const OUTCOME_LABEL: Record<RowOutcome, string> = {
   ready: "Ready",
   pick: "Pick one",
+  confirm: "Confirm",
   byhand: "By hand",
   out: "Left out",
 };
@@ -273,17 +321,19 @@ export const OUTCOME_LABEL: Record<RowOutcome, string> = {
 /**
  * One sentence saying what pressing the button will do.
  *
- * Written out rather than left as four numbers because the consequence a rep
- * most needs to see is the one they did not choose: lines they never got to
- * still leave the quote, and that has to be readable at a glance from beside
- * the button, not inferred from a count.
+ * Written out rather than left as five numbers because the consequence a rep
+ * most needs to see is the one they did not choose: lines they never got to —
+ * undecided, or matched but never ticked off — still leave the quote, and that
+ * has to be readable at a glance from beside the button, not inferred from a
+ * count.
  */
 export function consequenceText(s: ReviewSummary): string {
   const parts: string[] = [];
   if (s.ready > 0) parts.push(`${s.ready} priced`);
   if (s.byhand > 0) parts.push(`${s.byhand} to price by hand`);
   if (s.out > 0) parts.push(`${s.out} left out`);
-  if (s.pick > 0) parts.push(`${s.pick} still undecided — will be left out`);
+  const unresolved = s.pick + s.confirm;
+  if (unresolved > 0) parts.push(`${unresolved} still undecided — will be left out`);
   if (parts.length === 0) return "Nothing to add yet.";
   return parts.join(" · ");
 }

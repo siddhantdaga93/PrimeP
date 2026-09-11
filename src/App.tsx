@@ -544,8 +544,8 @@ export default function App() {
     if (Object.keys(outcome.customer).length > 0) {
       dispatch({ type: "SET_CUSTOMER_BULK", patch: outcome.customer });
     }
-    for (const { row, unit, qty, description } of outcome.lines) {
-      dispatch({ type: "ADD_LINE", row, unit, qty, description });
+    for (const { row, unit, qty } of outcome.lines) {
+      dispatch({ type: "ADD_LINE", row, unit, qty });
     }
     for (const patch of outcome.customLines) {
       dispatch({ type: "ADD_CUSTOM_LINE", patch });

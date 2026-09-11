@@ -5,9 +5,11 @@ import {
   decisionOptions,
   defaultDecision,
   describeRow,
+  needsApproval,
   plannedLine,
   reviewSummary,
   rowOutcome,
+  OUTCOME_ORDER,
   type RowOutcome,
 } from "./enquiryReview";
 import type { Resolution } from "./resolve";
@@ -136,23 +138,50 @@ describe("decisionOptions", () => {
   });
 });
 
+describe("needsApproval", () => {
+  it("is true only for the model's own unassisted pick", () => {
+    expect(needsApproval("auto")).toBe(true);
+    expect(needsApproval("cand:0")).toBe(false);
+    expect(needsApproval("use:0")).toBe(false);
+    expect(needsApproval("manual")).toBe(false);
+    expect(needsApproval("skip")).toBe(false);
+    expect(needsApproval("")).toBe(false);
+  });
+});
+
 describe("rowOutcome", () => {
-  it("reports what will happen, not how the resolver got there", () => {
-    // A matched line and a chosen candidate are both simply "ready".
-    expect(rowOutcome(matched, "auto")).toBe("ready");
-    expect(rowOutcome(ambiguous, "cand:1")).toBe("ready");
-    expect(rowOutcome(unavailable, "use:0")).toBe("ready");
+  it("holds a clean match at 'confirm' until a human ticks it", () => {
+    // Nobody but the model has looked at this line yet — it should not read
+    // as settled just because the resolver was confident.
+    expect(rowOutcome(matched, "auto", false)).toBe("confirm");
+    expect(rowOutcome(matched, "auto", true)).toBe("ready");
+  });
+
+  it("treats a rep's own choice as already approved — no further tick needed", () => {
+    // A chosen candidate or substitute is itself a human decision; `approved`
+    // is irrelevant here and both true and false read the same.
+    expect(rowOutcome(ambiguous, "cand:1", false)).toBe("ready");
+    expect(rowOutcome(unavailable, "use:0", false)).toBe("ready");
   });
 
   it("keeps an undecided line visibly undecided", () => {
-    expect(rowOutcome(ambiguous, "")).toBe("pick");
+    expect(rowOutcome(ambiguous, "", false)).toBe("pick");
   });
 
   it("separates priced-by-hand from left-out", () => {
-    expect(rowOutcome(unavailable, "manual")).toBe("byhand");
-    expect(rowOutcome(unavailable, "skip")).toBe("out");
-    expect(rowOutcome(null, "manual")).toBe("byhand");
-    expect(rowOutcome(null, "skip")).toBe("out");
+    expect(rowOutcome(unavailable, "manual", false)).toBe("byhand");
+    expect(rowOutcome(unavailable, "skip", false)).toBe("out");
+    expect(rowOutcome(null, "manual", false)).toBe("byhand");
+    expect(rowOutcome(null, "skip", false)).toBe("out");
+  });
+});
+
+describe("OUTCOME_ORDER", () => {
+  it("puts what needs attention first and settled matches last", () => {
+    expect(OUTCOME_ORDER.pick).toBeLessThan(OUTCOME_ORDER.confirm);
+    expect(OUTCOME_ORDER.confirm).toBeLessThan(OUTCOME_ORDER.byhand);
+    expect(OUTCOME_ORDER.byhand).toBeLessThan(OUTCOME_ORDER.out);
+    expect(OUTCOME_ORDER.out).toBeLessThan(OUTCOME_ORDER.ready);
   });
 });
 
@@ -206,8 +235,10 @@ describe("plannedLine", () => {
 });
 
 describe("describeRow", () => {
-  it("reads the way the quote will print it", () => {
-    expect(describeRow(row())).toBe('Coupler 110mm (4") 6KG IS 4985');
+  it("reads exactly the way the quote will print it — it's the same function", () => {
+    // describeRow is defaultDescription; there is no second implementation
+    // left to drift out of step with what a quote actually says.
+    expect(describeRow(row())).toBe('Coupler 110MM (4") 6KG IS 4985');
   });
 
   it("leaves the standard off PPH, matching the quote", () => {
@@ -216,18 +247,23 @@ describe("describeRow", () => {
 });
 
 describe("reviewSummary and consequenceText", () => {
-  const outcomes: RowOutcome[] = ["ready", "ready", "pick", "byhand", "out"];
+  const outcomes: RowOutcome[] = ["ready", "ready", "pick", "confirm", "byhand", "out"];
 
   it("counts every row exactly once", () => {
     const s = reviewSummary(outcomes);
-    expect(s).toEqual({ ready: 2, pick: 1, byhand: 1, out: 1, total: 5 });
-    expect(s.ready + s.pick + s.byhand + s.out).toBe(s.total);
+    expect(s).toEqual({ ready: 2, pick: 1, confirm: 1, byhand: 1, out: 1, total: 6 });
+    expect(s.ready + s.pick + s.confirm + s.byhand + s.out).toBe(s.total);
   });
 
-  it("says out loud that undecided lines get dropped", () => {
-    // The consequence a rep most needs is the one they didn't choose.
-    expect(consequenceText(reviewSummary(outcomes))).toContain("still undecided");
-    expect(consequenceText(reviewSummary(outcomes))).toContain("left out");
+  it("says out loud that undecided AND unconfirmed lines get dropped", () => {
+    // The consequence a rep most needs is the one they didn't choose — and an
+    // unticked match is just as much "didn't choose" as an unpicked candidate.
+    const text = consequenceText(reviewSummary(outcomes));
+    expect(text).toContain("still undecided");
+    expect(text).toContain("left out");
+    // Both buckets collapse into one number, not two, since the consequence
+    // — excluded unless something changes — is identical either way.
+    expect(text).toContain("2 still undecided");
   });
 
   it("stays quiet about buckets that are empty", () => {
