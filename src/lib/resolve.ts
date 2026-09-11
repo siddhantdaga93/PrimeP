@@ -214,6 +214,14 @@ export function resolveLine(line: ParsedLine, prices: PriceRow[]): Resolution {
     };
   }
 
+  // Without a product family we never narrowed at all, so these "candidates"
+  // are just the first rows of whatever pool we searched — they are not
+  // near-misses, and presenting them as a shortlist invites a rep to pick one
+  // because it was offered. Say so, so the list reads as what it is.
+  if (!line.productFamily) {
+    notes.push("couldn't tell which product this is — these are only the first matches");
+  }
+
   return { status: "ambiguous", line, candidates: rows.slice(0, MAX_CANDIDATES), notes };
 }
 

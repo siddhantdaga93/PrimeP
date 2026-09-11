@@ -1,18 +1,17 @@
 // Paste a customer enquiry, check what was understood, drop it into the quote.
 //
-// The review step is the point of this screen. Parsing is never trusted blindly:
-// every line lands in one of three buckets and the rep confirms before anything
-// reaches a quotation that goes to a customer.
+// This half is the input: the textarea, the attachments, and the call to the
+// parse endpoint. The review that follows lives in EnquiryReview.tsx, which is
+// where the screen's real work happens — parsing is never trusted blindly, and
+// a rep confirms every line before anything reaches a customer's quotation.
 import { useMemo, useRef, useState } from "react";
 import type { PriceRow, LineItem, LineUnit } from "../data/types";
 import type { ParsedRequest } from "../lib/parseTypes";
 import type { CompanyKey } from "../lib/companies";
 import { parseEnquiry, fileToAttachment, type Attachment } from "../lib/parseClient";
-import { resolveRequest, summarise, type Resolution } from "../lib/resolve";
-import { sizeLabel } from "../lib/catalogueDigest";
-import { categoryLabel } from "../data/categoryConfig";
-import { money } from "../lib/format";
-import { netBasic } from "../lib/pricing";
+import { resolveRequest, type Resolution } from "../lib/resolve";
+import { buildReviewRows, describeRow, plannedLine } from "../lib/enquiryReview";
+import EnquiryReview, { type Decisions } from "./EnquiryReview";
 import { lookupPincode, isValidPincode, extractPincode } from "../lib/pincode";
 import type { Customer } from "../state/quoteReducer";
 
@@ -37,29 +36,11 @@ type Props = {
 
 type Phase = "input" | "parsing" | "review";
 
-/**
- * What to do with a line we can't quote: leave it out, add it as a manual line, or
- * substitute one of the near matches. The substitution matters — a contradictory
- * size like '1" (32mm)' fails to match while the right product (1-1/4" = 32mm) is
- * sitting in the nearest list, and without this the rep would read "not available"
- * and drop a line we can actually supply.
- */
-type MissingChoice = "skip" | "manual" | `use:${number}`;
-
 const REQUIRED_FIELDS: { key: keyof Customer; label: string }[] = [
   { key: "name", label: "Customer name" },
   { key: "address", label: "Address" },
   { key: "pincode", label: "Pincode" },
 ];
-
-function describe(row: PriceRow): string {
-  const size = sizeLabel(row);
-  const spec = row.spec ? ` ${row.spec}` : "";
-  // Same exclusion as defaultDescription() in quoteReducer.ts, and for the
-  // same reason: keeps this preview honest about what will actually print.
-  const standard = row.standard && row.category !== "PPH" ? ` ${row.standard}` : "";
-  return `${row.productFamily}${size ? ` ${size}` : ""}${spec}${standard}`;
-}
 
 /**
  * Override the model's city/state with a deterministic lookup whenever a
@@ -90,16 +71,6 @@ async function withLookedUpCityState(request: ParsedRequest): Promise<ParsedRequ
   };
 }
 
-/**
- * List-price amount for a matched line — qty × the pre-discount unit price,
- * respecting the category's LENGTH pricing basis (e.g. one "length" = 6m).
- * Shown only as an at-a-glance subtotal on this screen; the real per-line
- * discount is applied once the line actually reaches the quote editor.
- */
-function matchedAmount(r: Extract<Resolution, { status: "matched" }>): number {
-  return netBasic(r.row.listPricePerUnit, r.unit, 0, r.row.priceUnitBasis, r.row.category) * r.qty;
-}
-
 /** Rough size from the base64 payload — attachments carry no separate size field. */
 function attachmentSize(file: Attachment): string {
   const bytes = (file.data.length * 3) / 4;
@@ -122,25 +93,8 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
   const [error, setError] = useState("");
   const [parsed, setParsed] = useState<ParsedRequest | null>(null);
   const [resolutions, setResolutions] = useState<Resolution[]>([]);
-  // Per-line decisions, keyed by index into `resolutions`.
-  const [picks, setPicks] = useState<Record<number, number>>({});
-  const [missing, setMissing] = useState<Record<number, MissingChoice>>({});
-  const [showMatched, setShowMatched] = useState(false);
-  // Which "needs a pick" lines have expanded past their first 4 candidates.
-  const [expandedCandidates, setExpandedCandidates] = useState<Record<number, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounter = useRef(0);
-
-  const counts = useMemo(() => summarise(resolutions), [resolutions]);
-
-  const matchedSubtotal = useMemo(
-    () =>
-      resolutions.reduce(
-        (sum, r) => (r.status === "matched" ? sum + matchedAmount(r) : sum),
-        0
-      ),
-    [resolutions]
-  );
 
   const missingFields = useMemo(() => {
     if (!parsed) return [];
@@ -199,71 +153,51 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
     const resolved = resolveRequest(outcome.request, prices);
     setParsed(await withLookedUpCityState(outcome.request));
     setResolutions(resolved);
-    // Default every unavailable line to "add manually" — a rep is far more likely
-    // to want to quote an alternative than to silently drop a customer's request.
-    const defaults: Record<number, MissingChoice> = {};
-    resolved.forEach((r, i) => {
-      if (r.status === "unavailable") defaults[i] = "manual";
-    });
-    setMissing(defaults);
-    setExpandedCandidates({});
-    setShowMatched(resolved.filter((r) => r.status === "matched").length <= 8);
     setPhase("review");
   }
 
-  function apply() {
+  /**
+   * Turn the rep's decisions into quote lines.
+   *
+   * Reads the same `plannedLine` the review table used to show each amount, so
+   * what the screen promised and what lands in the quote cannot drift apart —
+   * they are one calculation read twice.
+   */
+  function apply(decisions: Decisions) {
     const lines: EnquiryOutcome["lines"] = [];
     const customLines: Partial<LineItem>[] = [];
 
-    resolutions.forEach((resolution, index) => {
-      const wording = resolution.line.raw.trim();
+    for (const row of buildReviewRows(resolutions, parsed?.ignored ?? [])) {
+      const decision = decisions[row.key] ?? "";
+      const planned = plannedLine(row.resolution, decision);
 
-      if (resolution.status === "matched") {
+      if (planned) {
         lines.push({
-          row: resolution.row,
-          unit: resolution.unit,
-          qty: resolution.qty,
-          description: wording,
+          row: planned.row,
+          unit: planned.unit,
+          qty: planned.qty,
+          // Substituting a different size, so state what we're actually
+          // supplying alongside what they asked for — the same inline
+          // correction the reps make by hand ("U PVC COLLAR 15MM 1/2\"" against
+          // a request for 16MM).
+          description: planned.substituted
+            ? `${row.raw} — supplying ${describeRow(planned.row)}`
+            : row.raw,
         });
-        return;
+        continue;
       }
-      if (resolution.status === "ambiguous") {
-        const chosen = picks[index];
-        if (chosen === undefined) return; // left unanswered — skip rather than guess
-        const row = resolution.candidates[chosen];
-        lines.push({
-          row,
-          unit: row.unit as LineUnit,
-          qty: resolution.line.qty || 1,
-          description: wording,
-        });
-        return;
-      }
-      const choice = missing[index] ?? "manual";
-      if (choice.startsWith("use:")) {
-        const row = resolution.nearest[Number(choice.slice(4))];
-        if (row) {
-          // Substituting a different size, so state what we're actually supplying
-          // alongside what they asked for — the same inline correction the reps
-          // make by hand ("U PVC COLLAR 15MM 1/2\"" against a request for 16MM).
-          lines.push({
-            row,
-            unit: row.unit as LineUnit,
-            qty: resolution.line.qty || 1,
-            description: `${wording} — supplying ${describe(row)}`,
-          });
-        }
-        return;
-      }
-      if (choice === "manual") {
+
+      if (decision === "manual") {
         customLines.push({
-          description: resolution.line.raw,
-          qty: resolution.line.qty || 1,
-          unit: resolution.line.unit ?? "NOS",
+          description: row.raw,
+          qty: row.qty > 0 ? row.qty : 1,
+          unit: row.resolution?.line.unit ?? "NOS",
           listPrice: 0,
         });
       }
-    });
+      // "skip", and an ambiguous line left undecided, contribute nothing — the
+      // review screen says so beside the button before it is pressed.
+    }
 
     onApply({
       customer: (parsed?.customer ?? {}) as Partial<Customer>,
@@ -373,447 +307,19 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
 
   // --- review phase ------------------------------------------------------
 
-  const matched = resolutions
-    .map((r, i) => ({ r, i }))
-    .filter(({ r }) => r.status === "matched");
-  const ambiguous = resolutions
-    .map((r, i) => ({ r, i }))
-    .filter(({ r }) => r.status === "ambiguous");
-  const unavailable = resolutions
-    .map((r, i) => ({ r, i }))
-    .filter(({ r }) => r.status === "unavailable");
-  const unanswered = ambiguous.filter(({ i }) => picks[i] === undefined).length;
-
-  // Feeds the sidebar's two jump-lists — the raw wording is what a rep actually
-  // cross-checks against the customer's own request, not our interpretation of it.
-  const ambiguousItems = ambiguous
-    .map(({ r, i }) => (r.status === "ambiguous" ? { i, raw: r.line.raw, qty: r.line.qty } : null))
-    .filter((x): x is { i: number; raw: string; qty: number } => x !== null);
-  const unavailableItems = unavailable
-    .map(({ r, i }) =>
-      r.status === "unavailable" ? { i, raw: r.line.raw, qty: r.line.qty } : null
-    )
-    .filter((x): x is { i: number; raw: string; qty: number } => x !== null);
+  // `phase` only becomes "review" after runParse() has set `parsed`, but the
+  // compiler can't know that — and a bare `!` would turn a future reordering
+  // into a white screen instead of a type error.
+  if (!parsed) return null;
 
   return (
-    <div className="card enquiry-card enquiry-card-review">
-      <h2>Check what was understood</h2>
-
-      {missingFields.length > 0 && (
-        <div className="banner warn missing-fields-banner">
-          <span>Still needed before this can be generated:</span>
-          <div className="missing-fields-chips">
-            {missingFields.map((f) => (
-              <span key={f.key} className="pill bad">
-                {f.label}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="enquiry-review-layout">
-        <div className="enquiry-review-main">
-          <div className="parse-sections">
-            {ambiguous.length > 0 && (
-              <ResultSection
-                tone="warn"
-                title="Needs a pick"
-                count={ambiguous.length}
-                help="More than one product matches. Pick the one your customer means."
-              >
-                {ambiguous.map(({ r, i }) => {
-                  if (r.status !== "ambiguous") return null;
-                  const expanded = expandedCandidates[i] ?? false;
-                  const visible = expanded ? r.candidates : r.candidates.slice(0, 4);
-                  const extra = r.candidates.length - visible.length;
-                  const chosen = picks[i];
-                  return (
-                    <div
-                      key={i}
-                      id={`enq-item-${i}`}
-                      className={`parse-item${chosen === undefined ? " needs-attention" : ""}`}
-                    >
-                      <div className="parse-raw">
-                        “{r.line.raw}” <span className="qty-chip">× {r.line.qty}</span>
-                      </div>
-                      <div className="option-list">
-                        {visible.map((row, ci) => (
-                          <OptionRow
-                            key={ci}
-                            row={row}
-                            selected={chosen === ci}
-                            onSelect={() => setPicks((prev) => ({ ...prev, [i]: ci }))}
-                          />
-                        ))}
-                      </div>
-                      {extra > 0 && (
-                        <button
-                          className="link-btn"
-                          onClick={() =>
-                            setExpandedCandidates((prev) => ({ ...prev, [i]: true }))
-                          }
-                        >
-                          +{extra} more option{extra === 1 ? "" : "s"}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </ResultSection>
-            )}
-    
-            {unavailable.length > 0 && (
-              <ResultSection
-                tone="bad"
-                title="Not in the catalogue"
-                count={unavailable.length}
-                help="Price by hand, leave out, or supply a close match."
-              >
-                {unavailable.map(({ r, i }) => {
-                  if (r.status !== "unavailable") return null;
-                  const choice = missing[i] ?? "manual";
-                  return (
-                    <div key={i} id={`enq-item-${i}`} className="parse-item">
-                      <div className="parse-raw">
-                        “{r.line.raw}” <span className="qty-chip">× {r.line.qty}</span>
-                      </div>
-                      <div className="parse-reason">{r.reason}</div>
-                      <div className="choice-toggle">
-                        <button
-                          type="button"
-                          className={`choice-btn${choice === "manual" ? " active" : ""}`}
-                          onClick={() => setMissing((prev) => ({ ...prev, [i]: "manual" }))}
-                        >
-                          Add as manual line
-                        </button>
-                        <button
-                          type="button"
-                          className={`choice-btn${choice === "skip" ? " active" : ""}`}
-                          onClick={() => setMissing((prev) => ({ ...prev, [i]: "skip" }))}
-                        >
-                          Leave out
-                        </button>
-                      </div>
-                      {r.nearest.length > 0 && (
-                        <div className="substitute-block">
-                          <div className="substitute-label">Or supply this instead</div>
-                          <div className="option-list">
-                            {r.nearest.map((row, ni) => (
-                              <OptionRow
-                                key={ni}
-                                row={row}
-                                selected={choice === `use:${ni}`}
-                                onSelect={() =>
-                                  setMissing((prev) => ({ ...prev, [i]: `use:${ni}` }))
-                                }
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </ResultSection>
-            )}
-    
-            {matched.length > 0 && (
-              <ResultSection
-                tone="ok"
-                title="Ready to quote"
-                count={matched.length}
-                help="Matched cleanly — nothing to decide here."
-                collapsible
-                collapsed={!showMatched}
-                onToggle={() => setShowMatched((v) => !v)}
-              >
-                <table className="matched-table">
-                  <thead>
-                    <tr>
-                      <th>Description</th>
-                      <th className="num">Qty</th>
-                      <th className="num">Amount (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {matched.map(({ r, i }) => {
-                      if (r.status !== "matched") return null;
-                      return (
-                        <tr key={i}>
-                          <td>
-                            <div className="matched-desc">{describe(r.row)}</div>
-                            <div className="parse-reason">
-                              from “{r.line.raw}”
-                              {r.notes.length > 0 && <> — {r.notes.join("; ")}</>}
-                            </div>
-                          </td>
-                          <td className="num">
-                            {r.qty} {r.unit}
-                          </td>
-                          <td className="num">{money(matchedAmount(r))}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td colSpan={2} className="matched-subtotal-label">
-                        Subtotal (list price, before discount)
-                      </td>
-                      <td className="num matched-subtotal-value">{money(matchedSubtotal)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </ResultSection>
-            )}
-    
-            {parsed?.ignored && parsed.ignored.length > 0 && (
-              <details className="result-section tone-muted parse-ignored">
-                <summary>
-                  <h3>Skipped as not our supply</h3>
-                  <span className="pill count-pill">{parsed.ignored.length}</span>
-                </summary>
-                <ul className="ignored-list">
-                  {parsed.ignored.map((text, i) => (
-                    <li key={i}>{text}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
-    
-          <div className="parse-actions">
-            <button className="primary" onClick={apply}>
-              Add to quote →
-            </button>
-            <button className="ghost" onClick={() => setPhase("input")}>
-              ← Back to the enquiry
-            </button>
-            <button className="ghost" onClick={onCancel}>
-              Cancel
-            </button>
-            {unanswered > 0 && (
-              <span className="unanswered-note">
-                ⚠ {unanswered} unpicked item{unanswered === 1 ? "" : "s"} will be left out
-              </span>
-            )}
-          </div>
-        </div>
-
-        <ReviewSidebar
-          counts={counts}
-          ignoredCount={parsed?.ignored?.length ?? 0}
-          customerName={parsed?.customer.name}
-          customerCity={parsed?.customer.city}
-          ambiguousItems={ambiguousItems}
-          unavailableItems={unavailableItems}
-        />
-      </div>
-    </div>
-  );
-}
-
-// --- review-phase presentational pieces -----------------------------------
-
-/**
- * Who the quote is for, what became of every row in the enquiry, and — the
- * part that actually saves a rep re-reading the whole page — a jump-list
- * straight to anything that still needs a decision.
- *
- * Sticky on the right rather than a strip at the top: the sections below can
- * run long on a real BOQ (see AMPAR 391 — 19 lines), and a summary a rep has
- * already scrolled past is a summary they stop checking. Kept in view, it's
- * the thing they glance at before hitting "Add to quote →", which is exactly
- * when a missed line is cheapest to catch.
- *
- * The total deliberately counts the ignored rows too, so it reconciles against
- * what the rep pasted: if they sent 12 lines and the breakdown only accounts
- * for 9, the natural question is what happened to the other 3 — and the answer
- * ("skipped as not our supply") should be on screen rather than inferred.
- */
-function ReviewSidebar({
-  counts,
-  ignoredCount,
-  customerName,
-  customerCity,
-  ambiguousItems,
-  unavailableItems,
-}: {
-  counts: ReturnType<typeof summarise>;
-  ignoredCount: number;
-  customerName?: string;
-  customerCity?: string;
-  ambiguousItems: { i: number; raw: string; qty: number }[];
-  unavailableItems: { i: number; raw: string; qty: number }[];
-}) {
-  const total = counts.total + ignoredCount;
-  return (
-    <aside className="enquiry-review-sidebar">
-      <div className="parse-summary">
-        <div className="parse-summary-customer">
-          <span className="parse-summary-icon">👤</span>
-          {customerName ? (
-            <span>
-              <strong>{customerName}</strong>
-              {customerCity ? `, ${customerCity}` : ""}
-            </span>
-          ) : (
-            <span className="parse-summary-nocustomer">
-              No customer name detected — you'll need to add one
-            </span>
-          )}
-        </div>
-
-        <div className="parse-breakdown">
-          <div className="parse-breakdown-total">
-            {total} row{total === 1 ? "" : "s"} read from this enquiry
-          </div>
-          <ul className="parse-breakdown-list">
-            {/* Always shown, even at zero: "nothing matched" is exactly the case a
-                rep most needs to notice, and an absent line reads as an oversight. */}
-            <li className="ok">
-              <span className="n">{counts.matched}</span> ready to quote
-            </li>
-            {counts.ambiguous > 0 && (
-              <li className="warn">
-                <span className="n">{counts.ambiguous}</span> need
-                {counts.ambiguous === 1 ? "s" : ""} a pick
-              </li>
-            )}
-            {counts.unavailable > 0 && (
-              <li className="bad">
-                <span className="n">{counts.unavailable}</span> not available
-              </li>
-            )}
-            {ignoredCount > 0 && (
-              <li className="muted">
-                <span className="n">{ignoredCount}</span> skipped as not our supply
-              </li>
-            )}
-          </ul>
-        </div>
-      </div>
-
-      {(ambiguousItems.length > 0 || unavailableItems.length > 0) && (
-        <div className="sidebar-checklist">
-          <div className="sidebar-checklist-title">Check against the customer's request</div>
-          {ambiguousItems.length > 0 && (
-            <SidebarJumpList tone="warn" label="Needs a pick" items={ambiguousItems} />
-          )}
-          {unavailableItems.length > 0 && (
-            <SidebarJumpList tone="bad" label="Not in our catalogue" items={unavailableItems} />
-          )}
-        </div>
-      )}
-    </aside>
-  );
-}
-
-/**
- * One tappable line per item still needing a decision, jumping straight to it
- * in the main column — the raw wording is what the rep actually holds up
- * against the customer's original request, not our reading of it.
- */
-function SidebarJumpList({
-  tone,
-  label,
-  items,
-}: {
-  tone: "warn" | "bad";
-  label: string;
-  items: { i: number; raw: string; qty: number }[];
-}) {
-  return (
-    <div className={`sidebar-jumplist tone-${tone}`}>
-      <div className="sidebar-jumplist-label">
-        {label}
-        <span className="pill count-pill">{items.length}</span>
-      </div>
-      <ul>
-        {items.map(({ i, raw, qty }) => (
-          <li key={i}>
-            <a href={`#enq-item-${i}`} title={raw}>
-              <span className="sidebar-jump-raw">{raw}</span>
-              <span className="sidebar-jump-qty">× {qty}</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-type SectionTone = "ok" | "warn" | "bad";
-
-/**
- * The one shape shared by every bucket below: a coloured accent bar, a
- * status-tinted title + count, and a short line explaining what the bucket
- * means — so nobody has to infer what "ambiguous" or "unavailable" is supposed
- * to mean. Status is carried by colour rather than an emoji per heading: the
- * emoji read louder than the headings themselves and matched nothing else in
- * the app, which styles every other section title this same way.
- */
-function ResultSection({
-  tone,
-  title,
-  count,
-  help,
-  collapsible = false,
-  collapsed = false,
-  onToggle,
-  children,
-}: {
-  tone: SectionTone;
-  title: string;
-  count: number;
-  help: string;
-  collapsible?: boolean;
-  collapsed?: boolean;
-  onToggle?: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className={`result-section tone-${tone}`}>
-      <div className="result-section-head">
-        <div className="result-section-title">
-          <h3>{title}</h3>
-          <span className="pill count-pill">{count}</span>
-        </div>
-        {collapsible && (
-          <button className="ghost btn-sm" type="button" onClick={onToggle}>
-            {collapsed ? "Show" : "Hide"}
-          </button>
-        )}
-      </div>
-      <p className="result-section-help">{help}</p>
-      {!collapsed && children}
-    </section>
-  );
-}
-
-/** One selectable catalogue candidate — replaces a `<select>` option with
- * something that can actually be scanned: category, description and price
- * each get their own column instead of being squashed into one string. */
-function OptionRow({
-  row,
-  selected,
-  onSelect,
-}: {
-  row: PriceRow;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`option-row${selected ? " selected" : ""}`}
-      onClick={onSelect}
-    >
-      <span className="option-check">{selected ? "✓" : ""}</span>
-      <span className="option-category">{categoryLabel(row.category)}</span>
-      <span className="option-desc">{describe(row)}</span>
-      <span className="option-price">{money(row.listPricePerUnit)}</span>
-    </button>
+    <EnquiryReview
+      parsed={parsed}
+      resolutions={resolutions}
+      missingFields={missingFields}
+      onConfirm={apply}
+      onBack={() => setPhase("input")}
+      onCancel={onCancel}
+    />
   );
 }

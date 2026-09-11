@@ -1,0 +1,281 @@
+import { describe, it, expect } from "vitest";
+import {
+  buildReviewRows,
+  consequenceText,
+  decisionOptions,
+  defaultDecision,
+  describeRow,
+  plannedLine,
+  reviewSummary,
+  rowOutcome,
+  type RowOutcome,
+} from "./enquiryReview";
+import type { Resolution } from "./resolve";
+import type { PriceRow } from "../data/types";
+import type { ParsedLine } from "./parseTypes";
+
+function row(patch: Partial<PriceRow> = {}): PriceRow {
+  return {
+    category: "SPECTRA_PVC_FITTING",
+    productFamily: "Coupler",
+    sizeMM: 110,
+    sizeInch: '4"',
+    spec: "6KG",
+    joint: "Ring",
+    standard: "IS 4985",
+    unit: "NOS",
+    priceUnitBasis: "NOS",
+    listPricePerUnit: 120,
+    source: "seed",
+    ...patch,
+  } as PriceRow;
+}
+
+function line(patch: Partial<ParsedLine> = {}): ParsedLine {
+  return { raw: "110MM PVC COLLAR", qty: 10, ...patch };
+}
+
+const matched: Resolution = {
+  status: "matched",
+  line: line(),
+  row: row(),
+  qty: 10,
+  unit: "NOS",
+  notes: [],
+};
+
+const ambiguous: Resolution = {
+  status: "ambiguous",
+  line: line({ qty: 5 }),
+  candidates: [row({ spec: "4KG", listPricePerUnit: 90 }), row({ spec: "6KG" })],
+  notes: [],
+};
+
+const unavailable: Resolution = {
+  status: "unavailable",
+  line: line({ qty: 3 }),
+  reason: "we don't make that",
+  nearest: [row({ sizeMM: 90, sizeInch: '3"', listPricePerUnit: 100 })],
+};
+
+describe("defaultDecision", () => {
+  it("never pre-picks a candidate for an ambiguous line", () => {
+    // The whole point of this screen is that the rep decides. Defaulting to
+    // candidates[0] would be the resolver guessing under their name, and the
+    // first candidate is first only because of catalogue order.
+    expect(defaultDecision(ambiguous)).toBe("");
+  });
+
+  it("keeps an unavailable line on the quote to be priced by hand", () => {
+    // Losing the line silently is worse than a ₹0 line the rep can see.
+    expect(defaultDecision(unavailable)).toBe("manual");
+  });
+
+  it("uses the match for a line that resolved cleanly", () => {
+    expect(defaultDecision(matched)).toBe("auto");
+  });
+
+  it("leaves out a row the model set aside as not our supply", () => {
+    expect(defaultDecision(null)).toBe("skip");
+  });
+});
+
+describe("decisionOptions", () => {
+  it("makes an ambiguous line's choice explicit, with a way to decline", () => {
+    const opts = decisionOptions(ambiguous);
+    expect(opts[0].value).toBe("");
+    expect(opts.map((o) => o.value)).toContain("cand:0");
+    expect(opts.map((o) => o.value)).toContain("cand:1");
+    // Both escapes matter: "none of these" and "leave out" are different
+    // answers, and neither should require abandoning the row undecided.
+    expect(opts.map((o) => o.value)).toContain("manual");
+    expect(opts.map((o) => o.value)).toContain("skip");
+  });
+
+  it("shows prices so the choice can be made without opening the catalogue", () => {
+    const opts = decisionOptions(ambiguous);
+    expect(opts[1].label).toContain("₹90");
+    expect(opts[2].label).toContain("₹120");
+  });
+
+  it("only spends space on the category when candidates span more than one", () => {
+    const same = decisionOptions(ambiguous);
+    expect(same[1].label).not.toContain("PVC Fitting");
+
+    const spanning = decisionOptions({
+      ...ambiguous,
+      candidates: [row(), row({ category: "HDPE" })],
+    } as Resolution);
+    expect(spanning[1].label).toContain("PVC Fitting");
+  });
+
+  it("names the category in words, never the raw key", () => {
+    // "SPECTRA_PVC_FITTING" is a column in a CSV. A rep choosing a product
+    // should not have to read one.
+    const spanning = decisionOptions({
+      ...ambiguous,
+      candidates: [row(), row({ category: "HDPE" })],
+    } as Resolution);
+    expect(spanning[1].label).not.toContain("SPECTRA_PVC_FITTING");
+  });
+
+  it("offers the near matches as substitutions, labelled as such", () => {
+    const opts = decisionOptions(unavailable);
+    expect(opts.map((o) => o.value)).toEqual(["manual", "use:0", "skip"]);
+    expect(opts[1].label).toMatch(/^Supply instead: /);
+  });
+
+  it("lets a row the model set aside be brought back", () => {
+    // The model does sometimes file something we sell under "not our supply",
+    // so that verdict has to be reversible.
+    expect(decisionOptions(null).map((o) => o.value)).toEqual(["skip", "manual"]);
+  });
+
+  it("lets a cleanly matched line be dropped", () => {
+    expect(decisionOptions(matched).map((o) => o.value)).toEqual(["auto", "skip"]);
+  });
+});
+
+describe("rowOutcome", () => {
+  it("reports what will happen, not how the resolver got there", () => {
+    // A matched line and a chosen candidate are both simply "ready".
+    expect(rowOutcome(matched, "auto")).toBe("ready");
+    expect(rowOutcome(ambiguous, "cand:1")).toBe("ready");
+    expect(rowOutcome(unavailable, "use:0")).toBe("ready");
+  });
+
+  it("keeps an undecided line visibly undecided", () => {
+    expect(rowOutcome(ambiguous, "")).toBe("pick");
+  });
+
+  it("separates priced-by-hand from left-out", () => {
+    expect(rowOutcome(unavailable, "manual")).toBe("byhand");
+    expect(rowOutcome(unavailable, "skip")).toBe("out");
+    expect(rowOutcome(null, "manual")).toBe("byhand");
+    expect(rowOutcome(null, "skip")).toBe("out");
+  });
+});
+
+describe("plannedLine", () => {
+  it("carries the resolver's own qty and unit for a matched line", () => {
+    expect(plannedLine(matched, "auto")).toEqual({
+      row: matched.status === "matched" ? matched.row : row(),
+      unit: "NOS",
+      qty: 10,
+      substituted: false,
+    });
+  });
+
+  it("uses the enquiry's qty for a chosen candidate", () => {
+    const planned = plannedLine(ambiguous, "cand:0");
+    expect(planned?.qty).toBe(5);
+    expect(planned?.row.spec).toBe("4KG");
+    expect(planned?.substituted).toBe(false);
+  });
+
+  it("flags a substitution so the description can say so", () => {
+    // Quoting 90mm against a request for something else has to be stated on
+    // the quote, the way a rep writing it by hand would.
+    const planned = plannedLine(unavailable, "use:0");
+    expect(planned?.substituted).toBe(true);
+    expect(planned?.row.sizeMM).toBe(90);
+  });
+
+  it("contributes nothing for skip, manual or undecided", () => {
+    expect(plannedLine(ambiguous, "")).toBeNull();
+    expect(plannedLine(ambiguous, "skip")).toBeNull();
+    expect(plannedLine(unavailable, "manual")).toBeNull();
+    expect(plannedLine(null, "manual")).toBeNull();
+  });
+
+  it("falls back to qty 1 when the enquiry gave none", () => {
+    const zeroQty = { ...ambiguous, line: line({ qty: 0 }) } as Resolution;
+    expect(plannedLine(zeroQty, "cand:0")?.qty).toBe(1);
+  });
+
+  it("returns null rather than throwing on an index that no longer exists", () => {
+    // Guards a stale decision surviving a re-parse with fewer candidates.
+    expect(plannedLine(ambiguous, "cand:99")).toBeNull();
+    expect(plannedLine(unavailable, "use:99")).toBeNull();
+  });
+
+  it("ignores a decision that doesn't belong to this row's status", () => {
+    expect(plannedLine(matched, "cand:0")).toBeNull();
+    expect(plannedLine(ambiguous, "use:0")).toBeNull();
+  });
+});
+
+describe("describeRow", () => {
+  it("reads the way the quote will print it", () => {
+    expect(describeRow(row())).toBe('Coupler 110mm (4") 6KG IS 4985');
+  });
+
+  it("leaves the standard off PPH, matching the quote", () => {
+    expect(describeRow(row({ category: "PPH", standard: "IS 4984" }))).not.toContain("IS 4984");
+  });
+});
+
+describe("reviewSummary and consequenceText", () => {
+  const outcomes: RowOutcome[] = ["ready", "ready", "pick", "byhand", "out"];
+
+  it("counts every row exactly once", () => {
+    const s = reviewSummary(outcomes);
+    expect(s).toEqual({ ready: 2, pick: 1, byhand: 1, out: 1, total: 5 });
+    expect(s.ready + s.pick + s.byhand + s.out).toBe(s.total);
+  });
+
+  it("says out loud that undecided lines get dropped", () => {
+    // The consequence a rep most needs is the one they didn't choose.
+    expect(consequenceText(reviewSummary(outcomes))).toContain("still undecided");
+    expect(consequenceText(reviewSummary(outcomes))).toContain("left out");
+  });
+
+  it("stays quiet about buckets that are empty", () => {
+    const text = consequenceText(reviewSummary(["ready", "ready"]));
+    expect(text).toBe("2 priced");
+  });
+
+  it("says something useful when there is nothing at all", () => {
+    expect(consequenceText(reviewSummary([]))).toBe("Nothing to add yet.");
+  });
+});
+
+describe("buildReviewRows", () => {
+  it("keeps the customer's own order, numbered so it reconciles", () => {
+    // A rep checking our reading is holding their email; line 2 there has to
+    // be line 2 here or the check cannot be done.
+    const rows = buildReviewRows([matched, ambiguous, unavailable]);
+    expect(rows.map((r) => r.position)).toEqual([1, 2, 3]);
+    expect(rows.map((r) => r.resolution?.status)).toEqual([
+      "matched",
+      "ambiguous",
+      "unavailable",
+    ]);
+  });
+
+  it("includes the rows the model set aside, so the count adds up", () => {
+    // If they pasted 5 lines and the table shows 3, the natural question is
+    // what happened to the other 2 — and the answer belongs on screen.
+    const rows = buildReviewRows([matched], ["Civil works — excavation", "TOTAL"]);
+    expect(rows).toHaveLength(3);
+    expect(rows[1].resolution).toBeNull();
+    expect(rows[2].raw).toBe("TOTAL");
+  });
+
+  it("gives every row a distinct key across both sources", () => {
+    const rows = buildReviewRows([matched, ambiguous], ["x"]);
+    expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
+  });
+
+  it("trims the wording and carries the quantity through", () => {
+    const padded = { ...matched, line: line({ raw: "  110MM PVC COLLAR  ", qty: 7 }) } as Resolution;
+    const [row0] = buildReviewRows([padded]);
+    expect(row0.raw).toBe("110MM PVC COLLAR");
+    expect(row0.qty).toBe(7);
+  });
+
+  it("handles an enquiry that produced nothing at all", () => {
+    expect(buildReviewRows([], [])).toEqual([]);
+    expect(buildReviewRows([])).toEqual([]);
+  });
+});

@@ -1033,288 +1033,10 @@ button.block {
   max-width: 940px;
   margin: 0 auto;
 }
-/* The review phase runs two columns (results + a sidebar), so it earns more
-   width than the single-column input phase. */
+/* The review table earns more width than the single-column input phase: six
+   columns of which two hold free text the rep has to actually read. */
 .enquiry-card-review {
   max-width: 1180px;
-}
-
-/* Results on the left, a sticky at-a-glance panel on the right. align-items:
-   start keeps the sidebar at its own content height rather than stretched to
-   match the (often much taller) results column — without that, position:
-   sticky has nowhere to travel and never actually moves. */
-.enquiry-review-layout {
-  display: grid;
-  grid-template-columns: 1fr 300px;
-  gap: 24px;
-  align-items: start;
-}
-.enquiry-review-main {
-  min-width: 0; /* lets long unbroken text truncate instead of forcing the column wide */
-}
-.enquiry-review-sidebar {
-  position: sticky;
-  top: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-@media (max-width: 860px) {
-  .enquiry-review-layout {
-    grid-template-columns: 1fr;
-  }
-  .enquiry-review-sidebar {
-    position: static;
-  }
-}
-
-.enquiry-intro {
-  color: var(--muted);
-  margin: 0 0 18px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  max-width: 68ch;
-}
-
-/* Enquiries are pasted as rough columns (item / unit / qty). A tabular-figure
-   monospace keeps those columns aligned so a 70-line RFQ stays readable while
-   the rep skims it — the same reason the printed quote uses tabular numerals. */
-.enquiry-input {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
-    "Liberation Mono", monospace;
-  font-size: 12.5px;
-  line-height: 1.6;
-  tab-size: 4;
-}
-
-.dropzone {
-  margin-top: 14px;
-  border: 2px dashed var(--border-strong);
-  border-radius: 10px;
-  padding: 22px;
-  text-align: center;
-  cursor: pointer;
-  background: #fafbfc;
-  transition: border-color 0.15s, background 0.15s;
-}
-.dropzone:hover {
-  border-color: var(--accent-blue);
-  background: #f5f8fc;
-}
-.dropzone.dragging {
-  border-color: var(--accent-blue);
-  background: #eaf1fb;
-}
-.dropzone.disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-.dropzone-icon {
-  font-size: 26px;
-  margin-bottom: 6px;
-}
-.dropzone-text {
-  font-size: 14px;
-  color: var(--ink);
-}
-.dropzone-hint {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 4px;
-}
-
-.attachment-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-.attachment-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: #eef1f4;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 5px 8px;
-  font-size: 12.5px;
-  max-width: 240px;
-}
-.attachment-icon {
-  font-size: 14px;
-  line-height: 1;
-}
-.attachment-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 130px;
-}
-.attachment-size {
-  color: var(--muted);
-  white-space: nowrap;
-}
-.attachment-remove {
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 15px;
-  line-height: 1;
-  color: var(--muted);
-  padding: 0 0 0 2px;
-}
-.attachment-remove:hover {
-  color: var(--accent);
-}
-
-/* Status strip: who this quote is for, then a row-by-row account of what the
-   parse did with the enquiry. */
-.parse-summary {
-  padding: 12px 14px;
-  margin-bottom: 14px;
-  background: #fafbfc;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-/* Inside the sidebar this sits in a flex column with its own gap, so the
-   block's own bottom margin would double up the spacing. */
-.enquiry-review-sidebar .parse-summary {
-  margin-bottom: 0;
-}
-.parse-summary-customer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  min-width: 0;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid var(--border);
-}
-.parse-summary-icon {
-  font-size: 16px;
-  line-height: 1;
-}
-.parse-summary-nocustomer {
-  color: var(--warn);
-}
-
-.parse-breakdown-total {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink);
-  margin-bottom: 5px;
-}
-.parse-breakdown-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.parse-breakdown-list li {
-  font-size: 13px;
-  color: var(--muted);
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-/* An en dash rather than a list bullet — reads as a plain summary line, not a
-   nested list inside a card that already has plenty of structure. */
-.parse-breakdown-list li::before {
-  content: "–";
-  color: var(--border-strong);
-}
-/* Only the count carries the colour. Tinting the whole line would give four
-   competing colours in a block that is meant to be scanned in one pass. */
-.parse-breakdown-list .n {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.parse-breakdown-list li.ok .n {
-  color: var(--ok);
-}
-.parse-breakdown-list li.warn .n {
-  color: var(--warn);
-}
-.parse-breakdown-list li.bad .n {
-  color: var(--accent);
-}
-.parse-breakdown-list li.muted .n {
-  color: var(--muted);
-}
-
-/* Sidebar's second card: jump-straight-to-it lists for anything still needing
-   a decision. Two lists (needs a pick / not stocked) rather than one merged
-   list, matching the warn/bad colour split already used for those sections
-   in the main column — the colour is the cross-reference. */
-.sidebar-checklist {
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px 14px;
-}
-.sidebar-checklist-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  margin-bottom: 10px;
-}
-.sidebar-jumplist + .sidebar-jumplist {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-.sidebar-jumplist-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  margin-bottom: 4px;
-}
-.sidebar-jumplist.tone-warn .sidebar-jumplist-label {
-  color: var(--warn);
-}
-.sidebar-jumplist.tone-bad .sidebar-jumplist-label {
-  color: var(--accent);
-}
-.sidebar-jumplist ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.sidebar-jumplist li a {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 6px;
-  margin: 0 -6px;
-  border-radius: 6px;
-  text-decoration: none;
-  color: var(--ink);
-  font-size: 12.5px;
-}
-.sidebar-jumplist li a:hover {
-  background: #f5f6f8;
-}
-.sidebar-jump-raw {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-transform: uppercase;
-}
-.sidebar-jump-qty {
-  flex-shrink: 0;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  font-size: 11.5px;
 }
 
 /* Missing-fields callout: a lead-in line plus a row of chips, not a sentence
@@ -1338,116 +1060,6 @@ button.block {
   padding: 3px 10px;
 }
 
-.parse-sections {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-/* Deliberately NOT a card. These sections already sit inside one, and boxing
-   each of them again produced white-on-white nesting three deep once the
-   sidebar arrived — the thing that made this screen read as busier than the
-   editor or Past Quotes, both of which keep one card and let content flow
-   inside it. What's left is the app's own idiom: the 4px accent bar that
-   `.card h2::before` uses everywhere else, and a heading in the same
-   uppercase/letter-spaced style as every other section title in the app. */
-.result-section {
-  position: relative;
-  padding-left: 14px;
-}
-.result-section::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 3px;
-  bottom: 2px;
-  width: 4px;
-  border-radius: 2px;
-  background: var(--border-strong);
-}
-.result-section.tone-ok::before {
-  background: var(--ok);
-}
-.result-section.tone-warn::before {
-  background: var(--warn);
-}
-.result-section.tone-bad::before {
-  background: var(--accent);
-}
-.result-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.result-section-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-/* Same shape as `.card h2`, but tinted by status. The colour is what makes
-   the three buckets scannable at a glance — it replaced an emoji per heading,
-   which carried the same meaning far more loudly and matched nothing else on
-   the page. */
-.result-section-title h3 {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.7px;
-  color: var(--muted);
-}
-.result-section.tone-ok .result-section-title h3 {
-  color: var(--ok);
-}
-.result-section.tone-warn .result-section-title h3 {
-  color: var(--warn);
-}
-.result-section.tone-bad .result-section-title h3 {
-  color: var(--accent);
-}
-.pill.count-pill {
-  background: #eef1f4;
-  color: var(--muted);
-  font-weight: 700;
-  padding: 1px 9px;
-}
-.result-section-help {
-  margin: 4px 0 10px;
-  font-size: 12.5px;
-  color: var(--muted);
-  line-height: 1.4;
-}
-
-/* One customer line inside a bucket — the raw text, plus whatever decision UI
-   that bucket needs beneath it. */
-.parse-item {
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
-  /* A little breathing room when a sidebar jump-link lands here — otherwise
-     the item sits flush against the viewport's top edge. */
-  scroll-margin-top: 16px;
-}
-.parse-item:first-child {
-  padding-top: 0;
-  border-top: none;
-}
-.parse-item.needs-attention {
-  /* A quiet reminder that this line hasn't been decided yet — no colour
-     shouting, just a slightly firmer left rule than its neighbours. */
-  box-shadow: inset 2px 0 0 0 var(--warn);
-  padding-left: 10px;
-  margin-left: -10px;
-}
-
-.parse-raw {
-  font-size: 14px;
-  margin-bottom: 8px;
-  /* Previews how the line will actually print — descriptions render in caps
-     everywhere else in the quote (.desc-cell), so this should match. */
-  text-transform: uppercase;
-}
-
 .parse-reason {
   font-size: 12px;
   color: var(--muted);
@@ -1458,214 +1070,250 @@ button.block {
   text-transform: none;
 }
 
-.qty-chip {
-  font-size: 12px;
+/* ---------------- Enquiry review ---------------- */
+
+/* Who it's for on the left, how much was read on the right — the two facts the
+   old sidebar opened with, on one line, because neither needed a panel. */
+.review-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #fafbfc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 14px;
+}
+.review-customer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  min-width: 0;
+}
+.review-customer-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+.review-customer-missing {
+  color: var(--warn);
+  font-weight: 600;
+}
+.review-readcount {
+  font-size: 12.5px;
   color: var(--muted);
   white-space: nowrap;
 }
 
-/* Candidate rows — replaces a native <select> whose options were one long,
-   hard-to-scan string. Category, description and price each get their own
-   column, and the chosen row is visibly highlighted rather than hidden inside
-   a closed dropdown. */
-.option-list {
+.review-toolbar {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.review-filters {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
-.option-row {
-  display: flex;
+
+/* A chip carries its bucket's colour at low saturation and only fills in when
+   it's the active filter — so the row of chips reads as a legend for the status
+   column even before anyone clicks one. */
+.review-chip {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 10px;
-  background: #fff;
+  gap: 7px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  border-radius: 999px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.12s, background 0.12s;
-}
-.option-row:hover {
-  border-color: var(--accent-blue);
-  background: #f5f8fc;
-}
-.option-row.selected {
-  border-color: var(--ok);
-  background: #eef7f1;
-}
-.option-check {
-  flex: none;
-  width: 14px;
-  color: var(--ok);
-  font-weight: 700;
-}
-.option-category {
-  flex: none;
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  background: #fff;
   color: var(--muted);
-  background: #eef1f4;
-  border-radius: 5px;
-  padding: 2px 6px;
-  white-space: nowrap;
 }
-.option-desc {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.option-price {
-  flex: none;
-  font-size: 13px;
+.review-chip-count {
   font-weight: 700;
-  color: var(--ink);
   font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.review-chip.active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.review-chip.active .review-chip-count {
+  color: #fff;
+}
+.review-chip.tone-pick.active {
+  background: var(--warn);
+  border-color: var(--warn);
+}
+.review-chip.tone-ready.active {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.review-chip.tone-out.active {
+  background: var(--muted);
+  border-color: var(--muted);
 }
 
-/* Add-as-manual vs leave-out — a two-way toggle rather than two options
-   buried in a dropdown, since one of them is always the effective default. */
-.choice-toggle {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.choice-btn {
-  padding: 6px 12px;
+.review-progress {
   font-size: 12.5px;
-  font-weight: 600;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: #fff;
+  font-weight: 700;
+  color: var(--warn);
+  white-space: nowrap;
+}
+.review-progress.done {
+  color: var(--ok);
+}
+
+.review-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.review-table {
+  font-size: 12.5px;
+}
+.review-table th {
+  background: #fafbfc;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.review-table td {
+  vertical-align: top;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+.review-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.review-col-n {
+  width: 34px;
   color: var(--muted);
-  cursor: pointer;
+  font-variant-numeric: tabular-nums;
 }
-.choice-btn:hover {
-  border-color: var(--accent-blue);
-  color: var(--ink);
+.review-col-status {
+  width: 92px;
 }
-.choice-btn.active {
-  border-color: var(--accent-blue);
-  background: #eaf1fb;
+.review-col-qty {
+  width: 88px;
+  white-space: nowrap;
+}
+.review-col-amount {
+  width: 96px;
+}
+
+/* The status colour runs down the row's left edge rather than tinting the
+   whole row: at twenty rows a full tint turns the table into stripes, while an
+   edge still groups the eye without competing with the text. */
+.review-row {
+  border-left: 3px solid transparent;
+}
+.review-row.outcome-pick {
+  border-left-color: var(--warn);
+  background: #fffdf5;
+}
+.review-row.outcome-ready {
+  border-left-color: var(--ok);
+}
+.review-row.outcome-byhand {
+  border-left-color: var(--accent-blue);
+}
+.review-row.outcome-out {
+  border-left-color: var(--border-strong);
+  color: var(--muted);
+}
+
+/* The customer's own wording. Wrapped rather than truncated — this is the text
+   the rep holds against the original, so hiding half of it defeats the screen. */
+.review-raw {
+  font-weight: 600;
+  line-height: 1.35;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+
+/* Status is a word as well as a colour — nobody should have to have learned
+   the palette, and nobody should be excluded by not seeing it. */
+.outcome-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.outcome-pill.outcome-pick {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.outcome-pill.outcome-ready {
+  background: #e6f4ec;
+  color: var(--ok);
+}
+.outcome-pill.outcome-byhand {
+  background: #e8eefb;
   color: var(--accent-blue);
 }
-
-.substitute-block {
-  margin-top: 10px;
+.outcome-pill.outcome-out {
+  background: #eef1f4;
+  color: var(--muted);
 }
-.substitute-label {
+
+.review-select {
+  font-size: 12.5px;
+  padding: 5px 7px;
+  max-width: 100%;
+}
+/* An undecided line's dropdown is the one control on the screen that still
+   wants something, so it says so rather than looking like every other select. */
+.review-select.undecided {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+  font-weight: 700;
+  color: var(--warn);
+}
+.review-plain {
+  display: inline-block;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.review-note {
   font-size: 11.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   color: var(--muted);
-  margin-bottom: 6px;
+  margin-top: 4px;
+  line-height: 1.35;
+  max-width: 380px;
 }
-
-/* Ready-to-quote as a real table — same conventions as the app's other
-   tables (lines-table/quotes-table): light header, right-aligned numbers. */
-.matched-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.matched-table th {
-  text-align: left;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.review-empty {
+  text-align: center;
   color: var(--muted);
-  font-weight: 700;
-  padding: 0 0 6px;
-  border-bottom: 1px solid var(--border);
+  padding: 22px 0;
 }
-.matched-table th.num,
-.matched-table td.num {
+.review-subtotal-label {
   text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.matched-table td {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-}
-.matched-table tbody tr:last-child td {
-  border-bottom: none;
-}
-.matched-desc {
-  font-size: 13.5px;
-  color: var(--ink);
-}
-.matched-table tfoot td {
-  padding-top: 10px;
-  border-bottom: none;
-  border-top: 2px solid var(--border-strong);
-  font-weight: 700;
-}
-.matched-subtotal-label {
   color: var(--muted);
   font-weight: 600;
-  font-size: 12.5px;
 }
-.matched-subtotal-value {
-  color: var(--ink);
-}
-
-/* Skipped items — kept as a native disclosure (rarely opened) but restyled so
-   it doesn't look like the odd one out next to the other sections. */
-/* The one section that keeps a tinted panel: it is closed by default and
-   deliberately the quietest thing on the page, so it reads as a footnote to
-   the three real buckets rather than a fourth one competing with them. */
-.parse-ignored {
-  padding: 10px 12px;
-  background: #fafbfc;
-  border-radius: 8px;
-}
-.parse-ignored::before {
-  display: none; /* no accent bar — this isn't a decision the rep has to make */
-}
-.parse-ignored summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  list-style: none;
-}
-.parse-ignored summary h3 {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.7px;
-  color: var(--muted);
-}
-.parse-ignored summary::-webkit-details-marker {
-  display: none;
-}
-.ignored-list {
-  margin: 10px 0 0;
-  padding-left: 18px;
-  color: var(--muted);
-  font-size: 13px;
+.review-subtotal-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Pinned to the bottom of the viewport while scrolling a long enquiry, the
    same mechanic as .app-header at the top — so the primary action is never a
-   long scroll away. */
-.parse-actions {
+   long scroll away, and neither is the sentence saying what it will do. */
+.review-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
-  margin: 16px -18px -18px;
+  margin: 14px -18px -18px;
   padding: 14px 18px;
   position: sticky;
   bottom: 0;
@@ -1674,10 +1322,29 @@ button.block {
   border-radius: 0 0 12px 12px;
   box-shadow: 0 -6px 16px rgba(15, 30, 50, 0.06);
 }
-.unanswered-note {
-  color: var(--warn);
+.review-actions-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.review-consequence {
   font-size: 12.5px;
+  color: var(--muted);
   font-weight: 600;
+  text-align: right;
+}
+.review-consequence.has-undecided {
+  color: var(--warn);
+}
+
+@media (max-width: 860px) {
+  .review-actions {
+    justify-content: flex-start;
+  }
+  .review-consequence {
+    text-align: left;
+  }
 }
 
 /* ---------------- Discount panel ---------------- */
