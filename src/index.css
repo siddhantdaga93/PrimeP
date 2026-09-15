@@ -1039,27 +1039,6 @@ button.block {
   max-width: 1180px;
 }
 
-/* Missing-fields callout: a lead-in line plus a row of chips, not a sentence
-   to parse. */
-.missing-fields-banner {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.missing-fields-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.missing-fields-banner .pill.bad {
-  background: #fdeaea;
-  color: var(--accent);
-  font-weight: 700;
-  padding: 3px 10px;
-}
-
 .parse-reason {
   font-size: 12px;
   color: var(--muted);
@@ -1072,110 +1051,145 @@ button.block {
 
 /* ---------------- Enquiry review ---------------- */
 
-/* Who it's for on the left, how much was read on the right — the two facts the
-   old sidebar opened with, on one line, because neither needed a panel. */
-.review-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px 14px;
-  background: #fafbfc;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+/* Customer (75%) beside the enquiry's status (25%). Stretched to equal height
+   so the two read as one band rather than two unrelated cards. */
+.review-top {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr);
+  gap: 14px;
+  align-items: stretch;
   margin-bottom: 14px;
 }
-.review-customer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
+@media (max-width: 860px) {
+  .review-top {
+    grid-template-columns: 1fr;
+  }
+}
+.review-box {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fafbfc;
+  padding: 12px 14px;
   min-width: 0;
 }
-.review-customer-icon {
-  font-size: 16px;
-  line-height: 1;
+.review-box-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  margin-bottom: 10px;
 }
-.review-customer-missing {
-  color: var(--warn);
+
+.review-customer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+}
+@media (max-width: 620px) {
+  .review-customer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.review-field.wide {
+  grid-column: 1 / -1;
+}
+.review-field dt {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.review-field dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* Optional and absent: present but quiet, so the grid keeps its shape. */
+.review-field dd.empty {
+  color: #a7b1ba;
+  font-weight: 400;
+}
+/* Required and absent: the thing the old yellow banner said, said in place. */
+.review-field dd.missing {
+  color: var(--accent);
   font-weight: 600;
 }
-.review-readcount {
-  font-size: 12.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
 
-.review-toolbar {
+.review-status-box {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 12px;
+  flex-direction: column;
+  gap: 8px;
 }
-.review-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-/* A chip carries its bucket's colour at low saturation and only fills in when
-   it's the active filter — so the row of chips reads as a legend for the status
-   column even before anyone clicks one. */
-.review-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 11px;
-  font-size: 12.5px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: #fff;
-  color: var(--muted);
-}
-.review-chip-count {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-.review-chip.active {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: #fff;
-}
-.review-chip.active .review-chip-count {
-  color: #fff;
-}
-.review-chip.tone-pick.active,
-.review-chip.tone-confirm.active {
-  background: var(--warn);
-  border-color: var(--warn);
-}
-.review-chip.tone-ready.active {
-  background: var(--ok);
-  border-color: var(--ok);
-}
-.review-chip.tone-out.active {
-  background: var(--muted);
-  border-color: var(--muted);
-}
-
-.review-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+.review-status-box .review-box-title {
+  margin-bottom: 0;
 }
 .review-progress {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--warn);
-  white-space: nowrap;
 }
 .review-progress.done {
   color: var(--ok);
+}
+.review-status-list {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* Each count is also its filter. Styled as a list row, not a button, until
+   hovered or active — it should read as a summary first. */
+.review-status-item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+.review-status-item:hover:not(:disabled) {
+  background: #fff;
+  box-shadow: none;
+  border-color: var(--border);
+}
+.review-status-item.active {
+  background: #fff;
+  border-color: var(--border);
+}
+.review-status-item.tone-pick,
+.review-status-item.tone-confirm {
+  border-left-color: var(--warn);
+}
+.review-status-item.tone-ready {
+  border-left-color: var(--ok);
+}
+.review-status-item.tone-byhand {
+  border-left-color: var(--accent-blue);
+}
+.review-status-item.tone-out {
+  border-left-color: var(--border-strong);
+}
+.review-status-item.tone-all.active {
+  border-left-color: var(--ink);
+}
+.review-status-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.review-copy-notes {
+  align-self: flex-start;
+  font-size: 12px;
 }
 
 .review-table-wrap {
@@ -1387,12 +1401,14 @@ button.block {
 
 /* Pinned to the bottom of the viewport while scrolling a long enquiry, the
    same mechanic as .app-header at the top — so the primary action is never a
-   long scroll away, and neither is the sentence saying what it will do. */
+   long scroll away. Right-aligned with the primary last, where closing actions
+   sit in a dialog: the eye finishes the table at the right-hand Amount column
+   and the next thing it needs is right there. */
 .review-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
+  gap: 10px;
   flex-wrap: wrap;
   margin: 14px -18px -18px;
   padding: 14px 18px;
@@ -1403,29 +1419,14 @@ button.block {
   border-radius: 0 0 12px 12px;
   box-shadow: 0 -6px 16px rgba(15, 30, 50, 0.06);
 }
-.review-actions-buttons {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
 .review-consequence {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--muted);
   font-weight: 600;
-  text-align: right;
+  line-height: 1.35;
 }
 .review-consequence.has-undecided {
   color: var(--warn);
-}
-
-@media (max-width: 860px) {
-  .review-actions {
-    justify-content: flex-start;
-  }
-  .review-consequence {
-    text-align: left;
-  }
 }
 
 /* ---------------- Discount panel ---------------- */

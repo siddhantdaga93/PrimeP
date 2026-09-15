@@ -14,7 +14,7 @@
 import type { PriceRow, LineUnit } from "../data/types";
 import type { ParsedLine, ParsedRequest } from "./parseTypes";
 import { getCategoryConfig } from "../data/categoryConfig";
-import { sizeLabel } from "./catalogueDigest";
+import { digestSizeLabel, sizeLabel } from "./catalogueDigest";
 
 export type Resolution =
   | {
@@ -108,18 +108,33 @@ function filterByFamily(rows: PriceRow[], family: string): PriceRow[] {
   return rows.filter((r) => matchesFamily(r, family));
 }
 
+/**
+ * Every number that identifies a row's size — its label plus, for ID-sized
+ * products (DWC, casing), the outer diameter, so "ID 38 OD 50" is recognised
+ * as the single 38/50 pipe rather than as two sizes neither of which fits.
+ */
+function rowSizeNumbers(row: PriceRow): number[] {
+  const nums = sizeNumbers(sizeLabel(row));
+  if (row.odMM && row.odMM > 0 && !nums.includes(row.odMM)) nums.push(row.odMM);
+  return nums.sort((a, b) => a - b);
+}
+
 /** Narrow rows down by size, strictest tier that still yields something. */
 function filterBySize(rows: PriceRow[], size: string): PriceRow[] {
-  const exact = rows.filter((r) => norm(sizeLabel(r)) === norm(size));
+  // The model may copy the ID label ("38mm") or the digest's full label with
+  // the OD ("38mm · OD 50mm"); both are exact.
+  const exact = rows.filter(
+    (r) => norm(sizeLabel(r)) === norm(size) || norm(digestSizeLabel(r)) === norm(size)
+  );
   if (exact.length > 0) return exact;
 
   const wanted = sizeNumbers(size);
   if (wanted.length === 0) return [];
 
-  const equal = rows.filter((r) => sameNumbers(sizeNumbers(sizeLabel(r)), wanted));
+  const equal = rows.filter((r) => sameNumbers(rowSizeNumbers(r), wanted));
   if (equal.length > 0) return equal;
 
-  const subset = rows.filter((r) => isSubset(wanted, sizeNumbers(sizeLabel(r))));
+  const subset = rows.filter((r) => isSubset(wanted, rowSizeNumbers(r)));
   return subset;
 }
 
@@ -146,13 +161,41 @@ function nearestRows(rows: PriceRow[], line: ParsedLine): PriceRow[] {
 export function resolveLine(line: ParsedLine, prices: PriceRow[]): Resolution {
   const notes: string[] = [];
 
+  // 0. Nothing to go on. With neither a category nor a product family the
+  //    steps below would "narrow" the whole catalogue down to its first dozen
+  //    rows and offer them as candidates — which is how an enquiry for DWC pipe
+  //    got a dropdown of HDPE pressure pipes. Those are not near-misses; they
+  //    are catalogue order. Say plainly that the product wasn't identified, and
+  //    carry the model's own explanation so the rep sees why.
+  if (!line.category && !line.productFamily) {
+    return {
+      status: "unavailable",
+      line,
+      reason: line.note
+        ? `couldn't identify the product — ${line.note}`
+        : "couldn't identify the product",
+      nearest: [],
+    };
+  }
+
   // 1. Category. An unknown key means the model invented one — fall back to
   //    searching everything rather than failing outright.
   let rows = prices;
   if (line.category) {
     const inCategory = prices.filter((r) => r.category === line.category);
     if (inCategory.length > 0) rows = inCategory;
-    else notes.push(`unknown category "${line.category}" — searched the whole catalogue`);
+    else if (!line.productFamily) {
+      // An invented category and no family is the same "nothing to go on" as
+      // step 0 — searching everything would only surface catalogue order.
+      return {
+        status: "unavailable",
+        line,
+        reason: line.note
+          ? `couldn't identify the product — ${line.note}`
+          : "couldn't identify the product",
+        nearest: [],
+      };
+    } else notes.push(`unknown category "${line.category}" — searched the whole catalogue`);
   }
   const categoryRows = rows;
 
@@ -219,7 +262,7 @@ export function resolveLine(line: ParsedLine, prices: PriceRow[]): Resolution {
   // near-misses, and presenting them as a shortlist invites a rep to pick one
   // because it was offered. Say so, so the list reads as what it is.
   if (!line.productFamily) {
-    notes.push("couldn't tell which product this is — these are only the first matches");
+    notes.push("no product named — these are only the first matches in this category");
   }
 
   return { status: "ambiguous", line, candidates: rows.slice(0, MAX_CANDIDATES), notes };

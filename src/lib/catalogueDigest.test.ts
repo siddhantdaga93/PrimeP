@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { loadSeed } from "../data/sheet";
 import {
   buildCatalogueDigest,
+  digestSizeLabel,
   summariseCatalogue,
   sizeLabel,
 } from "./catalogueDigest";
@@ -101,5 +102,26 @@ describe("buildCatalogueDigest", () => {
     );
     if (process.env.DUMP_DIGEST) console.log("\n" + digest);
     expect(approxTokens).toBeLessThan(12000);
+  });
+});
+
+describe("outer diameters", () => {
+  it("shows the OD beside the ID for products sold by inner diameter", () => {
+    expect(digestSizeLabel(row({ sizeMM: 38, odMM: 50 }))).toBe("38mm · OD 50mm");
+  });
+
+  it("leaves every other size exactly as it was", () => {
+    expect(digestSizeLabel(row({ sizeMM: 110, sizeInch: '4"' }))).toBe('110mm (4")');
+  });
+
+  it("tells the model ID/OD pairs are one pipe, for every category that has them", () => {
+    const digest = buildCatalogueDigest(prices);
+    expect(digest).toContain("38mm · OD 50mm");
+    for (const cat of ["DWC_ELEC", "DWC_DRAIN", "CASING"]) {
+      const block = digest.split("## ").find((b) => b.startsWith(cat)) ?? "";
+      expect(block).toContain("INNER diameter");
+    }
+    const hdpe = digest.split("## ").find((b) => b.startsWith("HDPE ")) ?? "";
+    expect(hdpe).not.toContain("INNER diameter");
   });
 });

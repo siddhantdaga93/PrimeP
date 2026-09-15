@@ -182,3 +182,52 @@ describe("a whole request", () => {
     expect(s).toEqual({ matched: 1, ambiguous: 1, unavailable: 1, total: 3 });
   });
 });
+
+describe("ID/OD-sized products (DWC, casing)", () => {
+  // A real enquiry: "HDPE DWC PIPE ID 38 M OD 50 MM". The digest used to list
+  // only the ID, so the model read 38 and 50 as two sizes and gave up.
+  const dwc = (size: string) =>
+    resolveLine(line({ raw: "HDPE DWC PIPE ID 38 OD 50", category: "DWC_ELEC", productFamily: "DWC Electrical Pipe", size, qty: 2500, unit: "MTR" }), prices);
+
+  it("matches the ID label the digest tells the model to copy", () => {
+    const r = dwc("38mm");
+    expect(r.status).toBe("matched");
+    if (r.status === "matched") expect(r.row.odMM).toBe(50);
+  });
+
+  it("also matches when the model copies the label with its OD", () => {
+    const r = dwc("38mm · OD 50mm");
+    expect(r.status).toBe("matched");
+    if (r.status === "matched") expect(r.row.sizeMM).toBe(38);
+  });
+
+  it("recognises ID and OD written together as one pipe", () => {
+    const r = dwc("ID 38mm OD 50mm");
+    expect(r.status).toBe("matched");
+    if (r.status === "matched") expect(r.row.sizeMM).toBe(38);
+  });
+
+  it("still picks the 50mm-ID pipe when the customer means 50mm ID", () => {
+    const r = dwc("50mm");
+    expect(r.status).toBe("matched");
+    if (r.status === "matched") expect(r.row.odMM).toBe(63);
+  });
+});
+
+describe("a line the model could not identify", () => {
+  it("is priced by hand with the model's reason, not offered catalogue order", () => {
+    // This produced a dropdown of the first twelve HDPE pressure pipes for a
+    // DWC enquiry — rows that were first in the CSV, not near-misses.
+    const r = resolveLine(line({ raw: "HDPE DWC PIPE ID 38 OD 50", qty: 2500, note: "size not found" }), prices);
+    expect(r.status).toBe("unavailable");
+    if (r.status !== "unavailable") return;
+    expect(r.nearest).toEqual([]);
+    expect(r.reason).toContain("couldn't identify the product");
+    expect(r.reason).toContain("size not found");
+  });
+
+  it("treats an invented category with no product the same way", () => {
+    const r = resolveLine(line({ category: "NOT_A_REAL_CATEGORY", size: "38mm", qty: 1 }), prices);
+    expect(r.status).toBe("unavailable");
+  });
+});

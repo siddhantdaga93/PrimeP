@@ -23,6 +23,22 @@ export function sizeLabel(row: PriceRow): string {
   return mm;
 }
 
+/**
+ * The size as the model should *read* it: the ID-based label plus the outer
+ * diameter, for the few categories that are sold by ID but carry an OD.
+ *
+ * DWC pipes and threaded casing are named by inner diameter ("38mm") while
+ * customers routinely describe them by both ("ID 38 OD 50"). With only the ID
+ * listed, the model read a real enquiry for 38/50 DWC as two different sizes —
+ * "DWC_ELEC has 38mm and 50mm as separate sizes" — and gave up on a product we
+ * make. The OD is appended after a "·" so the model can recognise the pairing
+ * while copying only the part before it into `size`; resolve.ts accepts either.
+ */
+export function digestSizeLabel(row: PriceRow): string {
+  const base = sizeLabel(row);
+  return row.odMM && row.odMM > 0 ? `${base} · OD ${row.odMM}mm` : base;
+}
+
 function distinct(values: string[]): string[] {
   return Array.from(new Set(values.filter((v) => v.trim() !== "")));
 }
@@ -51,6 +67,8 @@ export type CategoryDigest = {
   sizes: string[];
   specs: string[];
   rowCount: number;
+  /** True when this category's sizes are inner diameters with a known OD. */
+  hasOuterDiameter: boolean;
 };
 
 /** Structured per-category summary — the raw material for the text digest. */
@@ -80,9 +98,10 @@ export function summariseCatalogue(prices: PriceRow[]): CategoryDigest[] {
       brand: config?.brand ?? "PPF",
       units: distinct(config?.unitOptions ?? rows.map((r) => r.unit)),
       families: distinct(rows.map((r) => r.productFamily)).sort(),
-      sizes: sortSizes(distinct(rows.map(sizeLabel))),
+      sizes: sortSizes(distinct(rows.map(digestSizeLabel))),
       specs: distinct(rows.map((r) => r.spec)).sort(),
       rowCount: rows.length,
+      hasOuterDiameter: rows.some((r) => (r.odMM ?? 0) > 0),
     });
   }
   return out;
@@ -103,6 +122,12 @@ export function buildCatalogueDigest(prices: PriceRow[]): string {
     );
     lines.push(`items: ${s.families.join(", ")}`);
     lines.push(`sizes: ${s.sizes.join(", ")}`);
+    if (s.hasOuterDiameter) {
+      lines.push(
+        "size note: sizes here are the INNER diameter (ID); the OD after \"·\" is the matching outer diameter. " +
+          "A customer writing ID and OD together (e.g. \"ID 38 OD 50\") means ONE pipe — put only the ID size in `size`, e.g. 38mm."
+      );
+    }
     if (s.specs.length > 0) lines.push(`spec/class: ${s.specs.join(", ")}`);
     lines.push("");
   }

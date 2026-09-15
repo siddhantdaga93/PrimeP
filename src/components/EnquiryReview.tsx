@@ -30,6 +30,11 @@
 //    candidate or substitute is already a human decision and needs nothing
 //    further, but a "ready" line nobody looked at is not ready.
 //
+// The top of the screen is two boxes: everything known about the customer
+// (75%), and the enquiry's status with its counts doubling as table filters
+// (25%). The action bar keeps its buttons on the right, primary last, the way a
+// dialog's closing actions sit — its count is on the button itself.
+//
 // The old right-hand sidebar and the separate Status column are both gone. The
 // sidebar listed the same undecided items the main column already showed —
 // two places to read for one fact. The Status column said, in words, exactly
@@ -42,7 +47,6 @@ import type { ParsedRequest } from "../lib/parseTypes";
 import type { Resolution } from "../lib/resolve";
 import {
   buildReviewRows,
-  consequenceText,
   decisionOptions,
   defaultDecision,
   describeRow,
@@ -57,6 +61,7 @@ import {
 } from "../lib/enquiryReview";
 import { appendParsingNote, formatParsingNotes, loadParsingNotes } from "../lib/parsingNotes";
 import { money } from "../lib/format";
+import { COMPANY_OPTIONS } from "../lib/companies";
 import { netBasic } from "../lib/pricing";
 
 export type Approvals = Record<string, boolean>;
@@ -141,6 +146,28 @@ export default function EnquiryReview({
   );
   const summary = useMemo(() => reviewSummary(outcomes), [outcomes]);
   const attention = summary.pick + summary.confirm;
+  // What "Add to quote" will actually put on the quote: priced lines plus
+  // manual lines to price by hand.
+  const adding = summary.ready + summary.byhand;
+
+  const missingKeys = new Set(missingFields.map((f) => f.key));
+  const c = parsed.customer;
+  const attn = [c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" ");
+  const customerFields: { key: string; label: string; value: string; wide?: boolean }[] = [
+    { key: "name", label: "Name", value: c.name ?? "" },
+    { key: "kindAttn", label: "Kind attn", value: attn },
+    { key: "mobile", label: "Mobile", value: c.mobile ?? "" },
+    { key: "address", label: "Address", value: c.address ?? "", wide: true },
+    { key: "city", label: "City", value: c.city ?? "" },
+    { key: "state", label: "State", value: c.state ?? "" },
+    { key: "pincode", label: "Pincode", value: c.pincode ?? "" },
+    { key: "gst", label: "GST", value: c.gst ?? "" },
+    {
+      key: "company",
+      label: "Quoting as",
+      value: COMPANY_OPTIONS.find((o) => o.key === parsed.company)?.label ?? "",
+    },
+  ];
 
   const subtotal = useMemo(
     () =>
@@ -217,75 +244,72 @@ export default function EnquiryReview({
     <div className="card enquiry-card enquiry-card-review">
       <h2>Check what was understood</h2>
 
-      {missingFields.length > 0 && (
-        <div className="banner warn missing-fields-banner">
-          <span>Still needed before this can be generated:</span>
-          <div className="missing-fields-chips">
-            {missingFields.map((f) => (
-              <span key={f.key} className="pill bad">
-                {f.label}
-              </span>
-            ))}
+      <div className="review-top">
+        {/* Everything the enquiry told us about the customer, in one place. A
+            required field the model couldn't find says so where it would have
+            been, rather than in a separate banner a rep has to cross-reference. */}
+        <section className="review-box review-customer-box">
+          <div className="review-box-title">Customer</div>
+          <dl className="review-customer-grid">
+            {customerFields.map((f) => {
+              const missing = missingKeys.has(f.key);
+              return (
+                <div key={f.key} className={`review-field${f.wide ? " wide" : ""}`}>
+                  <dt>{f.label}</dt>
+                  <dd className={missing ? "missing" : f.value ? "" : "empty"}>
+                    {f.value || (missing ? "Missing — add in the editor" : "—")}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+
+        {/* The state of the enquiry at a glance, and the way to act on it: each
+            count filters the table, so there is one set of numbers on screen
+            rather than a summary here and a row of chips repeating it below. */}
+        <aside className="review-box review-status-box">
+          <div className="review-box-title">
+            {rows.length} line{rows.length === 1 ? "" : "s"} read
           </div>
-        </div>
-      )}
-
-      {/* Who it's for and how much was read, on one line. Everything else the
-          old sidebar carried is either in the table or in the chips below. */}
-      <div className="review-topbar">
-        <div className="review-customer">
-          <span className="review-customer-icon">👤</span>
-          {parsed.customer.name ? (
-            <span>
-              <strong>{parsed.customer.name}</strong>
-              {parsed.customer.city ? `, ${parsed.customer.city}` : ""}
-            </span>
-          ) : (
-            <span className="review-customer-missing">
-              No customer name detected — you'll need to add one
-            </span>
-          )}
-        </div>
-        <div className="review-readcount">
-          {rows.length} line{rows.length === 1 ? "" : "s"} read from this enquiry
-        </div>
-      </div>
-
-      <div className="review-toolbar">
-        <div className="review-filters">
-          {FILTERS.filter((f) => f.key === "all" || counts[f.key] > 0).map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              className={`review-chip tone-${f.key}${filter === f.key ? " active" : ""}`}
-              onClick={() => setFilter(f.key)}
-            >
-              {f.label}
-              <span className="review-chip-count">{counts[f.key]}</span>
-            </button>
-          ))}
-        </div>
-        <div className="review-toolbar-right">
-          {summary.confirm > 0 && (
-            <button type="button" className="ghost btn-sm" onClick={approveAllMatched}>
-              ✓ Approve all {summary.confirm} matched
-            </button>
-          )}
-          {notes.length > 0 && (
-            <button type="button" className="ghost btn-sm" onClick={() => void copyNotes()}>
-              {copiedNotes ? "Copied" : `📋 Copy parsing notes (${notes.length})`}
-            </button>
-          )}
-          {/* The only progress that matters is whether anything is still
-              unanswered, so this says exactly that and then goes green. */}
           <div className={`review-progress${attention === 0 ? " done" : ""}`}>
             {attention === 0
               ? "✓ Every line decided"
-              : `${attention} line${attention === 1 ? "" : "s"} still need${
+              : `${attention} line${attention === 1 ? "" : "s"} need${
                   attention === 1 ? "s" : ""
                 } your attention`}
           </div>
-        </div>
+          <ul className="review-status-list">
+            {FILTERS.filter((f) => f.key === "all" || counts[f.key] > 0).map((f) => (
+              <li key={f.key}>
+                <button
+                  type="button"
+                  className={`review-status-item tone-${f.key}${filter === f.key ? " active" : ""}`}
+                  onClick={() => setFilter(f.key)}
+                  aria-pressed={filter === f.key}
+                >
+                  <span>{f.label}</span>
+                  <span className="review-status-count">{counts[f.key]}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {summary.confirm > 0 && (
+            <button type="button" className="ghost btn-sm block" onClick={approveAllMatched}>
+              ✓ Approve all {summary.confirm} matched
+            </button>
+          )}
+          {attention > 0 && (
+            <div className="review-consequence has-undecided">
+              Lines left undecided or unconfirmed won't be added.
+            </div>
+          )}
+          {notes.length > 0 && (
+            <button type="button" className="link-btn review-copy-notes" onClick={() => void copyNotes()}>
+              {copiedNotes ? "Copied" : `📋 Copy parsing notes (${notes.length})`}
+            </button>
+          )}
+        </aside>
       </div>
 
       <div className="review-table-wrap">
@@ -434,20 +458,23 @@ export default function EnquiryReview({
           hunt for the button — or, more to the point, should never lose sight of
           what pressing it is about to do. */}
       <div className="review-actions">
-        <div className="review-actions-buttons">
-          <button className="primary" onClick={() => onConfirm(decisions, approvals)}>
-            Add to quote →
-          </button>
-          <button className="ghost" onClick={onBack}>
-            ← Back to the enquiry
-          </button>
-          <button className="ghost" onClick={onCancel}>
-            Cancel
-          </button>
-        </div>
-        <div className={`review-consequence${attention > 0 ? " has-undecided" : ""}`}>
-          {consequenceText(summary)}
-        </div>
+        <button className="ghost" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="ghost" onClick={onBack}>
+          ← Back to the enquiry
+        </button>
+        {/* The count lives on the button itself: the consequence of pressing
+            it stays at the point of decision without a sentence beside it. */}
+        <button
+          className="primary"
+          disabled={adding === 0}
+          onClick={() => onConfirm(decisions, approvals)}
+        >
+          {adding === 0
+            ? "Nothing to add yet"
+            : `Add ${adding} line${adding === 1 ? "" : "s"} to quote →`}
+        </button>
       </div>
     </div>
   );
