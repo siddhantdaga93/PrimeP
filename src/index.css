@@ -661,8 +661,18 @@ button.block {
   cursor: pointer;
   border-radius: 5px;
 }
-.password-peek:hover {
+.password-peek:hover:not(:disabled) {
   background: rgba(16, 66, 138, 0.09);
+  /* The generic button:hover lift shadow reads as the control popping out of
+     the field it sits inside. */
+  box-shadow: none;
+}
+/* The generic button:active press is transform: translateY(1px), which
+   REPLACES the translateY(-50%) that centres this button in the field — so a
+   click dropped it by half its own height. Keep the centring and add the same
+   1px press on top of it. */
+.password-peek:active:not(:disabled) {
+  transform: translateY(calc(-50% + 1px));
 }
 /* Overrides the generic button:focus-visible (2px outline, 2px offset) below —
    that ring is sized for a normal button with room around it. This one sits
@@ -809,7 +819,9 @@ button.block {
   align-items: center;
   gap: 6px;
   height: 30px;
-  padding: 0 22px 0 12px;
+  /* 28px right: the value is right-aligned against the arrow now, and 22px
+     left it touching the chevron. */
+  padding: 0 28px 0 12px;
   background: #fff;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
@@ -850,6 +862,13 @@ button.block {
   /* No focus ring of its own — .filter-chip:focus-within draws it on the
      whole pill instead, so focus reads as "this filter" not "this box". */
   outline: none;
+  /* Label left, value right, against the arrow: a native select sizes itself
+     to its longest option, so a short value like "All" otherwise sits at the
+     far left of a wide chip with a gap before the arrow. text-align-last is
+     what actually right-aligns a select's displayed value in Chromium. */
+  flex: 1;
+  text-align: right;
+  text-align-last: right;
 }
 /* The select's own arrow is gone (appearance: none above); this stands in for
    it without blocking clicks on the select beneath. */
