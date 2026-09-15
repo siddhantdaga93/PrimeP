@@ -1058,6 +1058,107 @@ button.block {
   max-width: 1180px;
 }
 
+/* ---------------- Enquiry input ---------------- */
+
+/* Restored verbatim: these were deleted by mistake along with the old review
+   screen's styles, which shared a block with them — leaving the drop zone as
+   bare text. */
+.enquiry-intro {
+  color: var(--muted);
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  max-width: 68ch;
+}
+/* Enquiries are pasted as rough columns (item / unit / qty). A tabular-figure
+   monospace keeps those columns aligned so a 70-line RFQ stays readable while
+   the rep skims it — the same reason the printed quote uses tabular numerals. */
+.enquiry-input {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  tab-size: 4;
+}
+.dropzone {
+  margin-top: 14px;
+  border: 2px dashed var(--border-strong);
+  border-radius: 10px;
+  padding: 22px;
+  text-align: center;
+  cursor: pointer;
+  background: #fafbfc;
+  transition: border-color 0.15s, background 0.15s;
+}
+.dropzone:hover {
+  border-color: var(--accent-blue);
+  background: #f5f8fc;
+}
+.dropzone.dragging {
+  border-color: var(--accent-blue);
+  background: #eaf1fb;
+}
+.dropzone.disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.dropzone-icon {
+  font-size: 26px;
+  margin-bottom: 6px;
+}
+.dropzone-text {
+  font-size: 14px;
+  color: var(--ink);
+}
+.dropzone-hint {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.attachment-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #eef1f4;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+  max-width: 240px;
+}
+.attachment-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+.attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 130px;
+}
+.attachment-size {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.attachment-remove {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+  padding: 0 0 0 2px;
+}
+.attachment-remove:hover {
+  color: var(--accent);
+}
+
 .parse-reason {
   font-size: 12px;
   color: var(--muted);
