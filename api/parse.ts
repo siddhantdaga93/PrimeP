@@ -16,7 +16,14 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 // invisible from the response (it read as a bare "FUNCTION_INVOCATION_FAILED").
 import { SYSTEM_PROMPT, PARSE_TOOL, PROMPT_VERSION } from "./_prompt.js";
 
-const MODEL = process.env.PARSE_MODEL ?? "claude-haiku-4-5-20251001";
+// Sonnet, not Haiku. Measured on a 10-line enquiry drawn from real RFQs, same
+// prompt (v3) and digest: Haiku scored 24/26 fields on every run, Sonnet 26/26.
+// Haiku ignored an explicit rule in three runs out of three (read "110MM PVC
+// COLLAR 6KG" as PVC pipe), and silently picked a PPR pipe variant — Single
+// Layer or Triple Layer, which price differently — where Sonnet correctly left
+// it for the rep. Cost is ~₹1.7 per such enquiry against ~₹0.7; one wrong line
+// on a quote costs more. PARSE_MODEL still overrides for comparisons.
+const MODEL = process.env.PARSE_MODEL ?? "claude-sonnet-5";
 
 // A 70-line RFQ produces a lot of JSON; leave generous headroom.
 const MAX_TOKENS = 16000;
