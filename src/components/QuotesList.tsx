@@ -6,11 +6,14 @@ import {
   listQuotes,
   setQuoteStatus,
   deleteQuote,
+  loadQuote,
   type QuoteStatus,
   type QuoteSummary,
 } from "../lib/quotesRepo";
 import { COMPANY_OPTIONS } from "../lib/companies";
 import { money } from "../lib/format";
+import { quoteDocument, downloadFileName, type QuoteDocument } from "../lib/quoteDocument";
+import QuotePrintBatch from "./QuotePrintBatch";
 import {
   applyQuoteFilters,
   activeFilterCount,
@@ -63,6 +66,10 @@ export default function QuotesList({
   }));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  /** Ticked quotes, by id. Survives filtering, but only what's on screen downloads. */
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [preparing, setPreparing] = useState(false);
+  const [batch, setBatch] = useState<{ docs: QuoteDocument[]; title: string } | null>(null);
 
   /** Change one filter, leaving the rest alone. */
   function setFilter<K extends keyof QuoteFilters>(key: K, value: QuoteFilters[K]) {
@@ -93,6 +100,52 @@ export default function QuotesList({
   // dropdown that chose them.
   const customers = useMemo(() => distinctCustomers(rows), [rows]);
   const activeCount = activeFilterCount(filters);
+
+  // What Download acts on: ticked AND visible. A quote ticked and then hidden by
+  // a filter would otherwise land in the PDF without the rep being able to see
+  // that it's selected.
+  const chosen = useMemo(() => visible.filter((r) => selected.has(r.id)), [visible, selected]);
+  const allVisibleChosen = visible.length > 0 && chosen.length === visible.length;
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllVisible() {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const r of visible) {
+        if (allVisibleChosen) next.delete(r.id);
+        else next.add(r.id);
+      }
+      return next;
+    });
+  }
+
+  async function download() {
+    if (chosen.length === 0) return;
+    setPreparing(true);
+    setError("");
+    try {
+      // The list only holds summaries; the lines and terms have to be fetched.
+      const loaded = await Promise.all(chosen.map((r) => loadQuote(r.id)));
+      setBatch({
+        docs: loaded.map((l) => quoteDocument(l.quote)),
+        title: downloadFileName(chosen),
+      });
+    } catch (err) {
+      setError(
+        `Couldn't prepare the download: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setPreparing(false);
+    }
+  }
 
   async function changeStatus(id: string, status: QuoteStatus) {
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
@@ -143,6 +196,22 @@ export default function QuotesList({
           </div>
           <button className="ghost" onClick={() => void refresh()}>
             Search
+          </button>
+          <button
+            className="primary quotes-download"
+            onClick={() => void download()}
+            disabled={chosen.length === 0 || preparing || batch !== null}
+            title={
+              chosen.length === 0
+                ? "Tick quotes in the list to download them"
+                : "Opens the print dialog — choose Save as PDF"
+            }
+          >
+            {preparing
+              ? "Preparing…"
+              : chosen.length === 0
+                ? "⬇ Download"
+                : `⬇ Download ${chosen.length}`}
           </button>
         </div>
       </div>
@@ -296,6 +365,17 @@ export default function QuotesList({
           <table className="lines-table quotes-table">
             <thead>
               <tr>
+                <th className="quote-pick">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all quotes shown"
+                    checked={allVisibleChosen}
+                    ref={(el) => {
+                      if (el) el.indeterminate = chosen.length > 0 && !allVisibleChosen;
+                    }}
+                    onChange={toggleAllVisible}
+                  />
+                </th>
                 <th>Quote no.</th>
                 <th>Date</th>
                 <th>Customer</th>
@@ -310,7 +390,15 @@ export default function QuotesList({
             </thead>
             <tbody>
               {visible.map((row) => (
-                <tr key={row.id}>
+                <tr key={row.id} className={selected.has(row.id) ? "is-selected" : undefined}>
+                  <td className="quote-pick">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${row.quoteNumber || "quote"}`}
+                      checked={selected.has(row.id)}
+                      onChange={() => toggle(row.id)}
+                    />
+                  </td>
                   <td className="quote-no">{row.quoteNumber || "—"}</td>
                   <td>{formatDate(row.createdAt)}</td>
                   <td>
@@ -354,6 +442,10 @@ export default function QuotesList({
             </tbody>
           </table>
         </div>
+      )}
+
+      {batch && (
+        <QuotePrintBatch docs={batch.docs} title={batch.title} onDone={() => setBatch(null)} />
       )}
 
       {/* No "back" button here on purpose — it lives in the header, in the same

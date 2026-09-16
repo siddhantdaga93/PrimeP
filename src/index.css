@@ -909,6 +909,25 @@ button.block {
 .quotes-table .muted {
   color: var(--muted);
 }
+.quotes-table .quote-pick {
+  width: 32px;
+  padding-right: 0;
+}
+.quotes-table .quote-pick input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.quotes-table tr.is-selected td {
+  background: #fdf3f3;
+}
+.quotes-download {
+  white-space: nowrap;
+  min-width: 118px;
+}
 .quote-actions {
   display: flex;
   gap: 4px;
@@ -1966,7 +1985,22 @@ td.q-note-cell {
   word-break: break-word;
 }
 
+/* Quotes downloaded from the archive (QuotePrintBatch). Never on screen — it
+   exists only for the print dialog, which is where the PDF is saved. */
+.print-batch {
+  display: none;
+}
+
 @media print {
+  body.printing-batch #root {
+    display: none !important;
+  }
+  body.printing-batch .print-batch {
+    display: block;
+  }
+  .print-batch-item + .print-batch-item {
+    break-before: page;
+  }
   .no-print {
     display: none !important;
   }
