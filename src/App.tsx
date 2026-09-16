@@ -241,6 +241,23 @@ export default function App() {
     if (signedIn) refreshCatalogue();
   }, [signedIn, refreshCatalogue]);
 
+  // While stuck on fallback prices, keep trying quietly — on returning to the
+  // tab and once a minute — so a blip that outlasts loadCatalogue's own retries
+  // still clears the banner without anyone having to notice it and click Retry.
+  const onFallback = load.source === "cache" || (load.source === "seed" && Boolean(load.error));
+  useEffect(() => {
+    if (!signedIn || !onFallback) return;
+    const retry = () => {
+      if (document.visibilityState === "visible") refreshCatalogue();
+    };
+    const timer = window.setInterval(retry, 60_000);
+    window.addEventListener("focus", retry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", retry);
+    };
+  }, [signedIn, onFallback, refreshCatalogue]);
+
   // The rep who signs in is the one who signs the quote, so the signatory comes
   // from the login rather than being picked again on every quote. Only fills a
   // blank one — a quote loaded from the archive keeps whoever signed it.

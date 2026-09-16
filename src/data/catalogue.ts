@@ -10,6 +10,7 @@ import type { Config, PriceRow, BaseUnit, PriceUnitBasis } from "./types";
 import { loadSeed } from "./sheet";
 import { supabase, supabaseConfigured } from "../lib/supabase";
 import { DEFAULT_CONFIG_FALLBACK } from "../lib/constants";
+import { CATALOGUE_RETRY_DELAYS_MS, classifyCatalogueError, isTransient } from "../lib/catalogueRetry";
 
 export type CatalogueSource = "supabase" | "cache" | "seed";
 
@@ -179,6 +180,36 @@ async function fetchAllProducts(): Promise<PriceRow[]> {
   return out;
 }
 
+async function fetchLive(): Promise<{ prices: PriceRow[]; config: Config }> {
+  const [prices, configRes] = await Promise.all([
+    fetchProductsWithRetry(),
+    supabase!.from("app_config").select("key,value").order("key").order("sort_order"),
+  ]);
+  if (prices.length === 0) throw new Error("No products returned");
+  if (configRes.error) throw new Error(configRes.error.message);
+  return { prices, config: configFromRows(configRes.data ?? []) };
+}
+
+/**
+ * Ride out failures that clear on their own — above all "JWT issued at future"
+ * straight after sign-in (see catalogueRetry.ts) — before falling back to the
+ * cache. Anything waiting can't fix is rethrown on the first attempt.
+ */
+async function fetchLiveWithRetry(): Promise<{ prices: PriceRow[]; config: Config }> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fetchLive();
+    } catch (err) {
+      const kind = classifyCatalogueError(err instanceof Error ? err.message : String(err));
+      if (!isTransient(kind) || attempt >= CATALOGUE_RETRY_DELAYS_MS.length) throw err;
+      // eslint-disable-next-line no-console
+      console.warn(`[catalogue] ${kind} error, retrying:`, err);
+      if (kind === "expired") await supabase!.auth.refreshSession().catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, CATALOGUE_RETRY_DELAYS_MS[attempt]));
+    }
+  }
+}
+
 /** Supabase -> cache -> bundled CSV. Never throws; the app always gets a catalogue. */
 export async function loadCatalogue(): Promise<CatalogueResult> {
   const seed = loadSeed();
@@ -200,14 +231,7 @@ export async function loadCatalogue(): Promise<CatalogueResult> {
       return { prices: seed.prices, config: seed.config, source: "seed" };
     }
 
-    const [prices, configRes] = await Promise.all([
-      fetchProductsWithRetry(),
-      supabase.from("app_config").select("key,value").order("key").order("sort_order"),
-    ]);
-    if (prices.length === 0) throw new Error("No products returned");
-    if (configRes.error) throw new Error(configRes.error.message);
-
-    const config = configFromRows(configRes.data ?? []);
+    const { prices, config } = await fetchLiveWithRetry();
     writeCache(prices);
     return {
       prices,
