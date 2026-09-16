@@ -20,13 +20,15 @@
 import * as v1 from "./_prompts/v1.js";
 import * as v2 from "./_prompts/v2.js";
 import * as v3 from "./_prompts/v3.js";
+import * as v4 from "./_prompts/v4.js";
+import * as v5 from "./_prompts/v5.js";
 
 type PromptVersion = { SYSTEM_PROMPT: string; PARSE_TOOL: typeof v2.PARSE_TOOL };
 
-const VERSIONS: Record<string, PromptVersion> = { v1, v2, v3 };
+const VERSIONS: Record<string, PromptVersion> = { v1, v2, v3, v4, v5 };
 
 /** The version used when PARSE_PROMPT_VERSION is unset or unrecognised. */
-export const DEFAULT_PROMPT_VERSION = "v3";
+export const DEFAULT_PROMPT_VERSION = "v5";
 
 const requested = (process.env.PARSE_PROMPT_VERSION ?? "").trim();
 // An unrecognised value falls back rather than throwing: a typo in a dashboard

@@ -52,6 +52,42 @@ function bad(res: VercelResponse, status: number, message: string) {
   return res.status(status).json({ error: message });
 }
 
+/**
+ * Make the model's tool output safe to hand to the client, or reject it.
+ *
+ * A tool schema is a strong constraint, not a guarantee: Haiku has been seen
+ * returning `lines` as a JSON *string* rather than an array. The browser then
+ * calls .map on a string, throws inside the parse screen, and the rep is left
+ * looking at a dead page with no idea why. One parse attempt fixes the case
+ * seen; anything still not an array is refused here, where the message can say
+ * what happened and the rep can simply press the button again.
+ */
+export function repairResult(input: unknown): Record<string, unknown> | null {
+  if (typeof input !== "object" || input === null) return null;
+  const out = { ...(input as Record<string, unknown>) };
+
+  for (const key of ["lines", "ignored"]) {
+    const value = out[key];
+    if (value === undefined || Array.isArray(value)) continue;
+    if (typeof value === "string") {
+      try {
+        const parsed: unknown = JSON.parse(value);
+        if (Array.isArray(parsed)) {
+          out[key] = parsed;
+          continue;
+        }
+      } catch {
+        /* falls through to the rejection below */
+      }
+    }
+    if (key === "lines") return null;
+    delete out[key]; // a broken `ignored` costs nothing; drop it and carry on
+  }
+
+  if (!Array.isArray(out.lines)) return null;
+  return out;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return bad(res, 405, "Use POST");
 
@@ -144,8 +180,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return bad(res, 502, "The model did not return a structured result. Try again.");
     }
 
+    const result = repairResult(toolUse.input);
+    if (!result) {
+      return bad(res, 502, "The model returned a malformed result. Try again.");
+    }
+
     return res.status(200).json({
-      result: toolUse.input,
+      result,
       // Which prompt and model actually produced this. Reported on every
       // response rather than only in logs: comparing two prompt versions is
       // pointless if you can't tell which one you were looking at, and a
