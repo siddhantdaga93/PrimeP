@@ -102,18 +102,29 @@ export function defaultDescription(row: PriceRow): string {
   // self-contained regardless of its section, e.g. "PPR PIPE TRIPLE LAYER 32MM
   // PN16", "BLIND FLANGE 32MM" — this matches that.
   const bits: string[] = [row.productFamily];
-  if (row.sizeMM > 0) {
+  if (row.category === "DWC_DRAIN") {
+    // Sold by inner diameter — "ID" makes that explicit on the line, same as
+    // the picker already labels it. OD stays reference-only here; only
+    // DWC_ELEC's conduit PO needs both dimensions on the line itself.
+    if (row.sizeMM > 0) bits.push("ID", `${row.sizeMM}MM`);
+  } else if (row.category === "DWC_ELEC") {
+    if (row.sizeMM > 0) bits.push("ID", `${row.sizeMM}MM`);
+    if (row.odMM) bits.push("OD", `${row.odMM}MM`);
+  } else if (row.sizeMM > 0) {
     bits.push(`${row.sizeMM}MM`);
     if (row.sizeInch) bits.push(`(${row.sizeInch})`);
   } else if (row.sizeInch) {
     bits.push(row.sizeInch);
   }
   if (row.spec) bits.push(row.spec);
-  // Colour only ever prints for the two categories where it's a real pick
-  // (PPR, PPR_FITTING — see categoryConfig.ts) — everywhere else Joint is
+  // Colour only ever prints for the categories where it's a real pick (PPR,
+  // PPR_FITTING, HDPE_PLB — see categoryConfig.ts) — everywhere else Joint is
   // either blank or a fixed reference value (e.g. MDPE_SADDLE's constant
   // "BLUE") that's shown separately, never folded into the description.
-  if (row.joint && (row.category === "PPR" || row.category === "PPR_FITTING")) {
+  if (
+    row.joint &&
+    (row.category === "PPR" || row.category === "PPR_FITTING" || row.category === "HDPE_PLB")
+  ) {
     bits.push(row.joint);
   }
   // The standard reference (e.g. "IS 4985") always comes last. The column

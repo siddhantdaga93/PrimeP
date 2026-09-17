@@ -158,7 +158,37 @@ describe("totals", () => {
   });
 });
 
-describe("edge-case helpers", () => {
+describe("every rounding favours the seller (rounds up, never to nearest)", () => {
+  it("round2 rounds up a fraction Math.round would have rounded down", () => {
+    // 100.001 is nowhere near the next paisa — round-to-nearest would drop
+    // it to 100.00. House rule: it goes out at 100.01.
+    expect(round2(100.001)).toBe(100.01);
+    expect(round2(100.009)).toBe(100.01);
+    // A genuinely exact figure is never bumped up a paisa it isn't owed.
+    expect(round2(100)).toBe(100);
+    expect(round2(0)).toBe(0);
+  });
+
+  it("netBasic rounds up a fraction Math.round would have rounded down", () => {
+    // raw = 10001 * 1 * (1 - 0.99) = 100.01 — round-to-nearest gives 100;
+    // the house rule rounds up, to 101.
+    expect(netBasic(10001, "MTR", 99, "PER_METER")).toBe(101);
+    // A genuinely whole raw price is never bumped up a rupee it isn't owed.
+    expect(netBasic(1001, "MTR", 0, "PER_METER")).toBe(1001);
+  });
+
+  it("the grand total rounds up, never down, however small the remainder", () => {
+    // listPrice 100.02 -> netBasic ceils the per-unit price to 101 first (its
+    // own rounding step), then +9%+9% GST on 101 lands at 119.18 before the
+    // final rounding — a remainder round-to-nearest would floor to 119. The
+    // house rule takes the whole rupee above instead.
+    const items = [line({ listPrice: 100.02, unit: "NOS", priceUnitBasis: "PER_PIECE", qty: 1 })];
+    const t = computeTotals(items);
+    expect(t.afterDiscount + t.cgst + t.sgst).toBe(119.18);
+    expect(t.grandTotal).toBe(120);
+    expect(t.grandTotal).toBeGreaterThan(Math.round(t.afterDiscount + t.cgst + t.sgst));
+  });
+
   it("netBasic rounds per-unit BEFORE multiplying by qty", () => {
     // 345*6*0.55 = 1138.5 -> 1139, then *50 = 56950 (not 56925)
     expect(netBasic(345, "LENGTH", 45)).toBe(1139);

@@ -4,9 +4,29 @@
 import type { LineItem, PriceUnitBasis } from "../data/types";
 import { CGST_RATE, SGST_RATE } from "./constants";
 
-/** Round to 2 decimal places (for money totals). */
+/**
+ * Ceiling, but immune to floating-point noise: a value that is genuinely a
+ * whole number (or a whole hundredth, once scaled) can come out of prior
+ * arithmetic as e.g. 20.000000018626451492 instead of 20 — plain Math.ceil
+ * would then invent an extra rupee/paisa nobody is actually owed. Snapping to
+ * 12 significant figures first discards noise far below a paisa while
+ * keeping full precision for any figure this app ever prices (into the
+ * crores), and the epsilon after that only has real float error left to
+ * absorb.
+ */
+function ceilClean(n: number): number {
+  // "+ 0" only to turn a -0 result (ceiling a tiny negative-epsilon nudge off
+  // an input of exactly 0) back into a plain 0 — -0 is numerically equal but
+  // fails toEqual() in tests and would print as "-0" if it ever reached JSON.
+  return Math.ceil(Number(n.toPrecision(12)) - 1e-6) + 0;
+}
+
+/**
+ * Round UP to 2 decimal places (for money totals) — house rule: every
+ * rounding in a quote favours the seller, never the customer.
+ */
 export function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  return ceilClean(n * 100) / 100;
 }
 
 // Metres per LENGTH for PER_METER categories, when it differs from the 6m default.
@@ -52,8 +72,9 @@ export function lengthFactor(
 }
 
 /**
- * Net Basic price PER UNIT — rounded to the nearest whole rupee.
- * netBasic = round( listPrice * lengthFactor * (1 - discount/100) )
+ * Net Basic price PER UNIT — rounded UP to the nearest whole rupee (see
+ * round2's comment: every rounding in a quote favours the seller).
+ * netBasic = ceil( listPrice * lengthFactor * (1 - discount/100) )
  * The discount % is internal and never printed.
  */
 export function netBasic(
@@ -64,7 +85,7 @@ export function netBasic(
   category?: string
 ): number {
   const raw = listPrice * lengthFactor(unit, basis, category) * (1 - discountPct / 100);
-  return Math.round(raw);
+  return ceilClean(raw);
 }
 
 /** Line amount = netBasic (rounded first) × qty. */
@@ -105,8 +126,8 @@ export function computeTotals(items: LineItem[], additionalDiscountPct = 0): Tot
   const cgst = round2(afterDiscount * CGST_RATE);
   const sgst = round2(afterDiscount * SGST_RATE);
   const beforeRounding = round2(afterDiscount + cgst + sgst);
-  // Quotes always go out at a whole rupee, with the difference shown.
-  const grandTotal = Math.round(beforeRounding);
+  // Quotes always go out at a whole rupee, rounded up, with the difference shown.
+  const grandTotal = ceilClean(beforeRounding);
   const roundOff = round2(grandTotal - beforeRounding);
   return { subTotal, additionalDiscountPct: pct, afterDiscount, cgst, sgst, roundOff, grandTotal };
 }

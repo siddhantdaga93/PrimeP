@@ -62,6 +62,7 @@ const FIELD_LABEL_OVERRIDES: Record<string, string> = {
   "PPR_FITTING:joint": "Colour",
   "HDPE_PLB:sizeMM": "ID",
   "HDPE_PLB:spec": "Rope",
+  "HDPE_PLB:joint": "Colour",
 };
 
 function fieldLabel(category: string, field: DropdownField): string {
@@ -88,6 +89,10 @@ function distinct<T>(arr: T[]): T[] {
 // since none of them ever populate sizeMM on a sizeInch-keyed row.
 function optionLabel(field: DropdownField, value: string, rowsAtThisLevel: PriceRow[]): string {
   if (field === "sizeMM") {
+    // sizeMM = 0 means there's no size to pick at all (e.g. PPR_FITTING's
+    // "Welding Machine", which sits in a sizeMM-keyed category solely
+    // because everything else in it is) — "0 MM" would read as a real size.
+    if (value === "0") return STD;
     const inches = distinct(
       rowsAtThisLevel.filter((r) => String(r.sizeMM) === value && r.sizeInch).map((r) => r.sizeInch)
     );

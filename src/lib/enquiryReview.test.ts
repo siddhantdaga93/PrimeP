@@ -244,6 +244,75 @@ describe("describeRow", () => {
   it("leaves the standard off PPH, matching the quote", () => {
     expect(describeRow(row({ category: "PPH", standard: "IS 4984" }))).not.toContain("IS 4984");
   });
+
+  it("prints ID (not OD) for DWC_DRAIN — sold by inner diameter", () => {
+    expect(
+      describeRow(
+        row({
+          category: "DWC_DRAIN",
+          productFamily: "DWC Pipe",
+          sizeMM: 170,
+          odMM: 195,
+          sizeInch: "",
+          spec: "SN4",
+          joint: "",
+          standard: "IS 16098",
+        })
+      )
+    ).toBe("DWC Pipe ID 170MM SN4 IS 16098");
+  });
+
+  it("prints both ID and OD for DWC_ELEC — the PO states both", () => {
+    expect(
+      describeRow(
+        row({
+          category: "DWC_ELEC",
+          productFamily: "DWC Electrical Pipe",
+          sizeMM: 38,
+          odMM: 50,
+          sizeInch: "",
+          spec: "",
+          joint: "",
+          standard: "IS 16025 PT 24",
+        })
+      )
+    ).toBe("DWC Electrical Pipe ID 38MM OD 50MM IS 16025 PT 24");
+  });
+
+  it("prints the picked colour for HDPE_PLB", () => {
+    expect(
+      describeRow(
+        row({
+          category: "HDPE_PLB",
+          productFamily: "HDPE PLB Pipe",
+          sizeMM: 33,
+          odMM: 40,
+          sizeInch: "",
+          spec: "Without Rope",
+          joint: "Blue",
+          standard: "",
+        })
+      )
+    ).toBe("HDPE PLB Pipe 33MM Without Rope Blue");
+  });
+
+  it("never prints Joint for a category where it's a fixed reference value", () => {
+    // MDPE_SADDLE's Joint is a constant ("BLUE") shown separately, never
+    // folded into the printed line — unlike PPR/PPR_FITTING/HDPE_PLB.
+    expect(
+      describeRow(
+        row({
+          category: "MDPE_SADDLE",
+          productFamily: "PP Saddle",
+          sizeMM: 0,
+          sizeInch: '110mm x 3/4"',
+          spec: "Brass Thread",
+          joint: "BLUE",
+          standard: "",
+        })
+      )
+    ).not.toContain("BLUE");
+  });
 });
 
 describe("reviewSummary and consequenceText", () => {

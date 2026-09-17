@@ -167,10 +167,13 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   },
   {
     category: "DWC_DRAIN",
-    label: "DWC Drainage Pipe",
+    label: "DWC Pipe",
     group: "DWC",
     // Verified against "DWC PL 01 07 2022.pdf": quoted Rs./mtr only, no length
     // convention. Spec (SN4/SN8) picked first, then ID; OD is reference-only.
+    // Label and productFamily were "DWC Drainage Pipe" — shortened so the
+    // printed description reads "DWC Pipe ID 170MM ...", the wording this
+    // category is actually quoted under.
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["MTR"],
     referenceFields: ["odMM"],
@@ -179,6 +182,8 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     category: "DWC_ELEC",
     label: "DWC Electrical Pipe",
     group: "DWC",
+    // ID and OD both print on the line (defaultDescription special-cases this
+    // category, same as DWC_DRAIN) — a customer's PO for conduit states both.
     dropdowns: ["sizeMM"],
     unitOptions: ["MTR"],
     referenceFields: ["odMM"],
@@ -256,13 +261,12 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     // convention as DWC_DRAIN. Roll length is reference-only, carried in
     // Packet — it varies by size (500m for 26/33mm, 300m for 42mm, 200m for
     // 50mm) so it isn't a constant worth a comment, but it isn't picked on
-    // either. Ships in Orange/Blue/Green per the source, but at one price
-    // across colours, so that's a reference note (Joint) rather than a pick.
-    // Rope is priced (+4/mtr with rope over without), so unlike colour it has
-    // to be a real pick.
-    dropdowns: ["sizeMM", "spec"],
+    // either. Ships in Orange/Blue/Green at one price across colours, but a
+    // rep still has to tell the customer which one they're getting — Colour
+    // is a real pick (like Rope), just not a priced one.
+    dropdowns: ["sizeMM", "spec", "joint"],
     unitOptions: ["MTR"],
-    referenceFields: ["odMM", "packet", "joint"],
+    referenceFields: ["odMM", "packet"],
   },
 
   {
@@ -472,7 +476,6 @@ const REFERENCE_LABELS: Record<ReferenceField, string> = {
 // A few categories repurpose a generic field for something more specific.
 const REFERENCE_LABEL_OVERRIDES: Record<string, string> = {
   "MDPE_SADDLE:joint": "Colour",
-  "HDPE_PLB:joint": "Colours available",
   "HDPE_PLB:packet": "Roll length",
 };
 
