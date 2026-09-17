@@ -24,13 +24,14 @@ type Props = {
 
 const STD = "(standard)";
 
-// Every category needs 1-3 dropdown fields (verified against categoryConfig.ts).
-// Always reserving all 3 slots — blank until a category fills them — means the
-// card is always Category + 3 slots + Unit + Qty = 6 cells = exactly two grid
-// rows, whether or not a category is chosen yet. Without this, the card's
-// height (and everything below it) changed size every time a different
-// category was picked, e.g. jumping from one row to two.
-const MAX_DROPDOWN_SLOTS = 3;
+// Every category needs 1-4 dropdown fields (verified against categoryConfig.ts;
+// PPR is the one category needing all 4, since it adds a Colour pick to its
+// existing Product type/Size/Spec). Always reserving all 4 slots — blank until
+// a category fills them — means the card is always Category + 4 slots + Unit +
+// Qty = 7 cells, whatever category is chosen. Without this, the card's height
+// (and everything below it) changed size every time a different category was
+// picked, e.g. jumping from one row to two.
+const MAX_DROPDOWN_SLOTS = 4;
 
 const DEFAULT_FIELD_LABELS: Record<DropdownField, string> = {
   productFamily: "Product type",
@@ -57,6 +58,10 @@ const FIELD_LABEL_OVERRIDES: Record<string, string> = {
   "SPECTRA_UPVC_FITTING:productFamily": "Item",
   "SPECTRA_SWR_FITTING:productFamily": "Item",
   "SPECTRA_PVC_FITTING:productFamily": "Item",
+  "PPR:joint": "Colour",
+  "PPR_FITTING:joint": "Colour",
+  "HDPE_PLB:sizeMM": "ID",
+  "HDPE_PLB:spec": "Rope",
 };
 
 function fieldLabel(category: string, field: DropdownField): string {
@@ -202,6 +207,12 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
       if (current === undefined) {
         if (options.length === 1) {
           setSelections((prev) => ({ ...prev, [field]: options[0] }));
+        } else if (field === "joint" && options.includes("Green")) {
+          // Colour is the one dropdown with a house-standard default (PPR and
+          // PPR Fitting are Green unless a rep specifically wants Blue) rather
+          // than a single legitimate option — pre-fill it but leave the
+          // select enabled, unlike the single-option case above.
+          setSelections((prev) => ({ ...prev, [field]: "Green" }));
         }
         return;
       }
@@ -313,7 +324,7 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
           card's total height constant (this row's height never changes)
           instead of the card growing/shrinking as different categories are
           picked. */}
-      <div className="grid3" style={{ marginTop: 12 }}>
+      <div className="grid4" style={{ marginTop: 12 }}>
         {Array.from({ length: MAX_DROPDOWN_SLOTS }, (_, index) => {
           const field = dropdowns[index];
           if (!field) {

@@ -96,7 +96,11 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     label: "PPR-C Pipe",
     group: "PPR",
     // Verified against the PPR price list: Rs./mtr only, no length convention.
-    dropdowns: ["productFamily", "sizeMM", "spec"],
+    // Colour is only a real pick for "PPR Thermo FR" (Green/Blue, same
+    // price) — every other family has a single Joint value ("") and the
+    // field auto-selects with nothing to choose, same as any other
+    // single-option dropdown in this app.
+    dropdowns: ["productFamily", "sizeMM", "spec", "joint"],
     unitOptions: ["MTR"],
     referenceFields: [],
   },
@@ -104,7 +108,10 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     category: "PPR_FITTING",
     label: "PPR Fitting",
     group: "PPR",
-    dropdowns: ["productFamily", "sizeMM"],
+    // Colour (Green/Blue, same price on every item) added as a pick across
+    // the whole range rather than per item — the source doesn't call any one
+    // fitting out as colour-restricted.
+    dropdowns: ["productFamily", "sizeMM", "joint"],
     unitOptions: ["NOS"],
     referenceFields: [],
   },
@@ -226,14 +233,36 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   },
   {
     category: "MDPE_SADDLE",
-    label: "PP Service Saddle",
+    label: "PP Saddle",
     group: "MDPE",
-    // Verified against the PP Service Saddle table: Item -> Type (Plastic/Brass) ->
-    // Size. Colour ("BLUE/BLACK") is its own column in the source, constant across
-    // every row — stored in Joint and shown as a reference, not a pickable field.
+    // Verified against "PRIME PP SADDLES PRICE LIST AS ON 01.08.2023": Item ->
+    // Type (Plastic/SS304/Brass Thread) -> Size, each size sold in both 1/2"
+    // and 3/4" thread. Colour ("BLUE") is its own column in the source,
+    // constant across every row — stored in Joint and shown as a reference,
+    // not a pickable field. Replaces the older "PP Service Saddle" list
+    // (Plastic/Brass only, BLUE/BLACK, sizes 40-200mm 1/2" only) outright —
+    // the two lists don't share a size or type in common.
     dropdowns: ["productFamily", "spec", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: ["joint"],
+  },
+  {
+    category: "HDPE_PLB",
+    label: "HDPE PLB Pipe",
+    group: "HDPE",
+    // Verified against the handwritten "HDPE PLB Pipes" price note (rates
+    // given 14.04.2022): the source's own SIZE column is ID/OD, so ID is the
+    // pick (what a rep is actually asked for) and OD is reference-only, same
+    // convention as DWC_DRAIN. Roll length is reference-only, carried in
+    // Packet — it varies by size (500m for 26/33mm, 300m for 42mm, 200m for
+    // 50mm) so it isn't a constant worth a comment, but it isn't picked on
+    // either. Ships in Orange/Blue/Green per the source, but at one price
+    // across colours, so that's a reference note (Joint) rather than a pick.
+    // Rope is priced (+4/mtr with rope over without), so unlike colour it has
+    // to be a real pick.
+    dropdowns: ["sizeMM", "spec"],
+    unitOptions: ["MTR"],
+    referenceFields: ["odMM", "packet", "joint"],
   },
 
   {
@@ -443,6 +472,8 @@ const REFERENCE_LABELS: Record<ReferenceField, string> = {
 // A few categories repurpose a generic field for something more specific.
 const REFERENCE_LABEL_OVERRIDES: Record<string, string> = {
   "MDPE_SADDLE:joint": "Colour",
+  "HDPE_PLB:joint": "Colours available",
+  "HDPE_PLB:packet": "Roll length",
 };
 
 export function referenceLabel(category: string, field: ReferenceField): string {

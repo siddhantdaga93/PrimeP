@@ -109,6 +109,13 @@ export function defaultDescription(row: PriceRow): string {
     bits.push(row.sizeInch);
   }
   if (row.spec) bits.push(row.spec);
+  // Colour only ever prints for the two categories where it's a real pick
+  // (PPR, PPR_FITTING — see categoryConfig.ts) — everywhere else Joint is
+  // either blank or a fixed reference value (e.g. MDPE_SADDLE's constant
+  // "BLUE") that's shown separately, never folded into the description.
+  if (row.joint && (row.category === "PPR" || row.category === "PPR_FITTING")) {
+    bits.push(row.joint);
+  }
   // The standard reference (e.g. "IS 4985") always comes last. The column
   // existed since the initial schema but nothing ever read it until this —
   // deliberately excludes PPH, whose "DIN8077/ISO15494" value predates this

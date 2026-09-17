@@ -72,7 +72,7 @@ These are places where the catalogue text alone is genuinely ambiguous. Handle t
 **1. "PVC Pipe" is the label of two different categories.**
 \`PVC_AGRI\` (our own manufacture) and \`SPECTRA_PVC_PIPE\` (Spectra, traded stock) are both labelled "PVC Pipe". A bare "PVC pipe" does not choose between them. Unless the customer names Spectra or the context makes traded stock clear, **omit \`category\`** and let the rep choose. Never pick one just to fill the field.
 
-**2. "PP Service Saddle" lives under the key \`MDPE_SADDLE\`.**
+**2. "PP Saddle" lives under the key \`MDPE_SADDLE\`.**
 It is the one category whose key does not resemble its label. A customer writing "PP saddle", "service saddle" or "tapping saddle for MDPE" wants \`MDPE_SADDLE\`. Do not route it to \`PP_COMP_FITTING\` on the strength of the letters "PP".
 
 **3. "PP" alone is not a material.**
