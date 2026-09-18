@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 type Props = {
   title: string;
   message: string;
@@ -13,6 +15,15 @@ type Props = {
    */
   busy?: boolean;
   busyLabel?: string;
+  /**
+   * For something a rep should never do on reflex — deleting a quote, say.
+   * When set, the confirm button stays disabled until this exact text is
+   * typed into a field the modal provides, so a habitual double-click through
+   * "OK, OK" (the standard way anyone dismisses a confirm dialog) can't fire
+   * it by accident. Compared exactly, no trimming: a quote number is meant to
+   * be copied off the row it's deleting, not approximated.
+   */
+  typeToConfirm?: string;
 };
 
 export default function ConfirmModal({
@@ -24,7 +35,11 @@ export default function ConfirmModal({
   onCancel,
   busy = false,
   busyLabel = "Working…",
+  typeToConfirm,
 }: Props) {
+  const [typed, setTyped] = useState("");
+  const locked = typeToConfirm !== undefined && typed !== typeToConfirm;
+
   return (
     <div
       className="modal-overlay"
@@ -35,11 +50,31 @@ export default function ConfirmModal({
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>{title}</h3>
         <p>{message}</p>
+        {typeToConfirm !== undefined && (
+          <label className="field" style={{ marginBottom: 16 }}>
+            <span className="cap">
+              Type <strong>{typeToConfirm}</strong> to confirm
+            </span>
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              disabled={busy}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+        )}
         <div className="modal-actions">
           <button className="ghost" onClick={onCancel} disabled={busy}>
             {cancelLabel}
           </button>
-          <button className="primary" onClick={onConfirm} disabled={busy} autoFocus>
+          <button
+            className="primary"
+            onClick={onConfirm}
+            disabled={busy || locked}
+            autoFocus={typeToConfirm === undefined}
+          >
             {busy ? busyLabel : confirmLabel}
           </button>
         </div>

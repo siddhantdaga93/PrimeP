@@ -14,6 +14,7 @@ import { COMPANY_OPTIONS } from "../lib/companies";
 import { money } from "../lib/format";
 import { quoteDocument, downloadFileName, type QuoteDocument } from "../lib/quoteDocument";
 import QuotePrintBatch from "./QuotePrintBatch";
+import ConfirmModal from "./ConfirmModal";
 import {
   applyQuoteFilters,
   activeFilterCount,
@@ -70,6 +71,9 @@ export default function QuotesList({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [preparing, setPreparing] = useState(false);
   const [batch, setBatch] = useState<{ docs: QuoteDocument[]; title: string } | null>(null);
+  /** Set while the delete-confirmation modal is up for this row. */
+  const [confirmDelete, setConfirmDelete] = useState<QuoteSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   /** Change one filter, leaving the rest alone. */
   function setFilter<K extends keyof QuoteFilters>(key: K, value: QuoteFilters[K]) {
@@ -157,14 +161,29 @@ export default function QuotesList({
     }
   }
 
+  /**
+   * Deleting isn't the normal way a quote's life ends — lost, cancelled and
+   * superseded quotes all just sit in the archive with a status, which is why
+   * Revise files a new record rather than overwriting the old one. This is
+   * for a genuine mistake (a test entry, a duplicate save), so it asks for
+   * more than a reflex click: a real modal instead of the browser's own
+   * confirm() — which most people dismiss on muscle memory — and the quote
+   * number typed back in, copied off the row it names, before Delete
+   * unlocks.
+   */
   async function remove(row: QuoteSummary) {
-    const label = `${row.quoteNumber} — ${row.customerName || "no customer"}`;
-    if (!confirm(`Delete ${label}? This can't be undone.`)) return;
+    setDeleting(true);
+    setError("");
     try {
       await deleteQuote(row.id);
       setRows((prev) => prev.filter((r) => r.id !== row.id));
+      setConfirmDelete(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      // Leave the modal up — a rep who just typed the number out shouldn't
+      // have to find the row and start over because of a network blip.
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -439,7 +458,7 @@ export default function QuotesList({
                         className="quote-delete"
                         title="Delete quote"
                         aria-label="Delete quote"
-                        onClick={() => void remove(row)}
+                        onClick={() => setConfirmDelete(row)}
                       >
                         🗑
                       </button>
@@ -454,6 +473,26 @@ export default function QuotesList({
 
       {batch && (
         <QuotePrintBatch docs={batch.docs} title={batch.title} onDone={() => setBatch(null)} />
+      )}
+
+      {confirmDelete && (
+        <ConfirmModal
+          title="Delete this quote?"
+          message={`${confirmDelete.quoteNumber || "This quote"} — ${
+            confirmDelete.customerName || "no customer"
+          } will be permanently deleted. This can't be undone, and it can't be recovered from Past quotes afterwards.`}
+          confirmLabel="Delete permanently"
+          cancelLabel="Cancel"
+          busy={deleting}
+          busyLabel="Deleting…"
+          // A blank Quote No. happens (an early draft, an unnumbered import) —
+          // there's nothing on the row worth typing back exactly in that case,
+          // so it falls back to a fixed word rather than something error-prone
+          // like the full customer name.
+          typeToConfirm={confirmDelete.quoteNumber.trim() || "DELETE"}
+          onConfirm={() => void remove(confirmDelete)}
+          onCancel={() => setConfirmDelete(null)}
+        />
       )}
 
       {/* No "back" button here on purpose — it lives in the header, in the same
