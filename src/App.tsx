@@ -514,19 +514,6 @@ export default function App() {
   }
 
   /**
-   * Opening or duplicating another quote replaces whatever is in the editor.
-   * That's only worth a question when the work there hasn't been generated —
-   * a generated quote is safe in Past quotes already.
-   */
-  function confirmLeavingUnsaved(): boolean {
-    const hasWork = draftHasContent(currentDraft(), makeInitialState(state.config));
-    if (!hasWork || isGenerated) return true;
-    return confirm(
-      "The quote in the editor hasn't been generated, so it isn't saved in Past quotes. Replace it anyway?"
-    );
-  }
-
-  /**
    * Re-issue the archived quote currently on screen.
    *
    * Nothing is written here — this only re-labels the quote and detaches it, so
@@ -591,8 +578,12 @@ export default function App() {
     setMode("edit");
   }
 
-  async function openSavedQuote(id: string, { skipUnsavedCheck = false } = {}) {
-    if (!skipUnsavedCheck && !confirmLeavingUnsaved()) return;
+  /**
+   * Open a saved quote to look at. That's all Open does — no questions asked.
+   * What happens to it next (Edit, Revise, Duplicate) is decided on the
+   * opened quote, and each of those saves it in its own way.
+   */
+  async function openSavedQuote(id: string) {
     setOpening(id);
     setOpenError("");
     try {
@@ -892,8 +883,7 @@ export default function App() {
           onConfirm={() => {
             setConfirmDiscardMine(false);
             setConflict(null);
-            // They've just chosen to discard their version — don't ask again.
-            if (savedQuoteId) void openSavedQuote(savedQuoteId, { skipUnsavedCheck: true });
+            if (savedQuoteId) void openSavedQuote(savedQuoteId);
           }}
           onCancel={() => setConfirmDiscardMine(false)}
         />
