@@ -591,20 +591,6 @@ export default function App() {
     setMode("edit");
   }
 
-  async function duplicateSavedQuote(id: string) {
-    if (!confirmLeavingUnsaved()) return;
-    setOpening(id);
-    setOpenError("");
-    try {
-      const { quote } = await loadQuote(id);
-      startDuplicate(quote);
-    } catch (err) {
-      setOpenError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setOpening(null);
-    }
-  }
-
   async function openSavedQuote(id: string, { skipUnsavedCheck = false } = {}) {
     if (!skipUnsavedCheck && !confirmLeavingUnsaved()) return;
     setOpening(id);
@@ -933,7 +919,6 @@ export default function App() {
           )}
           <QuotesList
             onOpen={(id) => void openSavedQuote(id)}
-            onDuplicate={(id) => void duplicateSavedQuote(id)}
             openingId={opening}
             signatories={state.config.signatories}
             currentRep={rep}

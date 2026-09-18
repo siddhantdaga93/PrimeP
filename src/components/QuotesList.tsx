@@ -28,8 +28,6 @@ import {
 
 type Props = {
   onOpen: (id: string) => void;
-  /** Start a new quote from a copy of this one (opens in the editor). */
-  onDuplicate: (id: string) => void;
   /** Id currently being opened, so that row can show progress and not be double-clicked. */
   openingId?: string | null;
   /** For the rep filter pills — same list the login screen and rep picker use. */
@@ -53,7 +51,6 @@ function companyLabel(key: string): string {
 
 export default function QuotesList({
   onOpen,
-  onDuplicate,
   openingId = null,
   signatories,
   currentRep,
@@ -388,7 +385,7 @@ export default function QuotesList({
                 </th>
                 <th>By</th>
                 <th>Status</th>
-                <th style={{ width: 90 }}></th>
+                <th className="quote-actions" aria-label="Actions"></th>
               </tr>
             </thead>
             <tbody>
@@ -424,29 +421,29 @@ export default function QuotesList({
                       ))}
                     </select>
                   </td>
+                  {/* Just Open here. Edit, Revise and Duplicate live on the opened
+                      quote, where the rep can see what they're acting on. The
+                      flex layout sits on an inner div, not the <td>: a flex
+                      <td> stops being a table cell, so it didn't stretch to the
+                      row's height and its border drifted out of line. */}
                   <td className="quote-actions">
-                    <button
-                      className="ghost btn-sm"
-                      onClick={() => onOpen(row.id)}
-                      disabled={openingId !== null}
-                    >
-                      {openingId === row.id ? "Opening…" : "Open"}
-                    </button>
-                    <button
-                      className="ghost btn-sm"
-                      title="Start a new quote from a copy of this one"
-                      onClick={() => onDuplicate(row.id)}
-                      disabled={openingId !== null}
-                    >
-                      Duplicate
-                    </button>
-                    <button
-                      className="danger"
-                      title="Delete quote"
-                      onClick={() => void remove(row)}
-                    >
-                      🗑
-                    </button>
+                    <div className="quote-actions-inner">
+                      <button
+                        className="quote-open"
+                        onClick={() => onOpen(row.id)}
+                        disabled={openingId !== null}
+                      >
+                        {openingId === row.id ? "Opening…" : "Open"}
+                      </button>
+                      <button
+                        className="quote-delete"
+                        title="Delete quote"
+                        aria-label="Delete quote"
+                        onClick={() => void remove(row)}
+                      >
+                        🗑
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

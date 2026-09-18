@@ -928,11 +928,47 @@ button.block {
   white-space: nowrap;
   min-width: 118px;
 }
-.quote-actions {
-  display: flex;
-  gap: 4px;
-  align-items: center;
+/* Shrink-to-fit, right-aligned: the actions column takes only what its buttons
+   need, so every row's Open lines up at the same place. */
+.quotes-table .quote-actions {
+  width: 1%;
   white-space: nowrap;
+}
+.quote-actions-inner {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+}
+/* A pill, sized to sit level with the status pill beside it. Specificity is
+   one class above the global button:hover/:active rules on purpose. */
+.quotes-table .quote-open {
+  border-radius: 999px;
+  padding: 5px 18px;
+  font-size: 12.5px;
+  min-width: 76px;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  color: var(--ink);
+}
+.quotes-table .quote-open:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #fdf3f3;
+  box-shadow: none;
+}
+.quotes-table .quote-delete {
+  border: none;
+  background: transparent;
+  padding: 5px 6px;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.55;
+}
+.quotes-table .quote-delete:hover:not(:disabled) {
+  background: #fdeaea;
+  box-shadow: none;
+  opacity: 1;
 }
 .status-select {
   width: auto;
