@@ -424,13 +424,21 @@ button.block {
   font-size: 12.5px;
 }
 .lines-table input.qty,
-.lines-table input.disc {
+.lines-table input.disc,
+.lines-table input.markup {
   width: 48px;
   text-align: right;
 }
 .lines-table input.price {
   width: 68px;
   text-align: right;
+}
+/* Green rather than the table's default border — a quiet cue that this
+   column adds to the price while Disc % right next to it takes off, so the
+   two read as opposites at a glance rather than two identical-looking %s. */
+.lines-table input.markup:not(:placeholder-shown) {
+  border-color: var(--ok);
+  color: var(--ok);
 }
 
 /* Drag-and-drop reordering — the handle is what's draggable, not the row, so

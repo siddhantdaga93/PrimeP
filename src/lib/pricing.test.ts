@@ -21,6 +21,7 @@ function line(partial: Partial<LineItem>): LineItem {
     listPrice: 0,
     priceUnitBasis: "PER_LENGTH_6M",
     discountPct: 0,
+    markupPct: 0,
     ...partial,
   };
 }
@@ -155,6 +156,34 @@ describe("totals", () => {
       expect(t.afterDiscount).toBe(t.subTotal);
       expect(t.additionalDiscountPct).toBe(0);
     });
+  });
+});
+
+describe("markup (a line priced from someone else's cost, marked up rather than discounted)", () => {
+  it("adds the percentage on top of list price, not off it", () => {
+    // 600 + 30% = 780, per the worked example this was built from.
+    expect(netBasic(600, "NOS", 0, "PER_PIECE", undefined, 30)).toBe(780);
+  });
+
+  it("composes with lengthFactor the same way discount does", () => {
+    // 100/mtr at the 6m default length, +25% = 100*6*1.25 = 750.
+    expect(netBasic(100, "LENGTH", 0, "PER_LENGTH_6M", undefined, 25)).toBe(750);
+  });
+
+  it("is 0 by default — an existing line's price is unaffected", () => {
+    expect(netBasic(600, "NOS", 0, "PER_PIECE")).toBe(600);
+  });
+
+  it("lineAmount reads markupPct off the line", () => {
+    const marked = line({ listPrice: 600, unit: "NOS", priceUnitBasis: "PER_PIECE", markupPct: 30, qty: 2 });
+    expect(lineAmount(marked)).toBe(1560); // 780 * 2
+  });
+
+  it("composes with discount rather than picking one, if a line ever had both", () => {
+    // Not a state the UI lets a rep reach (quoteReducer keeps the two
+    // mutually exclusive), but the formula itself has to stay well-defined:
+    // 600 * (1 - 0.10) * (1 + 0.30) = 702.
+    expect(netBasic(600, "NOS", 10, "PER_PIECE", undefined, 30)).toBe(702);
   });
 });
 

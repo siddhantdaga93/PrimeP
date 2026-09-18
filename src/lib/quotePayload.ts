@@ -65,6 +65,7 @@ export function toQuotePayload(
       unit: l.unit,
       list_price: l.listPrice,
       discount_pct: l.discountPct,
+      markup_pct: l.markupPct,
       price_unit_basis: l.priceUnitBasis,
       od_mm: l.odMM ?? null,
     })),

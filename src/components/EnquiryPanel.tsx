@@ -4,11 +4,13 @@
 // parse endpoint. The review that follows lives in EnquiryReview.tsx, which is
 // where the screen's real work happens — parsing is never trusted blindly, and
 // a rep confirms every line before anything reaches a customer's quotation.
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { PriceRow, LineItem, LineUnit } from "../data/types";
 import type { ParsedRequest } from "../lib/parseTypes";
 import type { CompanyKey } from "../lib/companies";
-import { parseEnquiry, fileToAttachment, type Attachment } from "../lib/parseClient";
+import { parseEnquiry } from "../lib/parseClient";
+import { useAttachments } from "../lib/useAttachments";
+import AttachmentDropzone from "./AttachmentDropzone";
 import { resolveRequest, type Resolution } from "../lib/resolve";
 import { buildReviewRows, plannedLine, rowOutcome } from "../lib/enquiryReview";
 import EnquiryReview, { type Approvals, type Decisions } from "./EnquiryReview";
@@ -72,30 +74,13 @@ async function withLookedUpCityState(request: ParsedRequest): Promise<ParsedRequ
   };
 }
 
-/** Rough size from the base64 payload — attachments carry no separate size field. */
-function attachmentSize(file: Attachment): string {
-  const bytes = (file.data.length * 3) / 4;
-  if (bytes < 1024) return `${Math.round(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function attachmentIcon(file: Attachment): string {
-  return file.kind === "pdf" ? "📄" : "🖼️";
-}
-
-const ACCEPTED_TYPES = "image/*,application/pdf";
-
 export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
   const [phase, setPhase] = useState<Phase>("input");
   const [input, setInput] = useState("");
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [dragging, setDragging] = useState(false);
-  const [error, setError] = useState("");
+  const attachmentState = useAttachments();
+  const { attachments, error, setError } = attachmentState;
   const [parsed, setParsed] = useState<ParsedRequest | null>(null);
   const [resolutions, setResolutions] = useState<Resolution[]>([]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const dragCounter = useRef(0);
 
   const missingFields = useMemo(() => {
     if (!parsed) return [];
@@ -104,43 +89,6 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
       return !value || !value.trim();
     });
   }, [parsed]);
-
-  async function addFiles(files: FileList | File[] | null) {
-    if (!files) return;
-    const next: Attachment[] = [];
-    for (const file of Array.from(files)) {
-      if (file.type === "application/pdf" || file.type.startsWith("image/")) {
-        next.push(await fileToAttachment(file));
-      } else {
-        setError(`${file.name} isn't an image or PDF. Paste spreadsheet contents as text.`);
-      }
-    }
-    if (next.length > 0) setError("");
-    setAttachments((prev) => [...prev, ...next]);
-  }
-
-  function onDragEnter(e: React.DragEvent) {
-    e.preventDefault();
-    dragCounter.current += 1;
-    if (e.dataTransfer.types.includes("Files")) setDragging(true);
-  }
-  function onDragOver(e: React.DragEvent) {
-    e.preventDefault(); // required for onDrop to fire
-  }
-  function onDragLeave(e: React.DragEvent) {
-    e.preventDefault();
-    dragCounter.current -= 1;
-    if (dragCounter.current <= 0) {
-      dragCounter.current = 0;
-      setDragging(false);
-    }
-  }
-  function onDrop(e: React.DragEvent) {
-    e.preventDefault();
-    dragCounter.current = 0;
-    setDragging(false);
-    void addFiles(e.dataTransfer.files);
-  }
 
   async function runParse() {
     setPhase("parsing");
@@ -231,55 +179,7 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
           />
         </label>
 
-        <div
-          className={`dropzone${dragging ? " dragging" : ""}${busy ? " disabled" : ""}`}
-          onDragEnter={busy ? undefined : onDragEnter}
-          onDragOver={busy ? undefined : onDragOver}
-          onDragLeave={busy ? undefined : onDragLeave}
-          onDrop={busy ? undefined : onDrop}
-          onClick={busy ? undefined : () => fileInputRef.current?.click()}
-          role="button"
-          tabIndex={busy ? -1 : 0}
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={ACCEPTED_TYPES}
-            multiple
-            disabled={busy}
-            style={{ display: "none" }}
-            onChange={(e) => {
-              void addFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <div className="dropzone-icon">📎</div>
-          <div className="dropzone-text">
-            <strong>Drag and drop</strong> a photo or PDF here, or click to browse
-          </div>
-          <div className="dropzone-hint">JPG, PNG or PDF · up to 8MB each</div>
-        </div>
-
-        {attachments.length > 0 && (
-          <div className="attachment-list">
-            {attachments.map((file, i) => (
-              <div className="attachment-chip" key={i}>
-                <span className="attachment-icon">{attachmentIcon(file)}</span>
-                <span className="attachment-name" title={file.name}>
-                  {file.name}
-                </span>
-                <span className="attachment-size">{attachmentSize(file)}</span>
-                <button
-                  className="attachment-remove"
-                  title="Remove"
-                  onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        <AttachmentDropzone state={attachmentState} busy={busy} />
 
         {error && (
           <div className="banner error" style={{ marginTop: 12 }}>

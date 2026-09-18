@@ -189,6 +189,9 @@ export async function loadQuote(id: string): Promise<LoadedQuote> {
     priceUnitBasis: l.price_unit_basis,
     odMM: l.od_mm == null ? undefined : Number(l.od_mm),
     discountPct: Number(l.discount_pct),
+    // Nullish rather than `Number(l.markup_pct)` alone: a quote saved before
+    // this column existed reads back with the field simply absent, not 0.
+    markupPct: Number(l.markup_pct ?? 0),
   }));
 
   const quote: PersistedQuote = {

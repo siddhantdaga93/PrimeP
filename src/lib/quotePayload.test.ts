@@ -57,6 +57,7 @@ describe("toQuotePayload", () => {
           unit: "MTR",
           listPrice: 100,
           discountPct: 0,
+          markupPct: 0,
           priceUnitBasis: hdpe.priceUnitBasis,
           odMM: undefined,
         },
@@ -80,6 +81,7 @@ describe("toQuotePayload", () => {
           unit: "NOS",
           listPrice: 100,
           discountPct: 0,
+          markupPct: 0,
           priceUnitBasis: "PER_PIECE",
         },
       ],
@@ -100,6 +102,7 @@ describe("toQuotePayload", () => {
       unit: "NOS" as const,
       listPrice: 1,
       discountPct: 0,
+      markupPct: 0,
       priceUnitBasis: "PER_PIECE" as const,
     });
     const q: PersistedQuote = { ...blank(), lines: [line("C"), line("A"), line("B")] };

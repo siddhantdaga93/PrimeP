@@ -391,7 +391,16 @@ function ItemRow({
             onCommit={(listPrice) => onUpdateLine!(row.id, { listPrice })}
           />
         ) : (
-          money(netBasic(row.listPrice, row.unit, row.discountPct, row.priceUnitBasis, row.category))
+          money(
+            netBasic(
+              row.listPrice,
+              row.unit,
+              row.discountPct,
+              row.priceUnitBasis,
+              row.category,
+              row.markupPct
+            )
+          )
         )}
       </td>
       <td className="r q-amount-cell">

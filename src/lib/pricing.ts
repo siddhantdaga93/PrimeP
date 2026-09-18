@@ -74,25 +74,44 @@ export function lengthFactor(
 /**
  * Net Basic price PER UNIT — rounded UP to the nearest whole rupee (see
  * round2's comment: every rounding in a quote favours the seller).
- * netBasic = ceil( listPrice * lengthFactor * (1 - discount/100) )
- * The discount % is internal and never printed.
+ * netBasic = ceil( listPrice * lengthFactor * (1 - discount/100) * (1 + markup/100) )
+ * Neither percentage is printed — only the resulting price is.
+ *
+ * `markupPct` is a trailing optional argument, not inserted next to
+ * `discountPct`, so every existing call site (none of which know about
+ * markup) keeps compiling and behaving exactly as before. The two are meant
+ * to be mutually exclusive per line — enforced in quoteReducer.ts, not here —
+ * but the formula composes them rather than picking one, so a line that
+ * somehow had both set would still price correctly instead of silently
+ * dropping one.
  */
 export function netBasic(
   listPrice: number,
   unit: LineItem["unit"],
   discountPct: number,
   basis?: PriceUnitBasis,
-  category?: string
+  category?: string,
+  markupPct = 0
 ): number {
-  const raw = listPrice * lengthFactor(unit, basis, category) * (1 - discountPct / 100);
+  const raw =
+    listPrice *
+    lengthFactor(unit, basis, category) *
+    (1 - discountPct / 100) *
+    (1 + markupPct / 100);
   return ceilClean(raw);
 }
 
 /** Line amount = netBasic (rounded first) × qty. */
 export function lineAmount(item: LineItem): number {
   return (
-    netBasic(item.listPrice, item.unit, item.discountPct, item.priceUnitBasis, item.category) *
-    item.qty
+    netBasic(
+      item.listPrice,
+      item.unit,
+      item.discountPct,
+      item.priceUnitBasis,
+      item.category,
+      item.markupPct
+    ) * item.qty
   );
 }
 

@@ -51,6 +51,7 @@ import CompanySelect from "./components/CompanySelect";
 import Totals from "./components/Totals";
 import ConfirmModal from "./components/ConfirmModal";
 import EnquiryPanel, { type EnquiryOutcome } from "./components/EnquiryPanel";
+import TradingDataPanel, { type TradingOutcome } from "./components/TradingDataPanel";
 import QuotationPrint, { type ResolvedTerms } from "./components/QuotationPrint";
 import LoginScreen from "./components/LoginScreen";
 import QuotesList from "./components/QuotesList";
@@ -58,7 +59,7 @@ import AppHeader from "./components/AppHeader";
 import AccountMenu from "./components/AccountMenu";
 import RepPicker from "./components/RepPicker";
 
-type Mode = "edit" | "preview" | "enquiry" | "quotes";
+type Mode = "edit" | "preview" | "enquiry" | "trading" | "quotes";
 type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
 
 /**
@@ -174,6 +175,13 @@ export default function App() {
   // a failed open can't masquerade as a failed save.
   const [opening, setOpening] = useState<string | null>(null);
   const [openError, setOpenError] = useState("");
+  /**
+   * What importing a trading list just did, shown once on the editor after
+   * it lands there — there's no per-line review step for this flow (see
+   * TradingDataPanel's header comment), so this is the only place a rep sees
+   * how many lines matched our catalogue vs. came in as plain custom lines.
+   */
+  const [tradingSummary, setTradingSummary] = useState<TradingOutcome | null>(null);
   /**
    * True while looking at a quote that came out of the archive, which is what
    * turns the preview's "Back to editor" into "Revise". It can't be inferred
@@ -574,6 +582,7 @@ export default function App() {
     setTriedGenerate(false);
     setOpenedFromArchive(false);
     setGeneratedSnapshot(null);
+    setTradingSummary(null);
     setEditIntent({ kind: "duplicate", from: quote.quoteNumber });
     setMode("edit");
   }
@@ -597,6 +606,7 @@ export default function App() {
       setConflict(null);
       setSaveState("idle");
       setEditIntent(null);
+      setTradingSummary(null);
       // Unlocks Revise in the preview toolbar below.
       setOpenedFromArchive(true);
       // Opening a past quote is for looking it over, not editing it — land on
@@ -627,6 +637,7 @@ export default function App() {
     setOpenedFromArchive(false);
     setEditIntent(null);
     setGeneratedSnapshot(null);
+    setTradingSummary(null);
   }
 
   function autofillCustomer(record: SavedCustomer) {
@@ -646,6 +657,24 @@ export default function App() {
     for (const patch of outcome.customLines) {
       dispatch({ type: "ADD_CUSTOM_LINE", patch });
     }
+    setMode("edit");
+  }
+
+  // Drop every line from an imported trading list into the quote — no
+  // per-line review, see TradingDataPanel's header comment for why.
+  function applyTrading(outcome: TradingOutcome) {
+    for (const line of outcome.lines) {
+      dispatch({
+        type: "ADD_TRADING_LINE",
+        row: line.row,
+        description: line.description,
+        qty: line.qty,
+        unit: line.unit,
+        listPrice: line.listPrice,
+        markupPct: line.markupPct,
+      });
+    }
+    setTradingSummary(outcome);
     setMode("edit");
   }
 
@@ -1088,6 +1117,43 @@ export default function App() {
     );
   }
 
+  if (mode === "trading") {
+    return (
+      <div>
+        {modals}
+        <AppHeader account={accountProps}>
+          <button className="ghost btn-sm" onClick={() => setMode("edit")}>
+            ← Back to editor
+          </button>
+          <button className="ghost btn-sm" onClick={() => setMode("preview")}>
+            → Preview
+          </button>
+          <button className="primary btn-sm" onClick={handleGenerate}>
+            Generate quotation →
+          </button>
+          <button
+            className="ghost btn-sm"
+            onClick={() => {
+              if (confirm("Clear this quote and start over?")) resetQuote();
+            }}
+          >
+            Reset
+          </button>
+        </AppHeader>
+
+        {triedGenerate && !validation.ok && <ValidationBanner />}
+
+        <div className="page-stage">
+          <TradingDataPanel
+            prices={prices}
+            onApply={applyTrading}
+            onCancel={() => setMode("edit")}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       {modals}
@@ -1105,6 +1171,9 @@ export default function App() {
         )}
         <button className="ghost btn-sm" onClick={() => setMode("enquiry")}>
           ✨ From enquiry
+        </button>
+        <button className="ghost btn-sm" onClick={() => setMode("trading")}>
+          📥 Trading data
         </button>
         <button className="ghost btn-sm" onClick={() => setMode("preview")}>
           → Preview
@@ -1146,6 +1215,35 @@ export default function App() {
           <strong>Copy of {editIntent.from || "a saved quote"}.</strong> This is a new quote,
           dated today, with the next Quote No. (you can type a different one). Change the
           customer or anything else, then Generate — the original isn't touched.
+        </div>
+      )}
+
+      {tradingSummary && (
+        <div className="banner info no-print" style={{ marginTop: 12 }}>
+          <strong>
+            Added {tradingSummary.lines.length} line
+            {tradingSummary.lines.length === 1 ? "" : "s"} from the price list.
+          </strong>{" "}
+          {tradingSummary.matchedCount} matched our catalogue
+          {tradingSummary.unmatchedCount > 0 && (
+            <>
+              , {tradingSummary.unmatchedCount} added as plain lines — check
+              {tradingSummary.unmatchedCount === 1 ? " its" : " their"} description
+              {tradingSummary.unmatchedCount === 1 ? "" : "s"}
+            </>
+          )}
+          {tradingSummary.ignoredCount > 0 &&
+            ` (${tradingSummary.ignoredCount} row${
+              tradingSummary.ignoredCount === 1 ? "" : "s"
+            } skipped as headers/totals)`}
+          . Set each line's Markup % below, or use the batch value it already carries.
+          <button
+            className="link-btn"
+            style={{ marginLeft: 8 }}
+            onClick={() => setTradingSummary(null)}
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

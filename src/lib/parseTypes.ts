@@ -24,6 +24,33 @@ export type ParsedLine = {
   note?: string;
 };
 
+/**
+ * One priced line from a trading/supplier list — the trading-import
+ * counterpart of ParsedLine, deliberately breaking that type's "never a
+ * price" rule (see the header comment above): the whole point of this flow
+ * is that the price comes from someone else's document, not our catalogue.
+ */
+export type TradingLine = ParsedLine & {
+  /** The price for this line exactly as printed in the source document —
+   * never looked up from our own catalogue. This is the number about to be
+   * marked up. */
+  price: number;
+  /**
+   * A clean one-line description, used only when nothing in our catalogue
+   * matched (so there's no defaultDescription to fall back to) — the same
+   * job `raw` already does, minus the price and surrounding clutter a
+   * document row carries.
+   */
+  description: string;
+};
+
+/** Everything the model pulled out of a trading/supplier price list. */
+export type TradingRequest = {
+  lines: TradingLine[];
+  /** Rows skipped as non-items — headers, terms, totals. */
+  ignored?: string[];
+};
+
 /** Everything the model pulled out of one customer request. */
 export type ParsedRequest = {
   customer: {

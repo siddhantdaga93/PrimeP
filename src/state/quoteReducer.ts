@@ -230,6 +230,31 @@ export type Action =
   // `patch` prefills the blank line — used when a parsed enquiry asks for something
   // we don't stock, so the rep gets the description filled in and only types a price.
   | { type: "ADD_CUSTOM_LINE"; patch?: Partial<LineItem> }
+  /**
+   * A line from a trading/supplier price list — `listPrice` is what the
+   * document said, never a catalogue lookup, even when `row` names a
+   * confident match (that's the whole point: it's someone else's price,
+   * about to be marked up into ours). `row: null` means nothing in our
+   * catalogue matched confidently; the line is still added, verbatim, as a
+   * plain custom line — trusting the source means never dropping a row over
+   * an uncertain match.
+   *
+   * `description` is only used when `row` is null — the same "no catalogue
+   * row to standardise to" case ADD_LINE's own optional description covers.
+   * When `row` is set, the printed line uses defaultDescription(row), same
+   * as every other catalogue line, never the document's own wording.
+   */
+  | {
+      type: "ADD_TRADING_LINE";
+      row: PriceRow | null;
+      description?: string;
+      qty: number;
+      unit: LineItem["unit"];
+      listPrice: number;
+      /** This line's own markupPct at creation — see LineItem.markupPct for
+       * why it's never shared with any other line. */
+      markupPct: number;
+    }
   | { type: "UPDATE_LINE"; id: string; patch: Partial<LineItem> }
   | { type: "DELETE_LINE"; id: string }
   | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
@@ -250,6 +275,13 @@ export type Action =
  * Set a category's shared discount and apply it to every line in that category
  * (custom lines all share the CUSTOM_SECTION_ID category, so this covers both).
  */
+/**
+ * Setting a category's discount also clears markupPct on every line in that
+ * category — the two are meant to be mutually exclusive per line (see
+ * LineItem.markupPct), and this is the bulk path: a rep pulling a category
+ * back onto a shared discount is choosing that discount for all of it,
+ * including any one line in there that had been individually marked up.
+ */
 function applyCategoryDiscount(
   state: QuoteState,
   category: string,
@@ -257,7 +289,7 @@ function applyCategoryDiscount(
 ): QuoteState {
   const clamped = clampDiscount(pct);
   const lines = state.lines.map((l) =>
-    l.category === category ? { ...l, discountPct: clamped } : l
+    l.category === category ? { ...l, discountPct: clamped, markupPct: 0 } : l
   );
   return {
     ...state,
@@ -273,6 +305,13 @@ function applyCategoryDiscount(
  * This just drops rows nothing points at any more, e.g. after the last line
  * in a group is deleted.
  */
+/** A section is created on first use and never explicitly declared — every
+ *  ADD_* case needs "this section exists, or create it" and nothing else. */
+function ensureSection(sections: Section[], id: string): Section[] {
+  if (sections.find((s) => s.id === id)) return sections;
+  return [...sections, { id, letter: "", header: "" }];
+}
+
 function pruneSections(sections: Section[], lines: LineItem[]): Section[] {
   const usedIds = new Set(lines.map((l) => l.sectionId));
   return sections.filter((s) => usedIds.has(s.id));
@@ -307,6 +346,12 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         company: action.payload.company ?? "PPF",
         quoteNumber: action.payload.quoteNumber ?? "",
         discountByCategory: action.payload.discountByCategory ?? {},
+        // A draft or archived quote from before markupPct existed has it
+        // simply absent per line, not 0 — left alone it reads as `undefined`
+        // at runtime despite the type saying number, and undefined/100 is
+        // NaN, which would silently wreck that line's price the moment
+        // netBasic runs.
+        lines: action.payload.lines.map((l) => ({ ...l, markupPct: l.markupPct ?? 0 })),
         terms: {
           ...action.payload.terms,
           validity: action.payload.terms.validity ?? "",
@@ -332,10 +377,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
     case "ADD_LINE": {
       const { row, unit } = action;
       const key = sectionKeyFor(row);
-      let sections = state.sections;
-      if (!sections.find((s) => s.id === key)) {
-        sections = [...sections, { id: key, letter: "", header: "" }];
-      }
+      const sections = ensureSection(state.sections, key);
       const line: LineItem = {
         id: nextId("line"),
         isCustom: false,
@@ -350,15 +392,13 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         // Inherit the category's already-set discount, if any — spec §5.4 extension:
         // a category's discount stays the same across all its products.
         discountPct: state.discountByCategory[row.category] ?? 0,
+        markupPct: 0,
       };
       return { ...state, sections, lines: [...state.lines, line] };
     }
 
     case "ADD_CUSTOM_LINE": {
-      let sections = state.sections;
-      if (!sections.find((s) => s.id === CUSTOM_SECTION_ID)) {
-        sections = [...sections, { id: CUSTOM_SECTION_ID, letter: "", header: "" }];
-      }
+      const sections = ensureSection(state.sections, CUSTOM_SECTION_ID);
       const line: LineItem = {
         description: "",
         qty: 1,
@@ -368,6 +408,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         // like the original hardcoded ×6 (custom lines have no catalogue basis).
         priceUnitBasis: "PER_LENGTH_6M",
         discountPct: state.discountByCategory[CUSTOM_SECTION_ID] ?? 0,
+        markupPct: 0,
         ...action.patch,
         // Identity and placement stay ours, whatever the patch asks for.
         id: nextId("custom"),
@@ -378,8 +419,53 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
       return { ...state, sections, lines: [...state.lines, line] };
     }
 
+    case "ADD_TRADING_LINE": {
+      const { row, description, qty, unit, listPrice, markupPct } = action;
+      const clampedMarkup = clampDiscount(markupPct);
+      if (row) {
+        const key = sectionKeyFor(row);
+        const sections = ensureSection(state.sections, key);
+        const line: LineItem = {
+          id: nextId("trade"),
+          isCustom: false,
+          sectionId: key,
+          category: row.category,
+          // Always our own standard wording when matched — never the
+          // document's, and never overridable here (unlike ADD_LINE's
+          // escape-hatch `description`, which exists for a different caller).
+          description: defaultDescription(row),
+          qty: coerceQty(qty),
+          unit,
+          listPrice,
+          priceUnitBasis: row.priceUnitBasis,
+          odMM: row.odMM,
+          discountPct: 0,
+          markupPct: clampedMarkup,
+        };
+        return { ...state, sections, lines: [...state.lines, line] };
+      }
+      // Nothing in our catalogue matched confidently — same shape
+      // ADD_CUSTOM_LINE produces, so it behaves identically afterward
+      // (editable description/unit/price, grouped with the other customs).
+      const sections = ensureSection(state.sections, CUSTOM_SECTION_ID);
+      const line: LineItem = {
+        id: nextId("trade"),
+        isCustom: true,
+        sectionId: CUSTOM_SECTION_ID,
+        category: CUSTOM_SECTION_ID,
+        description: description?.trim() || "Item from price list",
+        qty: coerceQty(qty),
+        unit,
+        listPrice,
+        priceUnitBasis: "PER_LENGTH_6M",
+        discountPct: 0,
+        markupPct: clampedMarkup,
+      };
+      return { ...state, sections, lines: [...state.lines, line] };
+    }
+
     case "UPDATE_LINE": {
-      const { discountPct, ...rest } = action.patch;
+      const { discountPct, markupPct, ...rest } = action.patch;
       const patch: Partial<LineItem> = { ...rest };
       if (patch.qty !== undefined) patch.qty = coerceQty(patch.qty);
 
@@ -388,9 +474,24 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         const line = state.lines.find((l) => l.id === action.id);
         if (line) {
           // A discount edit on any single line applies to its whole category —
-          // all products in a category always share one discount value.
+          // all products in a category always share one discount value. This
+          // also clears markupPct across the category — see applyCategoryDiscount.
           nextState = applyCategoryDiscount(state, line.category, discountPct);
         }
+      }
+      if (markupPct !== undefined) {
+        // Unlike discount, markup is never shared across a category — each
+        // line's own value, touched one row at a time. Setting it here also
+        // zeroes this one line's discountPct: a line reads as either
+        // discounted or marked up, never both (see LineItem.markupPct).
+        nextState = {
+          ...nextState,
+          lines: nextState.lines.map((l) =>
+            l.id === action.id
+              ? { ...l, markupPct: clampDiscount(markupPct), discountPct: 0 }
+              : l
+          ),
+        };
       }
       const lines = nextState.lines.map((l) =>
         l.id === action.id ? { ...l, ...patch } : l

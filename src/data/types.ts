@@ -39,6 +39,15 @@ export type LineItem = {
   priceUnitBasis: PriceUnitBasis; // drives the LENGTH factor — schema v2 §3
   odMM?: number; // carried through for reference only; never affects pricing
   discountPct: number; // 0..100 (all lines of the same category always share one value)
+  /**
+   * 0..100, added ON TOP of listPrice rather than taken off it — for lines
+   * priced from someone else's cost (a trading/supplier list) rather than our
+   * own catalogue. Unlike discountPct, never shared across a category: each
+   * line's own value, set once when the line is added and free to edit
+   * independently afterward. Mutually exclusive with discountPct on a given
+   * line — the reducer zeroes whichever one a rep isn't actively setting.
+   */
+  markupPct: number;
 };
 
 export type Section = {

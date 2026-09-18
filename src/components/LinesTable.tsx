@@ -79,6 +79,7 @@ export default function LinesTable({
               <th>Unit</th>
               <th className="num">List (₹)</th>
               <th className="num">Disc %</th>
+              <th className="num">Markup %</th>
               <th className="num">Net (₹)</th>
               <th className="num">Amount (₹)</th>
               <th style={{ width: 30 }}></th>
@@ -91,7 +92,8 @@ export default function LinesTable({
                 row.unit,
                 row.discountPct,
                 row.priceUnitBasis,
-                row.category
+                row.category,
+                row.markupPct
               );
               const amount = lineAmount(row);
               return (
@@ -190,6 +192,21 @@ export default function LinesTable({
                       placeholder="0"
                       onChange={(e) =>
                         onUpdate(row.id, { discountPct: Number(e.target.value) })
+                      }
+                    />
+                  </td>
+                  <td className="num">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      className="markup"
+                      title="Adds to List instead of taking off it — for a line priced from someone else's cost. Setting this clears this line's own discount."
+                      // 0% displays the same as untouched — same reasoning as Disc %.
+                      value={row.markupPct || ""}
+                      placeholder="0"
+                      onChange={(e) =>
+                        onUpdate(row.id, { markupPct: Number(e.target.value) })
                       }
                     />
                   </td>
