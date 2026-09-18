@@ -731,6 +731,23 @@ export default function App() {
     }
   }
 
+  /**
+   * Banner for a failed openSavedQuote — shown wherever it can be triggered
+   * from, not just the Past quotes list. It's also reachable from the
+   * Conflict banner's "Discard mine and load theirs" (fired while still in
+   * the editor), and a failure there used to leave the confirm dialog closing
+   * with nothing else on screen — no error, no quote, nothing to act on.
+   */
+  function OpenErrorBanner() {
+    if (!openError) return null;
+    return (
+      <div className="banner error no-print" style={{ marginTop: 12 }}>
+        <strong>Couldn't open that quote:</strong> {openError} — it's still in the
+        archive, nothing has been lost. Try again in a moment.
+      </div>
+    );
+  }
+
   /** Banner shown when another rep saved this quote while it was open. */
   function ConflictBanner() {
     if (!conflict) return null;
@@ -901,12 +918,7 @@ export default function App() {
           </button>
         </AppHeader>
         <div className="page-stage">
-          {openError && (
-            <div className="banner error" style={{ marginBottom: 12 }}>
-              <strong>Couldn't open that quote:</strong> {openError} — it's still in the
-              archive, nothing has been lost. Try again in a moment.
-            </div>
-          )}
+          <OpenErrorBanner />
           <QuotesList
             onOpen={(id) => void openSavedQuote(id)}
             openingId={opening}
@@ -1113,6 +1125,7 @@ export default function App() {
       {triedGenerate && !validation.ok && <ValidationBanner />}
 
       <ConflictBanner />
+      <OpenErrorBanner />
 
       {editIntent?.kind === "edit" && (
         <div className="banner info no-print" style={{ marginTop: 12 }}>
