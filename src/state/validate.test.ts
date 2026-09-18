@@ -42,13 +42,15 @@ describe("validateForGenerate", () => {
     expect(validateForGenerate(state).missing).toContain("Customer name");
   });
 
-  it("requires an address", () => {
+  it("does not require an address", () => {
+    // Optional like Pincode: the print leaves the line out when it's blank.
     const state = quoteReducer(validQuote(), {
       type: "SET_CUSTOMER",
       field: "address",
       value: "",
     });
-    expect(validateForGenerate(state).missing).toContain("Address");
+    expect(validateForGenerate(state).missing).not.toContain("Address");
+    expect(validateForGenerate(state).ok).toBe(true);
   });
 
   it("does not require a pincode", () => {
@@ -102,7 +104,6 @@ describe("validateForGenerate", () => {
     expect(v.missing).toEqual(
       expect.arrayContaining([
         "Customer name",
-        "Address",
         "At least one line item",
         "Signatory",
       ])

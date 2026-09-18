@@ -62,6 +62,13 @@ export type QuoteState = {
 /** The persistable subset of a quote (everything except runtime config). */
 export type PersistedQuote = Omit<QuoteState, "config">;
 
+/** A quote state minus its runtime config — what gets saved, drafted or compared. */
+export function persistedQuote(state: QuoteState): PersistedQuote {
+  const { config, ...quote } = state;
+  void config;
+  return quote;
+}
+
 export const CUSTOM_SECTION_ID = "CUSTOM";
 export const CUSTOM_TOKEN = "{custom}";
 
@@ -493,7 +500,6 @@ export type Validation = {
 export function validateForGenerate(state: QuoteState): Validation {
   const missing: string[] = [];
   if (!state.customer.name.trim()) missing.push("Customer name");
-  if (!state.customer.address.trim()) missing.push("Address");
   if (state.lines.length === 0) missing.push("At least one line item");
   if (!resolvedSignatory(state.signatory)) missing.push("Signatory");
   return { ok: missing.length === 0, missing };

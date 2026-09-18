@@ -6,11 +6,13 @@ import { computeTotals } from "./lib/pricing";
 import {
   defaultDescription,
   makeInitialState,
+  persistedQuote,
   quoteReducer,
   resolvedFreight,
   resolvedPayment,
   resolvedSignatory,
   validateForGenerate,
+  type PersistedQuote,
 } from "./state/quoteReducer";
 import {
   getCustomerHistory,
@@ -28,7 +30,8 @@ import {
 } from "./lib/supabase";
 import { callWithTimeout } from "./lib/retry";
 import { isValidRep, signatoryAfterRepSwitch } from "./lib/repName";
-import { reviseQuote } from "./lib/revision";
+import { canRevise, reviseQuote } from "./lib/revision";
+import { quoteSnapshot } from "./lib/quoteSnapshot";
 import { todayDDMMYYYY } from "./lib/format";
 import { lookupPincode, isValidPincode } from "./lib/pincode";
 import {
@@ -57,6 +60,24 @@ import RepPicker from "./components/RepPicker";
 
 type Mode = "edit" | "preview" | "enquiry" | "quotes";
 type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
+
+/**
+ * Why the editor is holding a quote that already exists somewhere, so it can
+ * say in one line what Generate is about to do with it.
+ */
+/** What the "Can't generate yet" banner says for each thing validateForGenerate reports. */
+const MISSING_TEXT: Record<string, string> = {
+  "Customer name": "Customer name is missing",
+  "At least one line item": "No items added",
+};
+
+type EditIntent =
+  /** Correcting a saved quote — Generate saves over the same record. */
+  | { kind: "edit"; quoteNumber: string }
+  /** Re-issuing on a later day — see revision.ts. */
+  | { kind: "revise"; isNew: boolean }
+  /** A copy of another quote, filed as a brand new one. */
+  | { kind: "duplicate"; from: string };
 
 /**
  * How long to wait for Supabase to confirm a sign-out before giving up on it.
@@ -161,8 +182,13 @@ export default function App() {
    * a revision.
    */
   const [openedFromArchive, setOpenedFromArchive] = useState(false);
-  /** Set by Revise, so the editor can say what's about to be saved. */
-  const [revising, setRevising] = useState<null | { isNew: boolean }>(null);
+  const [editIntent, setEditIntent] = useState<EditIntent | null>(null);
+  /**
+   * The quote exactly as last generated, or as opened from the archive. The
+   * preview only offers Save as PDF / Print while what's on screen still
+   * matches it — see quoteSnapshot.ts for why.
+   */
+  const [generatedSnapshot, setGeneratedSnapshot] = useState<string | null>(null);
 
   // Which rep is at this browser. Held in state, not read from localStorage at
   // each call site, so the header updates the moment it changes.
@@ -361,15 +387,13 @@ export default function App() {
     [state.lines, state.additionalDiscountPct]
   );
   const validation = validateForGenerate(state);
+  const currentSnapshot = useMemo(() => quoteSnapshot(persistedQuote(state)), [state]);
+  const isGenerated = generatedSnapshot !== null && generatedSnapshot === currentSnapshot;
 
   // Only highlight empty required customer fields once a Generate was attempted.
-  // Pincode isn't one of them — see validateForGenerate.
-  const custErrors = triedGenerate
-    ? {
-        name: !state.customer.name.trim(),
-        address: !state.customer.address.trim(),
-      }
-    : undefined;
+  // Name is the only one — Address and Pincode are optional, see
+  // validateForGenerate.
+  const custErrors = triedGenerate ? { name: !state.customer.name.trim() } : undefined;
 
   // Ask the database for the next number for whichever company is selected.
   useEffect(() => {
@@ -466,14 +490,40 @@ export default function App() {
     if (validation.ok) {
       setHistory(saveCustomer(state.customer)); // remember for repeat customers
       commitQuoteNumber(state.quoteNumber); // keep the local fallback in step
+      // A blank Quote No. is filled from the suggestion when it's saved. Put
+      // that number on the quote itself too — otherwise the printout went out
+      // unnumbered while Past quotes filed it under a number.
+      const number = state.quoteNumber || quoteNumberPlaceholder;
+      if (number !== state.quoteNumber) dispatch({ type: "SET_QUOTE_NUMBER", value: number });
       void persistQuote();
+      setGeneratedSnapshot(quoteSnapshot({ ...persistedQuote(state), quoteNumber: number }));
       // Whatever this was, it's now just a saved quote sitting in the preview.
       setOpenedFromArchive(false);
-      setRevising(null);
+      setEditIntent(null);
       setMode("preview");
     } else {
       setTriedGenerate(true);
+      // The errors are shown on the editor. From the preview there'd be nothing
+      // to see and Generate would look like it did nothing at all.
+      if (mode === "preview") setMode("edit");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (!state.customer.name.trim()) {
+        window.setTimeout(() => document.getElementById("customer-name")?.focus(), 0);
+      }
     }
+  }
+
+  /**
+   * Opening or duplicating another quote replaces whatever is in the editor.
+   * That's only worth a question when the work there hasn't been generated —
+   * a generated quote is safe in Past quotes already.
+   */
+  function confirmLeavingUnsaved(): boolean {
+    const hasWork = draftHasContent(currentDraft(), makeInitialState(state.config));
+    if (!hasWork || isGenerated) return true;
+    return confirm(
+      "The quote in the editor hasn't been generated, so it isn't saved in Past quotes. Replace it anyway?"
+    );
   }
 
   /**
@@ -499,21 +549,77 @@ export default function App() {
     setSaveState("idle");
     setSaveError("");
     setOpenedFromArchive(false);
-    setRevising({ isNew: rev.detach });
+    setEditIntent({ kind: "revise", isNew: rev.detach });
     setMode("edit");
   }
 
-  async function openSavedQuote(id: string) {
+  /**
+   * Change an archived quote and save it back over itself — same number, same
+   * date. For correcting a quote, as opposed to re-issuing it on a later day
+   * (Revise).
+   */
+  function startEditing() {
+    setOpenedFromArchive(false);
+    setEditIntent({ kind: "edit", quoteNumber: state.quoteNumber });
+    setMode("edit");
+  }
+
+  /**
+   * Start a new quote from a copy of another — e.g. the same items for a
+   * different customer. It gets its own number (blank, so the next free one
+   * for the company is used unless the rep types another) and today's date,
+   * and Generate files it as a new record; the original is never touched.
+   */
+  function startDuplicate(quote: PersistedQuote) {
+    dispatch({
+      type: "RESTORE",
+      payload: {
+        ...quote,
+        quoteNumber: "",
+        customer: { ...quote.customer, date: todayDDMMYYYY() },
+      },
+    });
+    setSavedQuoteId(null);
+    setBaseUpdatedAt(null);
+    setConflict(null);
+    setSaveState("idle");
+    setSaveError("");
+    setTriedGenerate(false);
+    setOpenedFromArchive(false);
+    setGeneratedSnapshot(null);
+    setEditIntent({ kind: "duplicate", from: quote.quoteNumber });
+    setMode("edit");
+  }
+
+  async function duplicateSavedQuote(id: string) {
+    if (!confirmLeavingUnsaved()) return;
+    setOpening(id);
+    setOpenError("");
+    try {
+      const { quote } = await loadQuote(id);
+      startDuplicate(quote);
+    } catch (err) {
+      setOpenError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOpening(null);
+    }
+  }
+
+  async function openSavedQuote(id: string, { skipUnsavedCheck = false } = {}) {
+    if (!skipUnsavedCheck && !confirmLeavingUnsaved()) return;
     setOpening(id);
     setOpenError("");
     try {
       const { quote, updatedAt } = await loadQuote(id);
-      dispatch({ type: "RESTORE", payload: quote });
+      const action = { type: "RESTORE" as const, payload: quote };
+      dispatch(action);
+      // As opened, it's exactly what was issued — so it can be printed as-is.
+      setGeneratedSnapshot(quoteSnapshot(persistedQuote(quoteReducer(state, action))));
       setSavedQuoteId(id);
       setBaseUpdatedAt(updatedAt);
       setConflict(null);
       setSaveState("idle");
-      setRevising(null);
+      setEditIntent(null);
       // Unlocks Revise in the preview toolbar below.
       setOpenedFromArchive(true);
       // Opening a past quote is for looking it over, not editing it — land on
@@ -542,12 +648,8 @@ export default function App() {
     setSaveState("idle");
     setSaveError("");
     setOpenedFromArchive(false);
-    setRevising(null);
-  }
-
-  function startNewQuote() {
-    resetQuote();
-    setMode("edit");
+    setEditIntent(null);
+    setGeneratedSnapshot(null);
   }
 
   function autofillCustomer(record: SavedCustomer) {
@@ -607,7 +709,6 @@ export default function App() {
     setConflict(null);
     setSavedQuoteId(null);
     setBaseUpdatedAt(null);
-    dispatch({ type: "SET_QUOTE_NUMBER", value: "" });
     let fresh = quoteNumberPlaceholder;
     try {
       fresh = await dbNextQuoteNumber(state.company);
@@ -615,6 +716,9 @@ export default function App() {
     } catch {
       /* offline — the existing suggestion still applies */
     }
+    // The quote carries the number it was filed under, so its printout does too.
+    dispatch({ type: "SET_QUOTE_NUMBER", value: fresh });
+    setGeneratedSnapshot(quoteSnapshot({ ...persistedQuote(state), quoteNumber: fresh }));
     await persistQuoteAsNew(fresh);
   }
 
@@ -751,10 +855,12 @@ export default function App() {
    */
   function ValidationBanner() {
     const needsSignatory = validation.missing.includes("Signatory");
-    const others = validation.missing.filter((m) => m !== "Signatory");
+    const others = validation.missing
+      .filter((m) => m !== "Signatory")
+      .map((m) => MISSING_TEXT[m] ?? `${m} is missing`);
     return (
       <div className="banner error no-print" style={{ marginTop: 12 }}>
-        {others.length > 0 && <>Please complete: {others.join(" · ")}</>}
+        <strong>Can't generate yet:</strong> {others.join(" · ")}
         {needsSignatory && (
           <>
             {others.length > 0 && " · "}
@@ -800,7 +906,8 @@ export default function App() {
           onConfirm={() => {
             setConfirmDiscardMine(false);
             setConflict(null);
-            if (savedQuoteId) void openSavedQuote(savedQuoteId);
+            // They've just chosen to discard their version — don't ask again.
+            if (savedQuoteId) void openSavedQuote(savedQuoteId, { skipUnsavedCheck: true });
           }}
           onCancel={() => setConfirmDiscardMine(false)}
         />
@@ -826,6 +933,7 @@ export default function App() {
           )}
           <QuotesList
             onOpen={(id) => void openSavedQuote(id)}
+            onDuplicate={(id) => void duplicateSavedQuote(id)}
             openingId={opening}
             signatories={state.config.signatories}
             currentRep={rep}
@@ -843,41 +951,36 @@ export default function App() {
             while a rep happens to be sitting on this screen). */}
         {modals}
         <div className="preview-toolbar no-print">
-          {/* A quote opened from the archive has already gone out to a customer,
-              so editing it means re-issuing it — Revise marks it REVISED, dates
-              it today and files it separately, leaving the original as sent. */}
           {openedFromArchive ? (
-            <button className="tb-btn tb-revise" onClick={startRevision}>
-              ✏️ Revise
-            </button>
+            <>
+              {/* Looking over a quote from Past quotes. Everything you might do
+                  with an existing quote is here, and nothing else. */}
+              <button className="tb-btn" onClick={() => setMode("quotes")}>
+                ← Past quotes
+              </button>
+              <button className="tb-btn" onClick={startEditing}>
+                ✏️ Edit
+              </button>
+              {/* Revising means re-issuing on a later day. On the day it was
+                  quoted, changing it is just editing. */}
+              {canRevise(state.customer.date, todayDDMMYYYY()) && (
+                <button className="tb-btn" onClick={startRevision}>
+                  Revise (dated today)
+                </button>
+              )}
+              <button className="tb-btn" onClick={() => startDuplicate(persistedQuote(state))}>
+                ⧉ Duplicate
+              </button>
+            </>
           ) : (
             <button className="tb-btn" onClick={() => setMode("edit")}>
               ← Back to editor
             </button>
           )}
-          {/* A rep who opened a past quote just to look it over shouldn't have
-              to detour through the editor to get back to the list. */}
-          {supabaseConfigured && (
-            <button className="tb-btn" onClick={() => setMode("quotes")}>
-              📁 Past quotes
-            </button>
-          )}
-          {/* Generate lands here, so the outcome of that save has to be visible
-              from this screen or it'd be printed and forgotten.
-
-              handleGenerate fires persistQuote without awaiting it and switches
-              to preview immediately, so the save resolves *after* this screen is
-              already up. The editor's "isn't saved to the archive" banner and
-              its ✓ Saved chip both live in the editor branch, which the rep
-              never sees on this path — so a failed save used to look exactly
-              like a successful one, and the quote would be printed and sent
-              while missing from the archive entirely.
-
-              The two failure states are actionable buttons — clicking one takes
-              you back to the editor to fix it — so they stay grouped with the
-              other left-hand navigation buttons. Saving/Saved are pure status,
-              nothing to click, so they sit with the export actions instead (see
-              below), right where a rep's eye already goes before printing. */}
+          {/* A failed save must be visible from here — handleGenerate lands on
+              this screen before the save resolves, and a quote printed from
+              here would otherwise go out while missing from Past quotes. Both
+              failure states take you back to the editor to fix them. */}
           {saveState === "error" && (
             <button className="tb-btn tb-warn" onClick={() => setMode("edit")}>
               ⚠ NOT SAVED — tap to fix
@@ -888,31 +991,41 @@ export default function App() {
               ⚠ Not saved — changed elsewhere
             </button>
           )}
-          <button
-            className="tb-btn"
-            onClick={() => {
-              if (confirm("Start a new blank quote? The current one will be cleared."))
-                startNewQuote();
-            }}
-          >
-            ＋ New quote
-          </button>
           <span className="spacer" />
           <strong>Quotation preview</strong>
           <span className="spacer" />
           {saveState === "saving" && <span className="save-chip">Saving…</span>}
-          {saveState === "saved" && <span className="save-chip saved">✓ Saved</span>}
-          <button className="tb-pdf" onClick={() => window.print()}>
-            Save as PDF
-          </button>
-          <button
-            className="tb-icon"
-            title="Print"
-            aria-label="Print"
-            onClick={() => window.print()}
-          >
-            🖨
-          </button>
+          {saveState === "saved" && isGenerated && (
+            <span className="save-chip saved">✓ Saved</span>
+          )}
+          {/* Printing is only offered for exactly what was generated. Generate
+              is what files a quote in Past quotes, so a quote printed from a
+              plain preview — or changed since it was generated — would go out
+              without the archive knowing. */}
+          {isGenerated ? (
+            <>
+              <button className="tb-pdf" onClick={() => window.print()}>
+                Save as PDF
+              </button>
+              <button
+                className="tb-icon"
+                title="Print"
+                aria-label="Print"
+                onClick={() => window.print()}
+              >
+                🖨
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="tb-hint">
+                {generatedSnapshot ? "Changed since it was generated" : "Not generated yet"}
+              </span>
+              <button className="tb-pdf" onClick={handleGenerate}>
+                Generate quotation →
+              </button>
+            </>
+          )}
           {accountProps && (
             <AccountMenu
               rep={accountProps.rep}
@@ -932,8 +1045,17 @@ export default function App() {
             signatoryName={signatoryName}
             quoteNumber={state.quoteNumber}
             notes={state.notes}
-            onUpdateLine={(id, patch) => dispatch({ type: "UPDATE_LINE", id, patch })}
-            onDeleteLine={(id) => dispatch({ type: "DELETE_LINE", id })}
+            // A quote opened from Past quotes is read-only here — changing it
+            // goes through Edit or Revise, so it's always clear which of the
+            // two the rep meant.
+            onUpdateLine={
+              openedFromArchive
+                ? undefined
+                : (id, patch) => dispatch({ type: "UPDATE_LINE", id, patch })
+            }
+            onDeleteLine={
+              openedFromArchive ? undefined : (id) => dispatch({ type: "DELETE_LINE", id })
+            }
           />
         </div>
       </div>
@@ -1017,12 +1139,25 @@ export default function App() {
 
       <ConflictBanner />
 
-      {revising && (
+      {editIntent?.kind === "edit" && (
+        <div className="banner info no-print" style={{ marginTop: 12 }}>
+          <strong>Editing {editIntent.quoteNumber || "a saved quote"}.</strong> Generate saves
+          your changes to this same quote — same number, same date.
+        </div>
+      )}
+      {editIntent?.kind === "revise" && (
         <div className="banner info no-print" style={{ marginTop: 12 }}>
           <strong>Revising {state.quoteNumber}.</strong> Dated today.{" "}
-          {revising.isNew
+          {editIntent.isNew
             ? "Generate will file this as a new quote — the one it was revised from stays as it was issued."
             : "This quote is already a revision, so Generate updates it and moves its date."}
+        </div>
+      )}
+      {editIntent?.kind === "duplicate" && (
+        <div className="banner info no-print" style={{ marginTop: 12 }}>
+          <strong>Copy of {editIntent.from || "a saved quote"}.</strong> This is a new quote,
+          dated today, with the next Quote No. (you can type a different one). Change the
+          customer or anything else, then Generate — the original isn't touched.
         </div>
       )}
 

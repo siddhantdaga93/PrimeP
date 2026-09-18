@@ -50,3 +50,16 @@ export function reviseQuote(quoteNumber: string, today: string): Revision {
     detach: true,
   };
 }
+
+/**
+ * Whether Revise should be offered at all.
+ *
+ * A revision is a re-issue on a later day — that's what the REVISED marker and
+ * the new date tell the customer. A quote dated today is still the same day's
+ * quote, so changing it is plain editing (saved over the same record), never a
+ * revision. Dates are compared as the dd.mm.yyyy text the quote prints; an
+ * unreadable or blank date can't be shown to be today, so Revise stays on offer.
+ */
+export function canRevise(quoteDate: string, today: string): boolean {
+  return quoteDate.trim() !== today.trim();
+}

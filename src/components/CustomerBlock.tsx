@@ -72,6 +72,7 @@ export default function CustomerBlock({
         <label className="field" style={{ gridColumn: "1 / -1" }}>
           <span className="cap">Customer Name</span>
           <input
+            id="customer-name"
             list="dl-names"
             value={customer.name}
             onChange={(e) => handleNameChange(e.target.value)}
@@ -167,7 +168,10 @@ export default function CustomerBlock({
             <input
               value={quoteNumber}
               onChange={(e) => onQuoteNumber(e.target.value)}
-              placeholder={`e.g. ${quoteNumberPlaceholder}`}
+              // Blank is fine — Generate uses this next free number. Saying
+              // "e.g." made it read like an example rather than the number
+              // the quote will actually get.
+              placeholder={`Next: ${quoteNumberPlaceholder}`}
             />
           </label>
           <label className="field">

@@ -28,6 +28,8 @@ import {
 
 type Props = {
   onOpen: (id: string) => void;
+  /** Start a new quote from a copy of this one (opens in the editor). */
+  onDuplicate: (id: string) => void;
   /** Id currently being opened, so that row can show progress and not be double-clicked. */
   openingId?: string | null;
   /** For the rep filter pills — same list the login screen and rep picker use. */
@@ -51,6 +53,7 @@ function companyLabel(key: string): string {
 
 export default function QuotesList({
   onOpen,
+  onDuplicate,
   openingId = null,
   signatories,
   currentRep,
@@ -428,6 +431,14 @@ export default function QuotesList({
                       disabled={openingId !== null}
                     >
                       {openingId === row.id ? "Opening…" : "Open"}
+                    </button>
+                    <button
+                      className="ghost btn-sm"
+                      title="Start a new quote from a copy of this one"
+                      onClick={() => onDuplicate(row.id)}
+                      disabled={openingId !== null}
+                    >
+                      Duplicate
                     </button>
                     <button
                       className="danger"

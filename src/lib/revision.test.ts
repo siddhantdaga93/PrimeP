@@ -2,7 +2,7 @@
 // a second revision does NOT append a second marker — that would produce a
 // duplicate quote number and fail on quotes_number_unique, losing the edits.
 import { describe, it, expect } from "vitest";
-import { isRevision, reviseQuote, REVISED_MARKER } from "./revision";
+import { canRevise, isRevision, reviseQuote, REVISED_MARKER } from "./revision";
 
 const TODAY = "03.08.2026";
 
@@ -62,5 +62,20 @@ describe("revising again", () => {
     expect(reviseQuote("PPF /1/2026-27 revised", TODAY).quoteNumber).toBe(
       "PPF /1/2026-27 revised"
     );
+  });
+});
+
+describe("canRevise", () => {
+  it("is not offered for a quote dated today — changing it is just editing", () => {
+    expect(canRevise(TODAY, TODAY)).toBe(false);
+    expect(canRevise(` ${TODAY} `, TODAY)).toBe(false);
+  });
+
+  it("is offered for a quote from an earlier day", () => {
+    expect(canRevise("01.08.2026", TODAY)).toBe(true);
+  });
+
+  it("stays on offer when the date is blank or unreadable", () => {
+    expect(canRevise("", TODAY)).toBe(true);
   });
 });
