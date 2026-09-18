@@ -18,7 +18,8 @@ export type Customer = {
 };
 
 export type Terms = {
-  freightChoice: string; // raw option from config, e.g. "Included" or "Extra to Your Account"
+  freightChoice: string; // raw option from config, e.g. "Included" or "Extra to Your Account", or "{custom}"
+  freightCustom: string; // free text when freightChoice === "{custom}"
   paymentChoice: string; // a preset option, or "{custom}"
   paymentCustom: string; // free text when paymentChoice === "{custom}"
   insurance: string;
@@ -153,6 +154,7 @@ const EMPTY_CONFIG: Config = {
 function termsFromConfig(config: Config): Terms {
   return {
     freightChoice: config.freightOptions[0] ?? "Included",
+    freightCustom: "",
     // Default payment = the 50% preset if present, else first option — spec §5.5.
     paymentChoice:
       config.paymentOptions.find((p) => /50%/i.test(p)) ??
@@ -298,7 +300,11 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         company: action.payload.company ?? "PPF",
         quoteNumber: action.payload.quoteNumber ?? "",
         discountByCategory: action.payload.discountByCategory ?? {},
-        terms: { ...action.payload.terms, validity: action.payload.terms.validity ?? "" },
+        terms: {
+          ...action.payload.terms,
+          validity: action.payload.terms.validity ?? "",
+          freightCustom: action.payload.terms.freightCustom ?? "",
+        },
       };
 
     case "SET_QUOTE_NUMBER":
@@ -461,6 +467,7 @@ export function resolvedSignatory(sig: Signatory): string {
 
 /** The resolved freight string for printing. */
 export function resolvedFreight(terms: Terms): string {
+  if (terms.freightChoice === CUSTOM_TOKEN) return terms.freightCustom.trim();
   return terms.freightChoice;
 }
 

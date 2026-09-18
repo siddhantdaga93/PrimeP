@@ -11,6 +11,7 @@ type Props = {
 };
 
 export default function TermsPanel({ config, terms, onChange, notes, onNotesChange }: Props) {
+  const freightIsCustom = terms.freightChoice === CUSTOM_TOKEN;
   const paymentIsCustom = terms.paymentChoice === CUSTOM_TOKEN;
 
   return (
@@ -25,11 +26,25 @@ export default function TermsPanel({ config, terms, onChange, notes, onNotesChan
         >
           {config.freightOptions.map((opt) => (
             <option key={opt} value={opt}>
-              {opt}
+              {opt === CUSTOM_TOKEN ? "Custom…" : opt}
             </option>
           ))}
+          {/* Ensure a custom option exists even if the sheet omits it — same
+              fallback as Payment below. */}
+          {!config.freightOptions.includes(CUSTOM_TOKEN) && (
+            <option value={CUSTOM_TOKEN}>Custom…</option>
+          )}
         </select>
       </label>
+      {freightIsCustom && (
+        <label className="field" style={{ marginTop: 8 }}>
+          Custom freight terms
+          <textarea
+            value={terms.freightCustom}
+            onChange={(e) => onChange({ freightCustom: e.target.value })}
+          />
+        </label>
+      )}
 
       <label className="field" style={{ marginTop: 12 }}>
         Payment
