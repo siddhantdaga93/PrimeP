@@ -65,6 +65,37 @@ describe("validateForGenerate", () => {
     expect(validateForGenerate(state).ok).toBe(true);
   });
 
+  it("lets optional contact fields be blank", () => {
+    let state = validQuote();
+    for (const field of ["mobile", "gst", "pincode"] as const) {
+      state = quoteReducer(state, { type: "SET_CUSTOMER", field, value: "" });
+    }
+    expect(validateForGenerate(state).ok).toBe(true);
+  });
+
+  it("accepts well-formed pincode, mobile and GST", () => {
+    let state = validQuote();
+    state = quoteReducer(state, {
+      type: "SET_CUSTOMER_BULK",
+      patch: { pincode: "560034", mobile: "9876543210", gst: "29ABCDE1234F1Z5" },
+    });
+    expect(validateForGenerate(state).ok).toBe(true);
+  });
+
+  it.each([
+    ["pincode", "56003", "Pincode"],
+    ["mobile", "98765", "Mobile"],
+    ["mobile", "98765 43210", "Mobile"], // spaces from before the field tidied itself
+    ["gst", "29ABCDE1234F1Z", "Customer GST"],
+    ["date", "31.02.2026", "Date"],
+    ["date", "", "Date"],
+  ] as const)("blocks a malformed %s (%s)", (field, value, label) => {
+    const state = quoteReducer(validQuote(), { type: "SET_CUSTOMER", field, value });
+    const v = validateForGenerate(state);
+    expect(v.ok).toBe(false);
+    expect(v.missing).toContain(label);
+  });
+
   it("requires at least one line", () => {
     const base = validQuote();
     const state = quoteReducer(base, { type: "DELETE_LINE", id: base.lines[0].id });

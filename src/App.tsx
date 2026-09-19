@@ -12,6 +12,7 @@ import {
   resolvedPayment,
   resolvedSignatory,
   validateForGenerate,
+  type Customer,
   type PersistedQuote,
 } from "./state/quoteReducer";
 import {
@@ -33,6 +34,7 @@ import { isValidRep, signatoryAfterRepSwitch } from "./lib/repName";
 import { canRevise, reviseQuote } from "./lib/revision";
 import { quoteSnapshot } from "./lib/quoteSnapshot";
 import { todayDDMMYYYY } from "./lib/format";
+import { cleanGst, cleanMobile, cleanPincode, dateProblem, gstProblem, mobileProblem, pincodeProblem } from "./lib/fieldFormat";
 import { lookupPincode, isValidPincode } from "./lib/pincode";
 import {
   saveQuote,
@@ -401,7 +403,15 @@ export default function App() {
   // Only highlight empty required customer fields once a Generate was attempted.
   // Name is the only one — Address and Pincode are optional, see
   // validateForGenerate.
-  const custErrors = triedGenerate ? { name: !state.customer.name.trim() } : undefined;
+  const custErrors = triedGenerate
+    ? {
+        name: !state.customer.name.trim(),
+        pincode: validation.missing.includes("Pincode"),
+        mobile: validation.missing.includes("Mobile"),
+        gst: validation.missing.includes("Customer GST"),
+        date: validation.missing.includes("Date"),
+      }
+    : undefined;
 
   // Ask the database for the next number for whichever company is selected.
   useEffect(() => {
@@ -640,8 +650,22 @@ export default function App() {
     setTradingSummary(null);
   }
 
+  /**
+   * Contact details that arrive some way other than typing — a saved customer,
+   * an AI-read enquiry — get the same tidying typing would have given them
+   * ("+91 98765 43210" → "9876543210"). Anything that still isn't valid after
+   * that is kept as it is and flagged at Generate, rather than silently dropped.
+   */
+  function tidyContact<T extends Partial<Customer>>(patch: T): T {
+    const out = { ...patch };
+    if (out.mobile !== undefined) out.mobile = cleanMobile(out.mobile);
+    if (out.pincode !== undefined) out.pincode = cleanPincode(out.pincode);
+    if (out.gst !== undefined) out.gst = cleanGst(out.gst);
+    return out;
+  }
+
   function autofillCustomer(record: SavedCustomer) {
-    dispatch({ type: "SET_CUSTOMER_BULK", patch: record });
+    dispatch({ type: "SET_CUSTOMER_BULK", patch: tidyContact(record) });
   }
 
   // Drop a parsed enquiry into the quote, then hand over to the normal editor so
@@ -649,7 +673,7 @@ export default function App() {
   function applyEnquiry(outcome: EnquiryOutcome) {
     if (outcome.company) dispatch({ type: "SET_COMPANY", company: outcome.company });
     if (Object.keys(outcome.customer).length > 0) {
-      dispatch({ type: "SET_CUSTOMER_BULK", patch: outcome.customer });
+      dispatch({ type: "SET_CUSTOMER_BULK", patch: tidyContact(outcome.customer) });
     }
     for (const { row, unit, qty } of outcome.lines) {
       dispatch({ type: "ADD_LINE", row, unit, qty });
@@ -876,11 +900,29 @@ export default function App() {
    * login — so a rep whose name is missing or stale would otherwise be told to
    * complete a field that exists nowhere in the UI. This is their way out.
    */
+  function fieldProblem(key: string): string | null {
+    const c = state.customer;
+    switch (key) {
+      case "Pincode":
+        return pincodeProblem(c.pincode);
+      case "Mobile":
+        return mobileProblem(c.mobile);
+      case "Customer GST":
+        return gstProblem(c.gst);
+      case "Date":
+        return dateProblem(c.date);
+      default:
+        return null;
+    }
+  }
+
   function ValidationBanner() {
     const needsSignatory = validation.missing.includes("Signatory");
     const others = validation.missing
       .filter((m) => m !== "Signatory")
-      .map((m) => MISSING_TEXT[m] ?? `${m} is missing`);
+      // A malformed field says exactly what's wrong with it — the same sentence
+      // shown under the box itself.
+      .map((m) => fieldProblem(m) ?? MISSING_TEXT[m] ?? `${m} is missing`);
     return (
       <div className="banner error no-print" style={{ marginTop: 12 }}>
         <strong>Can't generate yet:</strong> {others.join(" · ")}

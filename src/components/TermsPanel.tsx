@@ -1,6 +1,7 @@
 import type { Config } from "../data/types";
 import type { Terms } from "../state/quoteReducer";
 import { CUSTOM_TOKEN } from "../state/quoteReducer";
+import { useTypedField } from "../lib/useTypedField";
 
 type Props = {
   config: Config;
@@ -11,6 +12,11 @@ type Props = {
 };
 
 export default function TermsPanel({ config, terms, onChange, notes, onNotesChange }: Props) {
+  const typed = useTypedField();
+  // Every term prints in capitals, and the preset options are stored that way,
+  // so what a rep types into any of them is capitalised to match.
+  const upper = (key: keyof Terms) =>
+    typed(key, "upper", terms[key] as string, (v) => onChange({ [key]: v }));
   const freightIsCustom = terms.freightChoice === CUSTOM_TOKEN;
   const paymentIsCustom = terms.paymentChoice === CUSTOM_TOKEN;
 
@@ -41,7 +47,7 @@ export default function TermsPanel({ config, terms, onChange, notes, onNotesChan
           Custom freight terms
           <textarea
             value={terms.freightCustom}
-            onChange={(e) => onChange({ freightCustom: e.target.value })}
+            onChange={upper("freightCustom")}
           />
         </label>
       )}
@@ -68,7 +74,7 @@ export default function TermsPanel({ config, terms, onChange, notes, onNotesChan
           Custom payment terms
           <textarea
             value={terms.paymentCustom}
-            onChange={(e) => onChange({ paymentCustom: e.target.value })}
+            onChange={upper("paymentCustom")}
           />
         </label>
       )}
@@ -78,40 +84,40 @@ export default function TermsPanel({ config, terms, onChange, notes, onNotesChan
           Insurance
           <input
             value={terms.insurance}
-            onChange={(e) => onChange({ insurance: e.target.value })}
+            onChange={upper("insurance")}
           />
         </label>
         <label className="field">
           Delivery
           <input
             value={terms.delivery}
-            onChange={(e) => onChange({ delivery: e.target.value })}
+            onChange={upper("delivery")}
           />
         </label>
         <label className="field">
           Inspection
           <input
             value={terms.inspection}
-            onChange={(e) => onChange({ inspection: e.target.value })}
+            onChange={upper("inspection")}
           />
         </label>
         <label className="field">
           Unload
           <input
             value={terms.unload}
-            onChange={(e) => onChange({ unload: e.target.value })}
+            onChange={upper("unload")}
           />
         </label>
         <label className="field">
           Validity
           <input
             value={terms.validity}
-            onChange={(e) => onChange({ validity: e.target.value })}
+            onChange={upper("validity")}
           />
         </label>
         <label className="field">
           GST
-          <input value={terms.gst} onChange={(e) => onChange({ gst: e.target.value })} />
+          <input value={terms.gst} onChange={upper("gst")} />
         </label>
       </div>
 
@@ -122,7 +128,7 @@ export default function TermsPanel({ config, terms, onChange, notes, onNotesChan
         <textarea
           rows={2}
           value={notes}
-          onChange={(e) => onNotesChange(e.target.value)}
+          onChange={typed("notes", "sentence", notes, onNotesChange)}
           placeholder="Any additional note to add for the items"
         />
       </label>

@@ -2,6 +2,7 @@
 import type { Config, LineItem, PriceRow, Section } from "../data/types";
 import { clampDiscount, coerceQty } from "../lib/pricing";
 import { todayDDMMYYYY } from "../lib/format";
+import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
 import { applyCompanyTerms, type CompanyKey } from "../lib/companies";
 
 export type Customer = {
@@ -587,6 +588,7 @@ export function resolvedPayment(terms: Terms): string {
 
 export type Validation = {
   ok: boolean;
+  /** Everything stopping Generate — a required thing left out, or an optional one written wrongly. */
   missing: string[];
 };
 
@@ -601,6 +603,12 @@ export type Validation = {
 export function validateForGenerate(state: QuoteState): Validation {
   const missing: string[] = [];
   if (!state.customer.name.trim()) missing.push("Customer name");
+  // Optional fields may be left out, but not left half-written: a 5-digit
+  // pincode or 9-digit mobile on a printed quote is worse than none.
+  if (pincodeProblem(state.customer.pincode)) missing.push("Pincode");
+  if (mobileProblem(state.customer.mobile)) missing.push("Mobile");
+  if (gstProblem(state.customer.gst)) missing.push("Customer GST");
+  if (dateProblem(state.customer.date)) missing.push("Date");
   if (state.lines.length === 0) missing.push("At least one line item");
   if (!resolvedSignatory(state.signatory)) missing.push("Signatory");
   return { ok: missing.length === 0, missing };

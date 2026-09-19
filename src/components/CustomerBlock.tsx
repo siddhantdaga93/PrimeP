@@ -1,4 +1,7 @@
+import { useState } from "react";
 import type { Customer } from "../state/quoteReducer";
+import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
+import { useTypedField } from "../lib/useTypedField";
 import {
   type SavedCustomer,
   distinctValues,
@@ -26,6 +29,27 @@ export default function CustomerBlock({
   onQuoteNumber,
   errors,
 }: Props) {
+  const typed = useTypedField();
+
+  // Formatting problems (a half-typed pincode, a 9-digit mobile) are only shown
+  // once the rep has left the field, or tried to Generate — never while they're
+  // still mid-way through typing it.
+  const [touched, setTouched] = useState<Partial<Record<keyof Customer, boolean>>>({});
+  const touch = (field: keyof Customer) => () =>
+    setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
+  const problems = {
+    pincode: pincodeProblem(customer.pincode),
+    mobile: mobileProblem(customer.mobile),
+    gst: gstProblem(customer.gst),
+    date: dateProblem(customer.date),
+  };
+  const problemFor = (field: keyof typeof problems) =>
+    touched[field] || errors?.[field] ? problems[field] : null;
+  const pincodeProblemShown = problemFor("pincode");
+  const mobileProblemShown = problemFor("mobile");
+  const gstProblemShown = problemFor("gst");
+  const dateProblemShown = problemFor("date");
+
   // When the typed/selected name exactly matches a saved customer, offer to fill
   // the rest (only if those fields are still empty — never clobber typed data).
   function handleNameChange(value: string) {
@@ -75,7 +99,7 @@ export default function CustomerBlock({
             id="customer-name"
             list="dl-names"
             value={customer.name}
-            onChange={(e) => handleNameChange(e.target.value)}
+            onChange={typed("name", "words", customer.name, handleNameChange)}
             placeholder="e.g. ABC Traders (M/S added automatically)"
             className={errors?.name ? "invalid" : ""}
           />
@@ -100,7 +124,9 @@ export default function CustomerBlock({
             <span className="cap">&nbsp;</span>
             <input
               value={customer.kindAttnName}
-              onChange={(e) => onChange("kindAttnName", e.target.value)}
+              onChange={typed("kindAttnName", "words", customer.kindAttnName, (v) =>
+                onChange("kindAttnName", v)
+              )}
               placeholder="e.g. Nikhilesh"
             />
           </label>
@@ -110,7 +136,7 @@ export default function CustomerBlock({
           <span className="cap">Address</span>
           <textarea
             value={customer.address}
-            onChange={(e) => onChange("address", e.target.value)}
+            onChange={typed("address", "words", customer.address, (v) => onChange("address", v))}
             placeholder="e.g. 12, MG Road"
             rows={2}
             className={errors?.address ? "invalid" : ""}
@@ -122,7 +148,7 @@ export default function CustomerBlock({
             <input
               list="dl-cities"
               value={customer.city}
-              onChange={(e) => onChange("city", e.target.value)}
+              onChange={typed("city", "words", customer.city, (v) => onChange("city", v))}
             />
           </label>
           <label className="field">
@@ -130,7 +156,7 @@ export default function CustomerBlock({
             <input
               list="dl-states"
               value={customer.state}
-              onChange={(e) => onChange("state", e.target.value)}
+              onChange={typed("state", "words", customer.state, (v) => onChange("state", v))}
             />
           </label>
           {/* Not marked "(optional)" on purpose — it's the normal thing to fill
@@ -139,18 +165,31 @@ export default function CustomerBlock({
             <span className="cap">Pincode</span>
             <input
               list="dl-pincodes"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              placeholder="6 digits"
               value={customer.pincode}
-              onChange={(e) => onChange("pincode", e.target.value)}
+              onChange={typed("pincode", "pincode", customer.pincode, (v) => onChange("pincode", v))}
+              onBlur={touch("pincode")}
+              className={pincodeProblemShown ? "invalid" : ""}
             />
+            {pincodeProblemShown && <span className="field-hint">{pincodeProblemShown}</span>}
           </label>
           <label className="field">
             <span className="cap">
               Mobile <span className="optional">(optional)</span>
             </span>
             <input
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="10 digits"
               value={customer.mobile}
-              onChange={(e) => onChange("mobile", e.target.value)}
+              onChange={typed("mobile", "mobile", customer.mobile, (v) => onChange("mobile", v))}
+              onBlur={touch("mobile")}
+              className={mobileProblemShown ? "invalid" : ""}
             />
+            {mobileProblemShown && <span className="field-hint">{mobileProblemShown}</span>}
           </label>
         </div>
         <div className="grid3" style={{ gridColumn: "1 / -1" }}>
@@ -159,9 +198,13 @@ export default function CustomerBlock({
               Customer GST <span className="optional">(optional)</span>
             </span>
             <input
+              placeholder="e.g. 29ABCDE1234F1Z5"
               value={customer.gst}
-              onChange={(e) => onChange("gst", e.target.value)}
+              onChange={typed("gst", "gst", customer.gst, (v) => onChange("gst", v))}
+              onBlur={touch("gst")}
+              className={gstProblemShown ? "invalid" : ""}
             />
+            {gstProblemShown && <span className="field-hint">{gstProblemShown}</span>}
           </label>
           <label className="field">
             <span className="cap">Quote No.</span>
@@ -177,10 +220,14 @@ export default function CustomerBlock({
           <label className="field">
             <span className="cap">Date</span>
             <input
+              inputMode="numeric"
               value={customer.date}
-              onChange={(e) => onChange("date", e.target.value)}
+              onChange={typed("date", "date", customer.date, (v) => onChange("date", v))}
+              onBlur={touch("date")}
               placeholder="dd.mm.yyyy"
+              className={dateProblemShown ? "invalid" : ""}
             />
+            {dateProblemShown && <span className="field-hint">{dateProblemShown}</span>}
           </label>
         </div>
       </div>
