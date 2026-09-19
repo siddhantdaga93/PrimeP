@@ -36,7 +36,6 @@ type Props = {
    * guard, so what actually prints is unchanged either way.
    */
   onUpdateLine?: (id: string, patch: Partial<LineItem>) => void;
-  onDeleteLine?: (id: string) => void;
 };
 
 const NUM_COLS = 6;
@@ -72,7 +71,6 @@ export default function QuotationPrint({
   quoteNumber,
   notes,
   onUpdateLine,
-  onDeleteLine,
 }: Props) {
   const info = COMPANIES[company];
 
@@ -211,7 +209,6 @@ export default function QuotationPrint({
               row={row}
               slNo={i + 1}
               onUpdateLine={onUpdateLine}
-              onDeleteLine={onDeleteLine}
             />
           ))}
 
@@ -320,12 +317,10 @@ function ItemRow({
   row,
   slNo,
   onUpdateLine,
-  onDeleteLine,
 }: {
   row: LineItem;
   slNo: number;
   onUpdateLine?: (id: string, patch: Partial<LineItem>) => void;
-  onDeleteLine?: (id: string) => void;
 }) {
   const editable = Boolean(onUpdateLine);
   return (
@@ -403,17 +398,8 @@ function ItemRow({
           )
         )}
       </td>
-      <td className="r q-amount-cell">
+      <td className="r">
         {money(lineAmount(row))}
-        {onDeleteLine && (
-          <button
-            className="q-edit-delete no-print"
-            title="Delete line"
-            onClick={() => onDeleteLine(row.id)}
-          >
-            🗑
-          </button>
-        )}
       </td>
     </tr>
   );

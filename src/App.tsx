@@ -1008,90 +1008,95 @@ export default function App() {
             way to reach Sign out (or the forced rep-picker, if it comes due
             while a rep happens to be sitting on this screen). */}
         {modals}
+        {/* Three regions, not a row with spacers: the left and right groups are
+            different widths, and spacers around the title put it off-centre from
+            the quotation below it. */}
         <div className="preview-toolbar no-print">
-          {openedFromArchive ? (
-            <>
-              {/* Looking over a quote from Past quotes. Everything you might do
-                  with an existing quote is here, and nothing else. */}
-              <button className="tb-btn" onClick={() => setMode("quotes")}>
-                ← Past quotes
-              </button>
-              <button className="tb-btn" onClick={startEditing}>
-                ✏️ Edit
-              </button>
-              {/* Revising means re-issuing on a later day. On the day it was
-                  quoted, changing it is just editing. */}
-              {canRevise(state.customer.date, todayDDMMYYYY()) && (
-                <button className="tb-btn" onClick={startRevision}>
-                  Revise (dated today)
+          <div className="tb-side">
+            {openedFromArchive ? (
+              <>
+                {/* Looking over a quote from Past quotes. Everything you might do
+                    with an existing quote is here, and nothing else. */}
+                <button className="tb-btn" onClick={() => setMode("quotes")}>
+                  ← Past quotes
                 </button>
-              )}
-              <button className="tb-btn" onClick={() => startDuplicate(persistedQuote(state))}>
-                ⧉ Duplicate
+                <button className="tb-btn" onClick={startEditing}>
+                  ✏️ Edit
+                </button>
+                {/* Revising means re-issuing on a later day. On the day it was
+                    quoted, changing it is just editing. */}
+                {canRevise(state.customer.date, todayDDMMYYYY()) && (
+                  <button className="tb-btn" onClick={startRevision}>
+                    Revise (dated today)
+                  </button>
+                )}
+                <button className="tb-btn" onClick={() => startDuplicate(persistedQuote(state))}>
+                  ⧉ Duplicate
+                </button>
+              </>
+            ) : (
+              <button className="tb-btn" onClick={() => setMode("edit")}>
+                ← Back to editor
               </button>
-            </>
-          ) : (
-            <button className="tb-btn" onClick={() => setMode("edit")}>
-              ← Back to editor
-            </button>
-          )}
-          {/* A failed save must be visible from here — handleGenerate lands on
-              this screen before the save resolves, and a quote printed from
-              here would otherwise go out while missing from Past quotes. Both
-              failure states take you back to the editor to fix them. */}
-          {saveState === "error" && (
-            <button className="tb-btn tb-warn" onClick={() => setMode("edit")}>
-              ⚠ NOT SAVED — tap to fix
-            </button>
-          )}
-          {saveState === "conflict" && (
-            <button className="tb-btn tb-warn" onClick={() => setMode("edit")}>
-              ⚠ Not saved — changed elsewhere
-            </button>
-          )}
-          <span className="spacer" />
-          <strong>Quotation preview</strong>
-          <span className="spacer" />
-          {saveState === "saving" && <span className="save-chip">Saving…</span>}
-          {saveState === "saved" && isGenerated && (
-            <span className="save-chip saved">✓ Saved</span>
-          )}
-          {/* Printing is only offered for exactly what was generated. Generate
-              is what files a quote in Past quotes, so a quote printed from a
-              plain preview — or changed since it was generated — would go out
-              without the archive knowing. */}
-          {isGenerated ? (
-            <>
-              <button className="tb-pdf" onClick={() => window.print()}>
-                Save as PDF
+            )}
+            {/* A failed save must be visible from here — handleGenerate lands on
+                this screen before the save resolves, and a quote printed from
+                here would otherwise go out while missing from Past quotes. Both
+                failure states take you back to the editor to fix them. */}
+            {saveState === "error" && (
+              <button className="tb-btn tb-warn" onClick={() => setMode("edit")}>
+                ⚠ NOT SAVED — tap to fix
               </button>
-              <button
-                className="tb-icon"
-                title="Print"
-                aria-label="Print"
-                onClick={() => window.print()}
-              >
-                🖨
+            )}
+            {saveState === "conflict" && (
+              <button className="tb-btn tb-warn" onClick={() => setMode("edit")}>
+                ⚠ Not saved — changed elsewhere
               </button>
-            </>
-          ) : (
-            <>
-              <span className="tb-hint">
-                {generatedSnapshot ? "Changed since it was generated" : "Not generated yet"}
-              </span>
-              <button className="tb-pdf" onClick={handleGenerate}>
-                Generate quotation →
-              </button>
-            </>
-          )}
-          {accountProps && (
-            <AccountMenu
-              rep={accountProps.rep}
-              onSwitchRep={accountProps.onSwitchRep}
-              onSignOut={accountProps.onSignOut}
-              signingOut={accountProps.signingOut}
-            />
-          )}
+            )}
+          </div>
+          <strong className="tb-title">Quotation Preview</strong>
+          <div className="tb-side tb-right">
+            {saveState === "saving" && <span className="save-chip">Saving…</span>}
+            {saveState === "saved" && isGenerated && (
+              <span className="save-chip saved">✓ Saved</span>
+            )}
+            {/* Printing is only offered for exactly what was generated. Generate
+                is what files a quote in Past quotes, so a quote printed from a
+                plain preview — or changed since it was generated — would go out
+                without the archive knowing. */}
+            {isGenerated ? (
+              <>
+                <button className="tb-pdf" onClick={() => window.print()}>
+                  Save as PDF
+                </button>
+                <button
+                  className="tb-icon"
+                  title="Print"
+                  aria-label="Print"
+                  onClick={() => window.print()}
+                >
+                  🖨
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="tb-hint">
+                  {generatedSnapshot ? "Changed since it was generated" : "Not generated yet"}
+                </span>
+                <button className="tb-pdf" onClick={handleGenerate}>
+                  Generate quotation →
+                </button>
+              </>
+            )}
+            {accountProps && (
+              <AccountMenu
+                rep={accountProps.rep}
+                onSwitchRep={accountProps.onSwitchRep}
+                onSignOut={accountProps.onSignOut}
+                signingOut={accountProps.signingOut}
+              />
+            )}
+          </div>
         </div>
         <div className="preview-stage">
           <QuotationPrint
@@ -1110,9 +1115,6 @@ export default function App() {
               openedFromArchive
                 ? undefined
                 : (id, patch) => dispatch({ type: "UPDATE_LINE", id, patch })
-            }
-            onDeleteLine={
-              openedFromArchive ? undefined : (id) => dispatch({ type: "DELETE_LINE", id })
             }
           />
         </div>

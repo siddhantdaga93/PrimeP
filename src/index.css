@@ -1697,13 +1697,38 @@ button.block {
   background: #22303c;
   color: #fff;
   padding: 10px 16px;
+  /* Title in the middle column, so it sits over the middle of the quotation
+     (the stage below centres it the same way). Each side is at least as wide as
+     its buttons, so on a narrow window the title gives way rather than the
+     buttons overlapping it. */
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+.preview-toolbar .tb-side {
   display: flex;
   gap: 10px;
   align-items: center;
-  justify-content: center;
+  min-width: 0;
 }
-.preview-toolbar .spacer {
-  flex: 1;
+.preview-toolbar .tb-right {
+  justify-content: flex-end;
+}
+.preview-toolbar .tb-title {
+  text-align: center;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .preview-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .preview-toolbar .tb-title {
+    order: -1;
+    width: 100%;
+  }
 }
 .preview-toolbar .tb-btn {
   background: #fff;
@@ -1911,32 +1936,6 @@ button.block {
 }
 .q-items td.r .q-edit-num {
   text-align: right;
-}
-/* The delete button floats outside the Amount cell rather than living in its own
-   table column — an extra column meant every non-item row (totals, section
-   headers, spacers) had to remember to span it too, and the ones that didn't
-   left a stray gap the width of that column past AMOUNT. Anchoring it to the
-   cell instead keeps every row's column count identical, so the item table's
-   right edge and vertical rules line up all the way down, matching a plain
-   printed quote — which is what actually prints anyway, via .no-print. */
-.q-amount-cell {
-  position: relative;
-  overflow: visible;
-}
-.q-edit-delete {
-  position: absolute;
-  top: 50%;
-  right: -20px;
-  transform: translateY(-50%);
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 12px;
-  padding: 0 2px;
-  opacity: 0.5;
-}
-.q-edit-delete:hover {
-  opacity: 1;
 }
 .q-totals td {
   font-weight: bold;
