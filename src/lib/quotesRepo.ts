@@ -107,6 +107,18 @@ export async function saveQuote(input: SaveQuoteInput): Promise<SaveQuoteResult>
 
 // --- list -----------------------------------------------------------------
 
+/**
+ * How many quotes one load brings back.
+ *
+ * Every filter on the Past quotes screen (rep, company, status, period, sort)
+ * narrows what's already loaded rather than asking the database again, so this
+ * is also the horizon those filters can see. At a few hundred quotes a year
+ * that's several years of archive; the screen says so plainly when a load comes
+ * back full, rather than quietly dropping the oldest. Search is the exception —
+ * it runs in the database, so it finds quotes from beyond this limit.
+ */
+export const LIST_LIMIT = 1000;
+
 export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
   const client = requireClient();
   let query = client
@@ -115,7 +127,7 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
       "id,quote_number,company,status,customer_name,customer_city,grand_total,created_by,created_at,updated_at"
     )
     .order("created_at", { ascending: false })
-    .limit(200);
+    .limit(LIST_LIMIT);
 
   const term = search.trim();
   if (term) {

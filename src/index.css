@@ -1768,6 +1768,74 @@ button.block {
   min-height: 100vh;
 }
 
+/* ---------------- Pager ---------------- */
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 14px 4px 4px;
+}
+.pager-nums {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pager-btn {
+  min-width: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pager-btn:hover:not(:disabled):not(.is-current) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pager-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pager-btn.is-current {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: default;
+}
+.pager-gap {
+  padding: 0 2px;
+  color: var(--muted);
+  user-select: none;
+}
+/* On a phone the row is close to the card's width — trimming the padding keeps
+   it on one line, rather than wrapping Prev and Next onto lines of their own. */
+@media (max-width: 480px) {
+  .pager {
+    gap: 3px;
+  }
+  .pager-nums {
+    gap: 3px;
+  }
+  .pager-btn {
+    min-width: 24px;
+    padding: 6px 5px;
+    font-size: 11px;
+  }
+  /* The arrows alone on a phone. Each button keeps its aria-label, so what a
+     screen reader announces doesn't change. */
+  .pager-word {
+    display: none;
+  }
+}
+
 /* ---------------- Modal ---------------- */
 
 .modal-overlay {

@@ -7,6 +7,7 @@ import {
   setQuoteStatus,
   deleteQuote,
   loadQuote,
+  LIST_LIMIT,
   type QuoteStatus,
   type QuoteSummary,
 } from "../lib/quotesRepo";
@@ -15,6 +16,15 @@ import { money } from "../lib/format";
 import { quoteDocument, downloadFileName, type QuoteDocument } from "../lib/quoteDocument";
 import QuotePrintBatch from "./QuotePrintBatch";
 import ConfirmModal from "./ConfirmModal";
+import {
+  PAGE_SIZE,
+  GAP,
+  clampPage,
+  pageCount,
+  pageSlice,
+  pageRangeLabel,
+  pageNumbers,
+} from "../lib/paginate";
 import {
   applyQuoteFilters,
   activeFilterCount,
@@ -50,6 +60,66 @@ function companyLabel(key: string): string {
   return COMPANY_OPTIONS.find((c) => c.key === key)?.label ?? key;
 }
 
+/**
+ * Prev / page numbers / Next.
+ *
+ * Numbered rather than "load more": a rep looking for a quote from two months
+ * ago wants to jump, and — unlike an infinite scroll — the list stays a fixed
+ * height, so the row under the cursor doesn't move while it loads.
+ */
+function Pager({
+  page,
+  totalPages,
+  onPage,
+}: {
+  page: number;
+  totalPages: number;
+  onPage: (page: number) => void;
+}) {
+  if (totalPages <= 1) return null;
+  return (
+    <nav className="pager no-print" aria-label="Pages">
+      <button
+        className="pager-btn"
+        onClick={() => onPage(page - 1)}
+        disabled={page === 1}
+        aria-label="Previous page"
+      >
+        ‹<span className="pager-word"> Prev</span>
+      </button>
+      <div className="pager-nums">
+        {pageNumbers(page, totalPages).map((token, i) =>
+          token === GAP ? (
+            // Decorative: the pages it stands for are reachable through the
+            // numbers either side, so there's nothing here to announce.
+            <span key={`gap-${i}`} className="pager-gap" aria-hidden="true">
+              …
+            </span>
+          ) : (
+            <button
+              key={token}
+              className={token === page ? "pager-btn is-current" : "pager-btn"}
+              onClick={() => onPage(token)}
+              aria-label={`Page ${token}`}
+              aria-current={token === page ? "page" : undefined}
+            >
+              {token}
+            </button>
+          )
+        )}
+      </div>
+      <button
+        className="pager-btn"
+        onClick={() => onPage(page + 1)}
+        disabled={page === totalPages}
+        aria-label="Next page"
+      >
+        <span className="pager-word">Next </span>›
+      </button>
+    </nav>
+  );
+}
+
 export default function QuotesList({
   onOpen,
   openingId = null,
@@ -65,6 +135,7 @@ export default function QuotesList({
     ...NO_FILTERS,
     rep: signatories.includes(currentRep) ? currentRep : "",
   }));
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   /** Ticked quotes, by id. Survives filtering, but only what's on screen downloads. */
@@ -78,11 +149,20 @@ export default function QuotesList({
   /** Change one filter, leaving the rest alone. */
   function setFilter<K extends keyof QuoteFilters>(key: K, value: QuoteFilters[K]) {
     setFilters((prev) => ({ ...prev, [key]: value }));
+    // Whatever page 4 held, it isn't what the rep just asked to see.
+    setPage(1);
+  }
+
+  /** Clear every filter but the sort order, which isn't one. */
+  function clearFilters() {
+    setFilters({ ...NO_FILTERS, sort: filters.sort });
+    setPage(1);
   }
 
   async function refresh(term = search) {
     setLoading(true);
     setError("");
+    setPage(1);
     try {
       setRows(await listQuotes(term));
     } catch (err) {
@@ -109,7 +189,20 @@ export default function QuotesList({
   // a filter would otherwise land in the PDF without the rep being able to see
   // that it's selected.
   const chosen = useMemo(() => visible.filter((r) => selected.has(r.id)), [visible, selected]);
-  const allVisibleChosen = visible.length > 0 && chosen.length === visible.length;
+
+  // Paging is worked out during the render rather than stored, so a page that
+  // stops existing — the rep deleted the last row on it, or narrowed a filter —
+  // can never leave a blank table behind.
+  const totalPages = pageCount(visible.length, PAGE_SIZE);
+  const safePage = clampPage(page, visible.length, PAGE_SIZE);
+  const pageRows = useMemo(() => pageSlice(visible, safePage, PAGE_SIZE), [visible, safePage]);
+
+  // The header tick-box acts on this page only — it can't claim to select
+  // what isn't on screen. Ticks themselves survive paging, so a rep can
+  // gather a batch across several pages; the Download button counts them all.
+  const pageChosen = pageRows.filter((r) => selected.has(r.id));
+  const allPageChosen = pageRows.length > 0 && pageChosen.length === pageRows.length;
+  const chosenOffPage = chosen.length - pageChosen.length;
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -120,11 +213,11 @@ export default function QuotesList({
     });
   }
 
-  function toggleAllVisible() {
+  function toggleAllOnPage() {
     setSelected((prev) => {
       const next = new Set(prev);
-      for (const r of visible) {
-        if (allVisibleChosen) next.delete(r.id);
+      for (const r of pageRows) {
+        if (allPageChosen) next.delete(r.id);
         else next.add(r.id);
       }
       return next;
@@ -196,7 +289,9 @@ export default function QuotesList({
             <div className="quotes-count">
               {rows.length === 0
                 ? "Nothing saved yet"
-                : `${visible.length} of ${rows.length} quote${rows.length === 1 ? "" : "s"}`}
+                : totalPages > 1
+                  ? `Showing ${pageRangeLabel(safePage, visible.length, PAGE_SIZE)}`
+                  : `${visible.length} of ${rows.length} quote${rows.length === 1 ? "" : "s"}`}
             </div>
           )}
         </div>
@@ -223,7 +318,9 @@ export default function QuotesList({
             title={
               chosen.length === 0
                 ? "Tick quotes in the list to download them"
-                : "Opens the print dialog — choose Save as PDF"
+                : chosenOffPage > 0
+                  ? `Includes ${chosenOffPage} ticked on other pages. Opens the print dialog — choose Save as PDF`
+                  : "Opens the print dialog — choose Save as PDF"
             }
           >
             {preparing
@@ -337,10 +434,7 @@ export default function QuotesList({
           {/* Only offered when something is actually hidden — otherwise it's a
               control that visibly does nothing. */}
           {activeCount > 0 && (
-            <button
-              className="clear-chip"
-              onClick={() => setFilters({ ...NO_FILTERS, sort: filters.sort })}
-            >
+            <button className="clear-chip" onClick={clearFilters}>
               ✕ Clear {activeCount}
             </button>
           )}
@@ -350,6 +444,16 @@ export default function QuotesList({
       {error && (
         <div className="banner error" style={{ marginBottom: 12 }}>
           {error}
+        </div>
+      )}
+
+      {/* A full load means there are older quotes this screen can't see. Say so
+          — the filters only narrow what's loaded, so without this the archive
+          would appear to simply stop. */}
+      {!loading && rows.length >= LIST_LIMIT && (
+        <div className="banner" style={{ marginBottom: 12 }}>
+          Showing the {LIST_LIMIT} most recent quotes. Older ones are still saved — search
+          by customer or quote number to find them.
         </div>
       )}
 
@@ -368,10 +472,7 @@ export default function QuotesList({
                   than back up in the bar they've scrolled past. */}
               {activeCount > 0 && (
                 <div style={{ marginTop: 10 }}>
-                  <button
-                    className="clear-chip"
-                    onClick={() => setFilters({ ...NO_FILTERS, sort: filters.sort })}
-                  >
+                  <button className="clear-chip" onClick={clearFilters}>
                     ✕ Clear filters
                   </button>
                 </div>
@@ -387,12 +488,12 @@ export default function QuotesList({
                 <th className="quote-pick">
                   <input
                     type="checkbox"
-                    aria-label="Select all quotes shown"
-                    checked={allVisibleChosen}
+                    aria-label="Select all quotes on this page"
+                    checked={allPageChosen}
                     ref={(el) => {
-                      if (el) el.indeterminate = chosen.length > 0 && !allVisibleChosen;
+                      if (el) el.indeterminate = pageChosen.length > 0 && !allPageChosen;
                     }}
-                    onChange={toggleAllVisible}
+                    onChange={toggleAllOnPage}
                   />
                 </th>
                 <th>Quote no.</th>
@@ -408,7 +509,7 @@ export default function QuotesList({
               </tr>
             </thead>
             <tbody>
-              {visible.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.id} className={selected.has(row.id) ? "is-selected" : undefined}>
                   <td className="quote-pick">
                     <input
@@ -468,6 +569,7 @@ export default function QuotesList({
               ))}
             </tbody>
           </table>
+          <Pager page={safePage} totalPages={totalPages} onPage={setPage} />
         </div>
       )}
 
