@@ -242,23 +242,19 @@ export type Action =
   // we don't stock, so the rep gets the description filled in and only types a price.
   | { type: "ADD_CUSTOM_LINE"; patch?: Partial<LineItem> }
   /**
-   * A line from a trading/supplier price list — `listPrice` is what the
-   * document said, never a catalogue lookup, even when `row` names a
-   * confident match (that's the whole point: it's someone else's price,
-   * about to be marked up into ours). `row: null` means nothing in our
-   * catalogue matched confidently; the line is still added, verbatim, as a
-   * plain custom line — trusting the source means never dropping a row over
-   * an uncertain match.
+   * A row transcribed from a trading/supplier price list.
    *
-   * `description` is only used when `row` is null — the same "no catalogue
-   * row to standardise to" case ADD_LINE's own optional description covers.
-   * When `row` is set, the printed line uses defaultDescription(row), same
-   * as every other catalogue line, never the document's own wording.
+   * Always becomes a custom line, never a catalogue one: nothing here came
+   * out of our own range. `listPrice` is the document's own price, `qty`,
+   * `unit` and `description` are its own words (see api/_prompts/trading.ts,
+   * which is given no catalogue at all). Being custom is also what a rep
+   * needs afterward — description, unit and price all stay editable in the
+   * line table, which is exactly right for someone else's data typed into
+   * our quote.
    */
   | {
       type: "ADD_TRADING_LINE";
-      row: PriceRow | null;
-      description?: string;
+      description: string;
       qty: number;
       unit: LineItem["unit"];
       listPrice: number;
@@ -400,63 +396,26 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
     }
 
     case "ADD_TRADING_LINE": {
-      const { row, description, qty, unit, listPrice, markupPct } = action;
-      const clampedMarkup = clampDiscount(markupPct);
-      if (row) {
-        const key = sectionKeyFor(row);
-        const sections = ensureSection(state.sections, key);
-        const line: LineItem = {
-          id: nextId("trade"),
-          isCustom: false,
-          sectionId: key,
-          category: row.category,
-          // The document's own wording, not defaultDescription(row) as this
-          // once used. A trading list is someone else's document being
-          // transcribed, and the match behind it is a best-effort guess:
-          // tested against a real 91-line list, 31 rows reading "COUPLER 2\"
-          // (63MM)" / "ELBOW HW ..." matched to PPR_FITTING when they were
-          // plainly Spectra PVC fittings (PPR's own 63mm coupler is ₹244
-          // against the document's ₹22). Printing catalogue wording over the
-          // top of that turns a wrong guess into a wrong product name at a
-          // right-looking price — the worst kind of error to spot. Our own
-          // standard wording still applies to catalogue lines added the
-          // normal way (ADD_LINE); it just isn't imposed on a document we're
-          // copying.
-          description: description?.trim() || defaultDescription(row),
-          qty: coerceQty(qty),
-          unit,
-          listPrice,
-          // Never the matched row's basis: `listPrice` here is the
-          // document's own per-unit price, already final. A row priced
-          // PER_LENGTH_6M would multiply a LENGTH line's price by six (see
-          // lengthFactor) — scaling a number that needs no scaling.
-          priceUnitBasis: "PER_PIECE",
-          odMM: row.odMM,
-          discountPct: 0,
-          markupPct: clampedMarkup,
-        };
-        return { ...state, sections, lines: [...state.lines, line] };
-      }
-      // Nothing in our catalogue matched confidently — same shape
-      // ADD_CUSTOM_LINE produces, so it behaves identically afterward
-      // (editable description/unit/price, grouped with the other customs).
+      const { description, qty, unit, listPrice, markupPct } = action;
+      // Same shape ADD_CUSTOM_LINE produces, so it behaves identically
+      // afterward: editable description/unit/price, grouped with the other
+      // customs. No catalogue row is consulted at any point.
       const sections = ensureSection(state.sections, CUSTOM_SECTION_ID);
       const line: LineItem = {
         id: nextId("trade"),
         isCustom: true,
         sectionId: CUSTOM_SECTION_ID,
         category: CUSTOM_SECTION_ID,
-        description: description?.trim() || "Item from price list",
+        description: description.trim() || "Item from price list",
         qty: coerceQty(qty),
         unit,
         listPrice,
         // PER_PIECE, not ADD_CUSTOM_LINE's legacy PER_LENGTH_6M default: the
         // price came off a document and is already final per unit, so a
-        // LENGTH line must not be multiplied by six. Same reasoning as the
-        // matched branch above.
+        // LENGTH line must not be multiplied by six (see lengthFactor).
         priceUnitBasis: "PER_PIECE",
         discountPct: 0,
-        markupPct: clampedMarkup,
+        markupPct: clampDiscount(markupPct),
       };
       return { ...state, sections, lines: [...state.lines, line] };
     }

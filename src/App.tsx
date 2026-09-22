@@ -696,7 +696,6 @@ export default function App() {
     for (const line of outcome.lines) {
       dispatch({
         type: "ADD_TRADING_LINE",
-        row: line.row,
         description: line.description,
         qty: line.qty,
         unit: line.unit,
@@ -1192,11 +1191,7 @@ export default function App() {
         {triedGenerate && !validation.ok && <ValidationBanner />}
 
         <div className="page-stage">
-          <TradingDataPanel
-            prices={prices}
-            onApply={applyTrading}
-            onCancel={() => setMode("edit")}
-          />
+          <TradingDataPanel onApply={applyTrading} onCancel={() => setMode("edit")} />
         </div>
       </div>
     );
@@ -1272,19 +1267,13 @@ export default function App() {
             Added {tradingSummary.lines.length} line
             {tradingSummary.lines.length === 1 ? "" : "s"} from the price list.
           </strong>{" "}
-          {tradingSummary.matchedCount} matched our catalogue
-          {tradingSummary.unmatchedCount > 0 && (
-            <>
-              , {tradingSummary.unmatchedCount} added as plain lines — check
-              {tradingSummary.unmatchedCount === 1 ? " its" : " their"} description
-              {tradingSummary.unmatchedCount === 1 ? "" : "s"}
-            </>
-          )}
+          Each one carries the document's own wording and price — check them, and set
+          any line's Disc % or Markup % below
           {tradingSummary.ignoredCount > 0 &&
             ` (${tradingSummary.ignoredCount} row${
               tradingSummary.ignoredCount === 1 ? "" : "s"
             } skipped as headers/totals)`}
-          . Set each line's Markup % below, or use the batch value it already carries.
+          .{" "}
           <button
             className="link-btn"
             style={{ marginLeft: 8 }}

@@ -30,21 +30,24 @@ export type ParsedLine = {
  * price" rule (see the header comment above): the whole point of this flow
  * is that the price comes from someone else's document, not our catalogue.
  */
-export type TradingLine = ParsedLine & {
-  /** The price for this line exactly as printed in the source document —
-   * never looked up from our own catalogue. This is the number about to be
-   * marked up. */
-  price: number;
-  /**
-   * A clean one-line description, used only when nothing in our catalogue
-   * matched (so there's no defaultDescription to fall back to) — the same
-   * job `raw` already does, minus the price and surrounding clutter a
-   * document row carries.
-   */
+/**
+ * One row transcribed from a trading/supplier price list.
+ *
+ * Deliberately not built on ParsedLine: an enquiry line carries
+ * category/productFamily/size/spec for matching against our catalogue, and a
+ * trading row is matched against nothing — it is someone else's document
+ * copied out as-is, and every one becomes a plain line in the quote. See
+ * api/_prompts/trading.ts.
+ */
+export type TradingLine = {
+  /** The item in the document's own words. */
   description: string;
+  qty: number;
+  unit?: LineUnit;
+  /** The per-unit price exactly as printed in the source document. */
+  price: number;
 };
 
-/** Everything the model pulled out of a trading/supplier price list. */
 export type TradingRequest = {
   lines: TradingLine[];
   /** Rows skipped as non-items — headers, terms, totals. */

@@ -31,7 +31,6 @@ type Attachment = {
 };
 
 type ParseBody = {
-  digest?: string;
   input?: string;
   attachments?: Attachment[];
 };
@@ -60,11 +59,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const body = (req.body ?? {}) as ParseBody;
-  const digest = typeof body.digest === "string" ? body.digest : "";
   const input = typeof body.input === "string" ? body.input.trim() : "";
   const attachments = Array.isArray(body.attachments) ? body.attachments : [];
 
-  if (!digest) return bad(res, 400, "Missing catalogue digest");
+  // No catalogue digest here, unlike /api/parse — this endpoint transcribes a
+  // document and matches nothing against our own range (see _prompts/trading).
   if (!input && attachments.length === 0) return bad(res, 400, "Nothing to parse");
   if (input.length > MAX_TEXT_CHARS) return bad(res, 413, "Request text is too long");
   if (attachments.length > MAX_ATTACHMENTS) {
@@ -110,12 +109,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       model: MODEL,
       max_tokens: MAX_TOKENS,
       system: [
-        { type: "text", text: SYSTEM_PROMPT },
-        {
-          type: "text",
-          text: `# CATALOGUE\n\n${digest}`,
-          cache_control: { type: "ephemeral" },
-        },
+        { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
       ],
       tools: [PARSE_TOOL as Anthropic.Tool],
       tool_choice: { type: "tool", name: PARSE_TOOL.name },

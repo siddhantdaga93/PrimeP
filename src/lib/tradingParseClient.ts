@@ -4,9 +4,7 @@
 // api/parseTrading.ts's header for why the two endpoints are kept separate;
 // keeping the client calls separate too means neither can quietly grow a
 // dependency on the other's shape.
-import type { PriceRow } from "../data/types";
 import type { TradingLine } from "./parseTypes";
-import { buildCatalogueDigest } from "./catalogueDigest";
 import { fileToAttachment, type Attachment, type ParseUsage } from "./parseClient";
 
 export type { Attachment };
@@ -18,9 +16,13 @@ export type TradingParseOutcome =
 
 const ENDPOINT = "/api/parseTrading";
 
+/**
+ * No catalogue digest is sent, unlike parseEnquiry — this endpoint transcribes
+ * a document rather than matching it against our range, so the ~3,900 tokens
+ * of catalogue would be paid for on every request and used for nothing.
+ */
 export async function parseTradingList(
   input: string,
-  prices: PriceRow[],
   attachments: Attachment[] = []
 ): Promise<TradingParseOutcome> {
   if (!input.trim() && attachments.length === 0) {
@@ -32,7 +34,6 @@ export async function parseTradingList(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        digest: buildCatalogueDigest(prices),
         input,
         attachments: attachments.map(({ kind, mediaType, data }) => ({
           kind,

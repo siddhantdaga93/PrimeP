@@ -23,10 +23,28 @@ function quoteWithTwoHdpeLines() {
 }
 
 describe("ADD_TRADING_LINE", () => {
-  it("uses the document's price, not the matched row's list price", () => {
+  // A trading row never touches the catalogue: no lookup, no match, no
+  // category. It is someone else's document transcribed into our quote, so
+  // every row lands as a plain custom line — which is also what leaves the
+  // description, unit and price editable for the rep afterward.
+  it("always lands as a custom line, whatever the row says", () => {
     const state = quoteReducer(makeInitialState(config), {
       type: "ADD_TRADING_LINE",
-      row: hdpe,
+      // Worded exactly like a catalogue item; still must not become one.
+      description: defaultDescription(hdpe),
+      qty: 5,
+      unit: hdpe.unit,
+      listPrice: 999,
+      markupPct: 0,
+    });
+    expect(state.lines[0].isCustom).toBe(true);
+    expect(state.lines[0].category).toBe("CUSTOM");
+    expect(state.lines[0].sectionId).toBe("CUSTOM");
+  });
+
+  it("uses the document's price, never a catalogue one", () => {
+    const state = quoteReducer(makeInitialState(config), {
+      type: "ADD_TRADING_LINE",
       description: "HDPE Pipe PE100 32MM SDR11",
       qty: 5,
       unit: hdpe.unit,
@@ -34,14 +52,42 @@ describe("ADD_TRADING_LINE", () => {
       markupPct: 0,
     });
     expect(state.lines[0].listPrice).toBe(999);
-    expect(state.lines[0].category).toBe(hdpe.category);
-    expect(state.lines[0].isCustom).toBe(false);
+    expect(state.lines[0].listPrice).not.toBe(hdpe.listPricePerUnit);
   });
 
-  it("sets the batch markup as this line's own value, discount left at 0", () => {
+  it("keeps the document's own wording verbatim", () => {
+    // Tested against a real 91-line quote: 31 rows reading "COUPLER 2\"
+    // (63MM)" / "ELBOW HW ..." were matched to PPR_FITTING when they were
+    // plainly Spectra PVC fittings. Rewording a row into catalogue phrasing
+    // turns a wrong guess into a wrong product name at a right-looking
+    // price, which is far harder to spot.
     const state = quoteReducer(makeInitialState(config), {
       type: "ADD_TRADING_LINE",
-      row: hdpe,
+      description: "PVC COLLER 63MM ,6 Kg Pressure",
+      qty: 1,
+      unit: "NOS",
+      listPrice: 75,
+      markupPct: 0,
+    });
+    expect(state.lines[0].description).toBe("PVC COLLER 63MM ,6 Kg Pressure");
+  });
+
+  it("names a row the document left blank rather than dropping it", () => {
+    const state = quoteReducer(makeInitialState(config), {
+      type: "ADD_TRADING_LINE",
+      description: "   ",
+      qty: 1,
+      unit: "NOS",
+      listPrice: 500,
+      markupPct: 0,
+    });
+    expect(state.lines).toHaveLength(1);
+    expect(state.lines[0].description).toBe("Item from price list");
+  });
+
+  it("sets the given markup as this line's own value, discount left at 0", () => {
+    const state = quoteReducer(makeInitialState(config), {
+      type: "ADD_TRADING_LINE",
       description: "x",
       qty: 1,
       unit: hdpe.unit,
@@ -52,60 +98,12 @@ describe("ADD_TRADING_LINE", () => {
     expect(state.lines[0].discountPct).toBe(0);
   });
 
-  it("keeps the document's own wording even when a catalogue row matched", () => {
-    // A trading list is someone else's document being transcribed, and the
-    // match behind it is a best-effort guess — tested against a real 91-line
-    // list, 31 plainly-PVC rows matched to PPR_FITTING. Printing catalogue
-    // wording over that turns a wrong guess into a wrong product name at a
-    // right-looking price, which is far harder to spot than an unmatched row.
+  it("never rescales the document's price by length", () => {
+    // listPrice is the document's own final per-unit price. A PER_LENGTH_6M
+    // basis would multiply a LENGTH line by six.
     const state = quoteReducer(makeInitialState(config), {
       type: "ADD_TRADING_LINE",
-      row: hdpe,
-      description: "hdpe pipe cheap rate 32mm class 11",
-      qty: 1,
-      unit: hdpe.unit,
-      listPrice: 500,
-      markupPct: 0,
-    });
-    expect(state.lines[0].description).toBe("hdpe pipe cheap rate 32mm class 11");
-    // Still grouped by the match — only the wording comes from the document.
-    expect(state.lines[0].category).toBe(hdpe.category);
-    expect(state.lines[0].isCustom).toBe(false);
-  });
-
-  it("falls back to catalogue wording only when the document gave none", () => {
-    const state = quoteReducer(makeInitialState(config), {
-      type: "ADD_TRADING_LINE",
-      row: hdpe,
-      description: "   ",
-      qty: 1,
-      unit: hdpe.unit,
-      listPrice: 500,
-      markupPct: 0,
-    });
-    expect(state.lines[0].description).toBe(defaultDescription(hdpe));
-  });
-
-  it("never rescales the document's price by a matched row's length basis", () => {
-    // listPrice here is the document's own final per-unit price. Inheriting a
-    // PER_LENGTH_6M row's basis would multiply a LENGTH line by six.
-    const state = quoteReducer(makeInitialState(config), {
-      type: "ADD_TRADING_LINE",
-      row: hdpe,
       description: "Some pipe sold by length",
-      qty: 1,
-      unit: "LENGTH",
-      listPrice: 500,
-      markupPct: 0,
-    });
-    expect(lineAmount(state.lines[0])).toBe(500);
-  });
-
-  it("never rescales an unmatched line's price by length either", () => {
-    const state = quoteReducer(makeInitialState(config), {
-      type: "ADD_TRADING_LINE",
-      row: null,
-      description: "Some unmatched item sold by length",
       qty: 2,
       unit: "LENGTH",
       listPrice: 300,
@@ -114,20 +112,18 @@ describe("ADD_TRADING_LINE", () => {
     expect(lineAmount(state.lines[0])).toBe(600);
   });
 
-  it("falls back to a plain custom line when nothing matched — never drops the row", () => {
+  it("keeps a row priced 0 — a real row, not a missing one", () => {
     const state = quoteReducer(makeInitialState(config), {
       type: "ADD_TRADING_LINE",
-      row: null,
-      description: "Some item the catalogue has no match for",
-      qty: 3,
+      description: "MDPE Collar 25mm",
+      qty: 30,
       unit: "NOS",
-      listPrice: 250,
-      markupPct: 20,
+      listPrice: 0,
+      markupPct: 0,
     });
     expect(state.lines).toHaveLength(1);
-    expect(state.lines[0].isCustom).toBe(true);
-    expect(state.lines[0].listPrice).toBe(250);
-    expect(state.lines[0].markupPct).toBe(20);
+    expect(state.lines[0].listPrice).toBe(0);
+    expect(lineAmount(state.lines[0])).toBe(0);
   });
 });
 

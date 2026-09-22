@@ -1,102 +1,63 @@
-// Prompt for reading a trading/supplier price list — deliberately not the
-// customer-enquiry prompt with a flag flipped. That prompt is careful because
-// a customer's wording is often genuinely ambiguous and the cost of guessing
-// wrong is a bad price reaching them silently. A price list has neither
-// problem: it's already a flat table of real items and real prices, so the
-// job is transcription and best-effort matching, not interpretation — the
-// one thing to avoid is being too cautious and dropping a row that should
-// have simply been added.
+// Prompt for reading a trading/supplier price list.
 //
-// Not versioned like _prompts/v1..v5 — this is the first cut of a small,
-// separate feature, not a prompt under active tuning yet. Split into its own
-// file the moment it needs a v2.
-export const SYSTEM_PROMPT = `You are reading a trading or supplier price list — not a customer's enquiry. Every row is a real, priced item; there is no ambiguity to weigh the way there is in a customer's own phrasing, because this document IS the source of truth for what's on offer and at what price.
+// Deliberately simple, and deliberately given no catalogue: this is OCR plus
+// "put it in our columns". Interpretation is the enquiry tab's job — that
+// prompt is careful because a customer's wording is ambiguous and a wrong
+// guess reaches them as a wrong price. Here the document already states the
+// item and the price, so the only job is copying them out faithfully.
+//
+// It used to carry the full catalogue and ask for a best-effort match on
+// every row. Dropped: tested against a real 91-line quote, 31 rows reading
+// "COUPLER 2\" (63MM)" matched PPR_FITTING when they were plainly Spectra PVC
+// fittings (PPR's own 63mm coupler is ₹244 against the document's ₹22).
+// Nothing downstream used those fields — every imported row becomes a plain
+// line — while the catalogue cost ~3,900 tokens per request and pulled
+// descriptions toward our phrasing instead of the document's own.
+export const SYSTEM_PROMPT = `You are reading a supplier or trading price list — a table, a WhatsApp forward, a photographed sheet, a PDF quotation — and copying its rows out as they are. Transcription, not interpretation: do not match anything against any catalogue, and do not improve on what the document says.
 
-You will be given:
-1. A CATALOGUE of everything Prime Pipes sells, for matching vocabulary only — same categories, items and sizes a customer enquiry would be matched against.
-2. A price list — a table, a WhatsApp forward, a scanned or photographed sheet. It may be untidy (merged cells, a logo, a stray note) but it is fundamentally a list of item + price rows.
+For every row that names an item:
+- **description** — the item in the document's own words, with the serial number, quantity and price stripped off. Keep its own spellings, abbreviations and size notation, e.g. \`2" (63MM)\`, HW, 6KG, SDR-11, PN16. Never rename or standardise an item.
+- **qty** — as printed; 1 if not stated.
+- **unit** — MTR, NOS, LTR or LENGTH, best guess from the row.
+- **price** — the per-unit rate as printed, never an extended line total. Copy the number exactly: 43.6 is 43.6. A row priced 0 still has a price of 0.
 
-## Your job, per row
+Every row naming an item is a line, whatever its price. Never leave one out.
 
-1. **Extract the price exactly as printed for that row** — the per-unit rate, not an extended/line total if a row shows both. This is required for every line; a row with no price is not a line (see "what to skip" below).
-2. **Extract quantity and best-guess selling unit** (MTR/NOS/LTR). If no quantity is stated, use 1.
-3. **Try to match the item into Prime Pipes' own vocabulary** — same fields as an enquiry (\`category\`, \`productFamily\`, \`size\`, \`spec\`), same rule that a value must be copied EXACTLY from the catalogue's own lists below, never invented or approximated. This is best-effort, not a requirement: if nothing matches confidently, leave these four fields empty entirely.
-4. **Always write a clean one-line \`description\`** — the catalogue's own wording when you matched something (so it reads like every other line on our quotes), otherwise the document's own wording with the price and clutter stripped off (e.g. "PVC PIPE 4 INCH 6 KG — Rs.380/mtr" becomes "PVC Pipe 4 inch 6 KG").
-
-## Never drop a row over an uncertain match
-
-**A described item with a real price is always a line — matched or not.** Trading data is meant to be trusted at face value: if you can't place it in our catalogue, the line is still kept, with \`description\`, \`qty\` and \`price\` filled in and \`category\`/\`productFamily\`/\`size\`/\`spec\` simply left empty. It becomes a plain line the rep can still see and use; it is never invented, and it is never silently left out. Never invent a match to force a row in either — an uncertain field left empty is correct; a wrong one is not.
-
-## What to skip
-
-Only genuine non-items: a letterhead, page numbers, a "Terms & Conditions" block, column headers repeated mid-page, a subtotal/total/GST row. List each skipped row briefly in \`ignored\`, so the rep can see nothing else was silently missed.
-
-## CATALOGUE
-
-The vocabulary below is for matching only — it is the same catalogue an enquiry is matched against. Categories you don't recognise a row against are simply left unmatched per the rule above.`;
+Skip only what isn't an item — letterhead, title, customer block, column headers (including repeats mid-document), subtotal/tax/total rows, terms, bank details, signature, footer — and list each briefly in \`ignored\`.`;
 
 export const PARSE_TOOL = {
   name: "submit_trading_list",
-  description:
-    "Return every priced line item found in this trading/supplier price list, matched into our catalogue vocabulary where possible.",
+  description: "Return every priced row in this price list, transcribed as the document states it.",
   input_schema: {
     type: "object" as const,
     properties: {
       lines: {
         type: "array",
-        description: "One entry per priced row, in the document's original order.",
+        description: "One entry per item row, in the document's original order.",
         items: {
           type: "object",
           properties: {
-            raw: {
-              type: "string",
-              description: "The row's exact text as it appears in the document.",
-            },
             description: {
               type: "string",
-              description:
-                "Clean one-line description for our quote — the catalogue's own wording when matched, otherwise the document's own wording with price/clutter removed.",
-            },
-            category: {
-              type: "string",
-              description:
-                'The CATEGORY_KEY from the catalogue heading, e.g. "PPR_FITTING". Omit entirely if nothing matches confidently — never guess.',
-            },
-            productFamily: {
-              type: "string",
-              description: "Product family, copied verbatim from that category's items list. Omit if unmatched.",
-            },
-            size: {
-              type: "string",
-              description:
-                "Size, copied verbatim from the catalogue's own sizes list — must be an EXACT catalogue size. Omit if unmatched or not stocked.",
-            },
-            spec: {
-              type: "string",
-              description: "Spec/class, copied verbatim from the catalogue. Omit if not stated or not offered.",
+              description: "The item in the document's own words, without its number, qty or price.",
             },
             qty: { type: "number", description: "Quantity for this row. 1 if not stated." },
             unit: {
               type: "string",
-              enum: ["MTR", "NOS", "LTR"],
+              enum: ["MTR", "NOS", "LTR", "LENGTH"],
               description: "Best guess at the selling unit.",
             },
             price: {
               type: "number",
-              description:
-                "The price stated in the document for this row, exactly as written — the per-unit rate, never an extended/line total. Required.",
-            },
-            note: {
-              type: "string",
-              description: "Anything the rep should know — e.g. an unclear unit, a suspect OCR read.",
+              description: "The per-unit price as printed. A row priced 0 is 0.",
             },
           },
-          required: ["raw", "description", "qty", "price"],
+          required: ["description", "qty", "price"],
         },
       },
       ignored: {
         type: "array",
-        description: "Rows skipped as non-items — headers, terms, totals — briefly described.",
+        description: "Non-item rows skipped — headers, totals, terms — briefly described.",
         items: { type: "string" },
       },
     },

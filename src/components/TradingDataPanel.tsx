@@ -12,41 +12,35 @@
 // parse that was missing half the list — so that's the only confirmation
 // this screen asks for, and it asks before parsing, not after.
 import { useState } from "react";
-import type { PriceRow, LineUnit } from "../data/types";
+import type { LineUnit } from "../data/types";
 import { parseTradingList } from "../lib/tradingParseClient";
 import { useAttachments } from "../lib/useAttachments";
 import AttachmentDropzone from "./AttachmentDropzone";
 import ConfirmModal from "./ConfirmModal";
-import { resolveLine } from "../lib/resolve";
 
 export type TradingLineOutcome = {
-  /** Matched catalogue row, for grouping and unit only, or null — see
-   *  ADD_TRADING_LINE in quoteReducer.ts for what each means. */
-  row: PriceRow | null;
-  /** The document's own wording. Printed whether or not `row` matched. */
+  /** The document's own wording. */
   description: string;
   qty: number;
   unit: LineUnit;
+  /** The document's own price, already final per unit. */
   listPrice: number;
   markupPct: number;
 };
 
 export type TradingOutcome = {
   lines: TradingLineOutcome[];
-  matchedCount: number;
-  unmatchedCount: number;
   ignoredCount: number;
 };
 
 type Props = {
-  prices: PriceRow[];
   onApply: (outcome: TradingOutcome) => void;
   onCancel: () => void;
 };
 
 type Phase = "input" | "confirming" | "parsing";
 
-export default function TradingDataPanel({ prices, onApply, onCancel }: Props) {
+export default function TradingDataPanel({ onApply, onCancel }: Props) {
   const [phase, setPhase] = useState<Phase>("input");
   const [input, setInput] = useState("");
   const attachmentState = useAttachments();
@@ -72,53 +66,25 @@ export default function TradingDataPanel({ prices, onApply, onCancel }: Props) {
   async function runParse() {
     setPhase("parsing");
     setError("");
-    const outcome = await parseTradingList(input, prices, attachments);
+    const outcome = await parseTradingList(input, attachments);
     if (!outcome.ok) {
       setError(outcome.error);
       setPhase("input");
       return;
     }
 
-    const lines: TradingLineOutcome[] = outcome.lines.map((line) => {
-      const resolution = resolveLine(line, prices);
-      if (resolution.status === "matched") {
-        return {
-          row: resolution.row,
-          // Kept even when matched: the match decides grouping, the document
-          // decides what the line says. See ADD_TRADING_LINE.
-          description: line.description || line.raw,
-          qty: resolution.qty,
-          unit: resolution.unit,
-          listPrice: line.price,
-          // Every line starts unmarked-up and undiscounted — a rep sets
-          // either individually per line afterward, in the same Disc %/
-          // Markup % columns as any other line. A batch-wide markup field
-          // used to sit on this screen; removed, since it collided with the
-          // same "each line differs" reasoning that made category-wide
-          // discount wrong (see the per-line discount change).
-          markupPct: 0,
-        };
-      }
-      // Ambiguous or unavailable — a price list is meant to be trusted at
-      // face value, so this still becomes a line, just a plain one: the
-      // document's own wording and price, no catalogue section to group it
-      // under. There's no rep decision to make here the way EnquiryReview
-      // asks for one, because unlike a customer's enquiry there's no risk of
-      // a wrong price reaching anyone — the price is exactly what's typed in.
-      return {
-        row: null,
-        description: line.description || line.raw,
+    // Straight through — nothing is looked up, matched or second-guessed
+    // against our own catalogue. Every row becomes a plain line carrying the
+    // document's own wording, quantity, unit and price; the rep edits any of
+    // it in the quote afterward. Interpretation is the enquiry tab's job.
+    onApply({
+      lines: outcome.lines.map((line) => ({
+        description: line.description,
         qty: line.qty > 0 ? line.qty : 1,
         unit: line.unit ?? "NOS",
         listPrice: line.price,
         markupPct: 0,
-      };
-    });
-
-    onApply({
-      lines,
-      matchedCount: lines.filter((l) => l.row !== null).length,
-      unmatchedCount: lines.filter((l) => l.row === null).length,
+      })),
       ignoredCount: outcome.ignored.length,
     });
   }
