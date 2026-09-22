@@ -238,7 +238,9 @@ describe("describeRow", () => {
   it("reads exactly the way the quote will print it — it's the same function", () => {
     // describeRow is defaultDescription; there is no second implementation
     // left to drift out of step with what a quote actually says.
-    expect(describeRow(row())).toBe('Coupler 110MM (4") 6KG IS 4985');
+    // SPECTRA_PVC_FITTING carries a descriptionPrefix — "Coupler" alone would
+    // be indistinguishable from HDPE_EF_FITTING's or PPR_FITTING's own.
+    expect(describeRow(row())).toBe('PVC Coupler 110MM (4") 6KG IS 4985');
   });
 
   it("leaves the standard off PPH, matching the quote", () => {
@@ -279,21 +281,23 @@ describe("describeRow", () => {
     ).toBe("DWC Electrical Pipe ID 38MM OD 50MM IS 16025 PT 24");
   });
 
-  it("prints the picked colour for HDPE_PLB", () => {
+  it("prints OD, ID and the picked colour for HDPE_PLB", () => {
+    // sizeMM/odMM are swapped at the data layer so sizeMM is OD, the pick,
+    // and odMM is ID — see the HDPE_PLB migration and CategoryConfig entry.
     expect(
       describeRow(
         row({
           category: "HDPE_PLB",
           productFamily: "HDPE PLB Pipe",
-          sizeMM: 33,
-          odMM: 40,
+          sizeMM: 40,
+          odMM: 33,
           sizeInch: "",
           spec: "Without Rope",
           joint: "Blue",
           standard: "",
         })
       )
-    ).toBe("HDPE PLB Pipe 33MM Without Rope Blue");
+    ).toBe("HDPE PLB Pipe OD 40MM ID 33MM Without Rope Blue");
   });
 
   it("never prints Joint for a category where it's a fixed reference value", () => {

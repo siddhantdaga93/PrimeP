@@ -4,6 +4,7 @@ import { clampDiscount, coerceQty } from "../lib/pricing";
 import { todayDDMMYYYY } from "../lib/format";
 import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
 import { applyCompanyTerms, type CompanyKey } from "../lib/companies";
+import { getCategoryConfig } from "../data/categoryConfig";
 
 export type Customer = {
   name: string;
@@ -110,7 +111,13 @@ export function defaultDescription(row: PriceRow): string {
   // quote (Minimines Cleantech Solutions 64) shows every line fully
   // self-contained regardless of its section, e.g. "PPR PIPE TRIPLE LAYER 32MM
   // PN16", "BLIND FLANGE 32MM" — this matches that.
-  const bits: string[] = [row.productFamily];
+  //
+  // A category whose own productFamily is a bare part name ("Coupler", "Elbow
+  // 45") gets that category's descriptionPrefix ahead of it — see
+  // CategoryConfig.descriptionPrefix for why: without it, the exact same words
+  // print for an HDPE electrofusion coupler and a PPR one.
+  const prefix = getCategoryConfig(row.category)?.descriptionPrefix;
+  const bits: string[] = prefix ? [prefix, row.productFamily] : [row.productFamily];
   if (row.category === "DWC_DRAIN") {
     // Sold by inner diameter — "ID" makes that explicit on the line, same as
     // the picker already labels it. OD stays reference-only here; only
@@ -119,6 +126,14 @@ export function defaultDescription(row: PriceRow): string {
   } else if (row.category === "DWC_ELEC") {
     if (row.sizeMM > 0) bits.push("ID", `${row.sizeMM}MM`);
     if (row.odMM) bits.push("OD", `${row.odMM}MM`);
+  } else if (row.category === "HDPE_PLB") {
+    // sizeMM/odMM were swapped at the data layer to make OD the pick (see
+    // the migration and CategoryConfig.HDPE_PLB) — sizeMM is OD here, odMM
+    // is ID. Both print, same reasoning as DWC_ELEC: a bare "50MM" gave no
+    // way to tell whether that was the OD a customer asked for or the ID it
+    // actually was.
+    if (row.sizeMM > 0) bits.push("OD", `${row.sizeMM}MM`);
+    if (row.odMM) bits.push("ID", `${row.odMM}MM`);
   } else if (row.sizeMM > 0) {
     bits.push(`${row.sizeMM}MM`);
     if (row.sizeInch) bits.push(`(${row.sizeInch})`);

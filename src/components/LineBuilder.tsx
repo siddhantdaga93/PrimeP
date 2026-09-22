@@ -60,7 +60,7 @@ const FIELD_LABEL_OVERRIDES: Record<string, string> = {
   "SPECTRA_PVC_FITTING:productFamily": "Item",
   "PPR:joint": "Colour",
   "PPR_FITTING:joint": "Colour",
-  "HDPE_PLB:sizeMM": "ID",
+  "HDPE_PLB:sizeMM": "OD",
   "HDPE_PLB:spec": "Rope",
   "HDPE_PLB:joint": "Colour",
 };

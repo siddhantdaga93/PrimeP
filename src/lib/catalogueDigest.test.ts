@@ -110,6 +110,14 @@ describe("outer diameters", () => {
     expect(digestSizeLabel(row({ sizeMM: 38, odMM: 50 }))).toBe("38mm · OD 50mm");
   });
 
+  it("shows the ID beside the OD for HDPE_PLB, sold the other way round", () => {
+    // sizeMM/odMM are swapped at the data layer for this one category — see
+    // the HDPE_PLB migration — so odMM holds the ID here, not the OD.
+    expect(digestSizeLabel(row({ category: "HDPE_PLB", sizeMM: 63, odMM: 50 }))).toBe(
+      "63mm · ID 50mm"
+    );
+  });
+
   it("leaves every other size exactly as it was", () => {
     expect(digestSizeLabel(row({ sizeMM: 110, sizeInch: '4"' }))).toBe('110mm (4")');
   });
@@ -123,5 +131,13 @@ describe("outer diameters", () => {
     }
     const hdpe = digest.split("## ").find((b) => b.startsWith("HDPE ")) ?? "";
     expect(hdpe).not.toContain("INNER diameter");
+  });
+
+  it("tells the model OD/ID pairs are one HDPE_PLB pipe, the other way round", () => {
+    const digest = buildCatalogueDigest(prices);
+    const block = digest.split("## ").find((b) => b.startsWith("HDPE_PLB")) ?? "";
+    expect(block).toContain("OUTER diameter");
+    expect(block).not.toContain("INNER diameter");
+    expect(block).toMatch(/· ID \d+mm/);
   });
 });

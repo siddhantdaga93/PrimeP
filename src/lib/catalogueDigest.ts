@@ -12,7 +12,7 @@
 // digest small, and resolve.ts is the thing that checks whether a specific
 // family+size combination genuinely exists.
 import type { PriceRow } from "../data/types";
-import { CATEGORY_CONFIGS, categoryLabel, type BrandKey } from "../data/categoryConfig";
+import { CATEGORY_CONFIGS, categoryLabel, referenceLabel, type BrandKey } from "../data/categoryConfig";
 
 /** Human-readable size for one row, preferring the descriptive inch text when present. */
 export function sizeLabel(row: PriceRow): string {
@@ -24,19 +24,24 @@ export function sizeLabel(row: PriceRow): string {
 }
 
 /**
- * The size as the model should *read* it: the ID-based label plus the outer
- * diameter, for the few categories that are sold by ID but carry an OD.
+ * The size as the model should *read* it: the main label plus whatever
+ * secondary dimension a row carries in odMM, for the few categories that are
+ * picked by one dimension but sold under two.
  *
  * DWC pipes and threaded casing are named by inner diameter ("38mm") while
  * customers routinely describe them by both ("ID 38 OD 50"). With only the ID
  * listed, the model read a real enquiry for 38/50 DWC as two different sizes —
  * "DWC_ELEC has 38mm and 50mm as separate sizes" — and gave up on a product we
- * make. The OD is appended after a "·" so the model can recognise the pairing
- * while copying only the part before it into `size`; resolve.ts accepts either.
+ * make. The second number is appended after a "·" so the model can recognise
+ * the pairing while copying only the part before it into `size`; resolve.ts
+ * accepts either. Labelled via referenceLabel rather than a literal "OD" —
+ * for HDPE_PLB, picked by OD, odMM itself holds the ID (see the HDPE_PLB
+ * category entry), so the fixed word "OD" would print backwards there.
  */
 export function digestSizeLabel(row: PriceRow): string {
   const base = sizeLabel(row);
-  return row.odMM && row.odMM > 0 ? `${base} · OD ${row.odMM}mm` : base;
+  if (!row.odMM || row.odMM <= 0) return base;
+  return `${base} · ${referenceLabel(row.category, "odMM")} ${row.odMM}mm`;
 }
 
 function distinct(values: string[]): string[] {
@@ -123,9 +128,17 @@ export function buildCatalogueDigest(prices: PriceRow[]): string {
     lines.push(`items: ${s.families.join(", ")}`);
     lines.push(`sizes: ${s.sizes.join(", ")}`);
     if (s.hasOuterDiameter) {
+      // Which dimension is the main size and which is the "· N mm" extra
+      // differs by category (see digestSizeLabel) — HDPE_PLB is picked by OD
+      // with odMM carrying the ID, the reverse of DWC/CASING, so the note
+      // has to say so correctly rather than assume "sizes are the ID" for
+      // every category that has a second dimension.
       lines.push(
-        "size note: sizes here are the INNER diameter (ID); the OD after \"·\" is the matching outer diameter. " +
-          "A customer writing ID and OD together (e.g. \"ID 38 OD 50\") means ONE pipe — put only the ID size in `size`, e.g. 38mm."
+        referenceLabel(s.category, "odMM") === "ID"
+          ? 'size note: sizes here are the OUTER diameter (OD); the ID after "·" is the matching inner diameter. ' +
+              'A customer writing OD and ID together (e.g. "OD 63 ID 50") means ONE pipe — put only the OD size in `size`, e.g. 63mm.'
+          : 'size note: sizes here are the INNER diameter (ID); the OD after "·" is the matching outer diameter. ' +
+              'A customer writing ID and OD together (e.g. "ID 38 OD 50") means ONE pipe — put only the ID size in `size`, e.g. 38mm.'
       );
     }
     if (s.specs.length > 0) lines.push(`spec/class: ${s.specs.join(", ")}`);

@@ -38,6 +38,20 @@ export type CategoryConfig = {
   dropdowns: DropdownField[]; // ordered; each filters the price rows
   unitOptions: LineUnit[]; // e.g. ["MTR","LENGTH"] or ["NOS"] — verified per source list
   referenceFields: ReferenceField[]; // read-only, shown once matched, in order
+  /**
+   * Printed ahead of productFamily in defaultDescription — only for categories
+   * whose own productFamily is a bare part name ("Coupler", "Elbow 45", "Brass
+   * FTA") with nothing to say which pipe system it belongs to. The printed
+   * quote is one flat list with no section headers to supply that context (see
+   * defaultDescription), so on its own a line like "COUPLER 63MM" could be any
+   * of several different fittings across categories — real collisions, not a
+   * hypothetical: HDPE_EF_FITTING, PPR_FITTING and the Spectra *_FITTING
+   * categories all have their own "Coupler"/"Elbow 45"/"Elbow 90"/"End Cap".
+   * Left unset for every category whose productFamily already names the
+   * system itself ("HDPE Pipe PE100", "PP Compression Fitting", "PPH End
+   * Cap") — prepending one there would just repeat it.
+   */
+  descriptionPrefix?: string;
 };
 
 export const BRAND_OPTIONS: { key: BrandKey; label: string }[] = [
@@ -114,6 +128,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "sizeMM", "joint"],
     unitOptions: ["NOS"],
     referenceFields: [],
+    descriptionPrefix: "PPR",
   },
   {
     category: "PPR_THREADED",
@@ -128,6 +143,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: [],
+    descriptionPrefix: "PPR",
   },
   {
     category: "PPR_REDUCING",
@@ -140,6 +156,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: [],
+    descriptionPrefix: "PPR",
   },
   {
     category: "PPR_SADDLE",
@@ -152,6 +169,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: [],
+    descriptionPrefix: "PPR",
   },
 
   // --- Schema v2 new categories ---
@@ -256,14 +274,19 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     label: "HDPE PLB Pipe",
     group: "HDPE",
     // Verified against the handwritten "HDPE PLB Pipes" price note (rates
-    // given 14.04.2022): the source's own SIZE column is ID/OD, so ID is the
-    // pick (what a rep is actually asked for) and OD is reference-only, same
-    // convention as DWC_DRAIN. Roll length is reference-only, carried in
-    // Packet — it varies by size (500m for 26/33mm, 300m for 42mm, 200m for
-    // 50mm) so it isn't a constant worth a comment, but it isn't picked on
-    // either. Ships in Orange/Blue/Green at one price across colours, but a
-    // rep still has to tell the customer which one they're getting — Colour
-    // is a real pick (like Rope), just not a priced one.
+    // given 14.04.2022): the source's own SIZE column is ID/OD, but unlike
+    // DWC_DRAIN this pipe is bought and specified by OD — same convention as
+    // plain HDPE pipe (whose own sizeMM already means OD). sizeMM/odMM were
+    // swapped at the data layer (20260922100000_hdpe_plb_pick_by_od.sql) so
+    // sizeMM is OD, the pick, and odMM is ID, reference-only — dropdowns and
+    // referenceFields below name the same fields as before the swap; only
+    // which physical dimension lives in which column changed. Roll length is
+    // reference-only, carried in Packet — it varies by size (500m for
+    // 26/33mm ID, 300m for 42mm ID, 200m for 50mm ID) so it isn't a constant
+    // worth a comment, but it isn't picked on either. Ships in
+    // Orange/Blue/Green at one price across colours, but a rep still has to
+    // tell the customer which one they're getting — Colour is a real pick
+    // (like Rope), just not a priced one.
     dropdowns: ["sizeMM", "spec", "joint"],
     unitOptions: ["MTR"],
     referenceFields: ["odMM", "packet"],
@@ -306,6 +329,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "spec", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: [],
+    descriptionPrefix: "HDPE Electrofusion",
   },
 
   // --- Spectra (traded brand) ---
@@ -342,6 +366,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: ["packet", "box"],
+    descriptionPrefix: "CPVC",
   },
   {
     category: "SPECTRA_UPVC_PIPE",
@@ -372,6 +397,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: ["packet", "box"],
+    descriptionPrefix: "UPVC",
   },
   {
     category: "SPECTRA_SWR_PIPE",
@@ -404,6 +430,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: ["packet", "box"],
+    descriptionPrefix: "SWR",
   },
   {
     category: "SPECTRA_PVC_PIPE",
@@ -434,6 +461,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: ["packet", "box"],
+    descriptionPrefix: "PVC",
   },
 ];
 
@@ -477,6 +505,9 @@ const REFERENCE_LABELS: Record<ReferenceField, string> = {
 const REFERENCE_LABEL_OVERRIDES: Record<string, string> = {
   "MDPE_SADDLE:joint": "Colour",
   "HDPE_PLB:packet": "Roll length",
+  // Post-swap (see the HDPE_PLB category entry above), odMM holds the ID —
+  // the generic "OD" label would be exactly backwards for this one category.
+  "HDPE_PLB:odMM": "ID",
 };
 
 export function referenceLabel(category: string, field: ReferenceField): string {
