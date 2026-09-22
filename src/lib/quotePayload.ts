@@ -44,7 +44,10 @@ export function toQuotePayload(
     customer_gst: quote.customer.gst ?? "",
     terms: quote.terms,
     signatory: quote.signatory,
-    discount_by_category: quote.discountByCategory,
+    // discount_by_category was dropped client-side — each line carries its own
+    // discountPct now, no per-category grouping. Not sent here at all; the
+    // save_quote RPC coalesces the column to '{}' when the key is absent, so
+    // no migration was needed to stop writing it.
     additional_discount_pct: quote.additionalDiscountPct,
     notes: quote.notes ?? "",
     sub_total: totals.subTotal,

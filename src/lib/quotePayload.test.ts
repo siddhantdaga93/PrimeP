@@ -29,18 +29,11 @@ describe("toQuotePayload", () => {
     expect(payload.signatory).toEqual({ choice: "{custom}", custom: "R. SHARMA" });
   });
 
-  it("distinguishes an absent category discount from an explicit zero", () => {
-    // Absent means "blank" in the UI; 0 means a rep deliberately typed zero.
-    // Collapsing them would change what a reopened quote shows.
-    const absent = toQuotePayload(blank(), "LALITHA");
-    expect(absent.discount_by_category).toEqual({});
-
-    const explicitZero = toQuotePayload(
-      { ...blank(), discountByCategory: { HDPE: 0 } },
-      "LALITHA"
-    );
-    expect(explicitZero.discount_by_category).toEqual({ HDPE: 0 });
-    expect(Object.keys(explicitZero.discount_by_category as object)).toContain("HDPE");
+  it("no longer sends a category discount — each line carries its own", () => {
+    // discountByCategory was removed from PersistedQuote entirely; the
+    // save_quote RPC coalesces the column to '{}' when the key is absent.
+    const payload = toQuotePayload(blank(), "LALITHA");
+    expect(payload.discount_by_category).toBeUndefined();
   });
 
   it("sends an absent odMM as null, not as a missing key", () => {

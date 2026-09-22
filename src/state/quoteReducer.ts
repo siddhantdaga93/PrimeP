@@ -45,10 +45,6 @@ export type QuoteState = {
   lines: LineItem[];
   terms: Terms;
   signatory: Signatory;
-  // Shared discount % per category (and CUSTOM_SECTION_ID for custom lines). A key is
-  // only present once a discount has been explicitly set — absence means "blank" in
-  // the UI (0 for math). All lines of a category always show this one value.
-  discountByCategory: Record<string, number>;
   /**
    * A negotiated discount on the whole quote, applied after the per-category ones
    * (those track oil prices and are set by hand). Printed as its own line, e.g.
@@ -213,7 +209,6 @@ export function makeInitialState(config: Config = EMPTY_CONFIG): QuoteState {
     lines: [],
     terms: termsFromConfig(config),
     signatory: { choice: "", custom: "" }, // no default — spec §5.6
-    discountByCategory: {},
     additionalDiscountPct: 0,
     notes: "",
     config,
@@ -273,7 +268,6 @@ export type Action =
     }
   | { type: "UPDATE_LINE"; id: string; patch: Partial<LineItem> }
   | { type: "DELETE_LINE"; id: string }
-  | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
   | { type: "SET_ADDITIONAL_DISCOUNT"; pct: number }
   | { type: "SET_NOTES"; value: string }
   // Free-form drag reorder: moves `id` to just before `beforeId` (to the end
@@ -286,33 +280,6 @@ export type Action =
   | { type: "SET_TERMS"; patch: Partial<Terms> }
   | { type: "SET_SIGNATORY"; patch: Partial<Signatory> }
   | { type: "RESET" };
-
-/**
- * Set a category's shared discount and apply it to every line in that category
- * (custom lines all share the CUSTOM_SECTION_ID category, so this covers both).
- */
-/**
- * Setting a category's discount also clears markupPct on every line in that
- * category — the two are meant to be mutually exclusive per line (see
- * LineItem.markupPct), and this is the bulk path: a rep pulling a category
- * back onto a shared discount is choosing that discount for all of it,
- * including any one line in there that had been individually marked up.
- */
-function applyCategoryDiscount(
-  state: QuoteState,
-  category: string,
-  pct: number
-): QuoteState {
-  const clamped = clampDiscount(pct);
-  const lines = state.lines.map((l) =>
-    l.category === category ? { ...l, discountPct: clamped, markupPct: 0 } : l
-  );
-  return {
-    ...state,
-    lines,
-    discountByCategory: { ...state.discountByCategory, [category]: clamped },
-  };
-}
 
 /**
  * Sections are no longer shown (the printed quote is one flat list — no group
@@ -361,7 +328,6 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         ...action.payload,
         company: action.payload.company ?? "PPF",
         quoteNumber: action.payload.quoteNumber ?? "",
-        discountByCategory: action.payload.discountByCategory ?? {},
         // A draft or archived quote from before markupPct existed has it
         // simply absent per line, not 0 — left alone it reads as `undefined`
         // at runtime despite the type saying number, and undefined/100 is
@@ -405,9 +371,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         listPrice: row.listPricePerUnit,
         priceUnitBasis: row.priceUnitBasis,
         odMM: row.odMM,
-        // Inherit the category's already-set discount, if any — spec §5.4 extension:
-        // a category's discount stays the same across all its products.
-        discountPct: state.discountByCategory[row.category] ?? 0,
+        discountPct: 0,
         markupPct: 0,
       };
       return { ...state, sections, lines: [...state.lines, line] };
@@ -423,7 +387,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         // Legacy default: if the rep manually switches this to LENGTH, it behaves
         // like the original hardcoded ×6 (custom lines have no catalogue basis).
         priceUnitBasis: "PER_LENGTH_6M",
-        discountPct: state.discountByCategory[CUSTOM_SECTION_ID] ?? 0,
+        discountPct: 0,
         markupPct: 0,
         ...action.patch,
         // Identity and placement stay ours, whatever the patch asks for.
@@ -487,19 +451,23 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
 
       let nextState = state;
       if (discountPct !== undefined) {
-        const line = state.lines.find((l) => l.id === action.id);
-        if (line) {
-          // A discount edit on any single line applies to its whole category —
-          // all products in a category always share one discount value. This
-          // also clears markupPct across the category — see applyCategoryDiscount.
-          nextState = applyCategoryDiscount(state, line.category, discountPct);
-        }
+        // Never shared across a category — each line's own value, same as
+        // markupPct. Setting it also zeroes this one line's markupPct: a
+        // line reads as either discounted or marked up, never both.
+        nextState = {
+          ...nextState,
+          lines: nextState.lines.map((l) =>
+            l.id === action.id
+              ? { ...l, discountPct: clampDiscount(discountPct), markupPct: 0 }
+              : l
+          ),
+        };
       }
       if (markupPct !== undefined) {
-        // Unlike discount, markup is never shared across a category — each
-        // line's own value, touched one row at a time. Setting it here also
-        // zeroes this one line's discountPct: a line reads as either
-        // discounted or marked up, never both (see LineItem.markupPct).
+        // Each line's own value, touched one row at a time, same as
+        // discountPct above. Setting it here also zeroes this one line's
+        // discountPct: a line reads as either discounted or marked up,
+        // never both (see LineItem.markupPct).
         nextState = {
           ...nextState,
           lines: nextState.lines.map((l) =>
@@ -519,9 +487,6 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
       const lines = state.lines.filter((l) => l.id !== action.id);
       return { ...state, lines, sections: pruneSections(state.sections, lines) };
     }
-
-    case "SET_CATEGORY_DISCOUNT":
-      return applyCategoryDiscount(state, action.category, action.pct);
 
     case "SET_ADDITIONAL_DISCOUNT":
       return { ...state, additionalDiscountPct: clampDiscount(action.pct) };
@@ -573,15 +538,6 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
 }
 
 // --- Selectors -----------------------------------------------------------
-
-/** Distinct non-custom categories currently used in the quote, in first-seen order. */
-export function categoriesInQuote(lines: LineItem[]): string[] {
-  const seen: string[] = [];
-  for (const l of lines) {
-    if (!l.isCustom && !seen.includes(l.category)) seen.push(l.category);
-  }
-  return seen;
-}
 
 /** The effective, resolved signatory name (or "" if none chosen). */
 export function resolvedSignatory(sig: Signatory): string {

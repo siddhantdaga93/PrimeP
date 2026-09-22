@@ -1,8 +1,11 @@
 // A line's discountPct and markupPct are meant to be mutually exclusive —
 // a line reads as either discounted off our own list price or marked up
-// from someone else's, never both — and markupPct is deliberately never
-// shared across a category the way discountPct is. Covered here as reducer
-// behaviour, since both rules live entirely in quoteReducer.ts.
+// from someone else's, never both — and neither is ever shared across a
+// category: each line's own value, touched one row at a time (a category
+// discount used to fan out to every product in it; removed, since two
+// products in the same category can genuinely need different discounts for
+// the same customer). Covered here as reducer behaviour, since both rules
+// live entirely in quoteReducer.ts.
 import { describe, it, expect } from "vitest";
 import { loadSeed } from "../data/sheet";
 import { makeInitialState, quoteReducer, defaultDescription } from "./quoteReducer";
@@ -100,8 +103,6 @@ describe("markup and discount are mutually exclusive on one line", () => {
   });
 
   it("setting markupPct never touches other lines in the same category", () => {
-    // The whole point of markup being per-line: unlike discount, it must not
-    // spread to every other product in the category.
     let state = quoteWithTwoHdpeLines();
     state = quoteReducer(state, {
       type: "UPDATE_LINE",
@@ -113,41 +114,39 @@ describe("markup and discount are mutually exclusive on one line", () => {
     expect(state.lines[1].discountPct).toBe(0);
   });
 
-  it("setting a category discount clears markupPct across the whole category", () => {
+  it("setting discountPct never touches other lines in the same category", () => {
+    // The bug report this exists to close: two PVC fittings in the same
+    // category can genuinely need different discounts for the same
+    // customer, and editing one line's Disc % used to silently apply it to
+    // every other line in that category too.
+    let state = quoteWithTwoHdpeLines();
+    state = quoteReducer(state, {
+      type: "UPDATE_LINE",
+      id: state.lines[0].id,
+      patch: { discountPct: 12 },
+    });
+    expect(state.lines[0].discountPct).toBe(12);
+    expect(state.lines[1].discountPct).toBe(0);
+    expect(state.lines[1].markupPct).toBe(0);
+  });
+
+  it("setting discountPct on a line only clears that same line's markup", () => {
     let state = quoteWithTwoHdpeLines();
     state = quoteReducer(state, {
       type: "UPDATE_LINE",
       id: state.lines[0].id,
       patch: { markupPct: 40 },
     });
-    expect(state.lines[0].markupPct).toBe(40);
-
-    // A discount typed on the OTHER line applies category-wide (existing
-    // behaviour) and must reclaim line 0's markup back to 0 in the process.
     state = quoteReducer(state, {
+      // A discount on the OTHER line must not reach back and touch line 0's
+      // markup — that's exactly the category-wide fan-out this removed.
       type: "UPDATE_LINE",
       id: state.lines[1].id,
       patch: { discountPct: 10 },
     });
-    expect(state.lines[0].markupPct).toBe(0);
-    expect(state.lines[0].discountPct).toBe(10);
+    expect(state.lines[0].markupPct).toBe(40);
+    expect(state.lines[0].discountPct).toBe(0);
     expect(state.lines[1].discountPct).toBe(10);
-  });
-
-  it("SET_CATEGORY_DISCOUNT (the Discounts panel) also clears markup for the category", () => {
-    let state = quoteWithTwoHdpeLines();
-    state = quoteReducer(state, {
-      type: "UPDATE_LINE",
-      id: state.lines[0].id,
-      patch: { markupPct: 40 },
-    });
-    state = quoteReducer(state, {
-      type: "SET_CATEGORY_DISCOUNT",
-      category: "HDPE",
-      pct: 12,
-    });
-    expect(state.lines[0].markupPct).toBe(0);
-    expect(state.lines[0].discountPct).toBe(12);
-    expect(state.lines[1].discountPct).toBe(12);
+    expect(state.lines[1].markupPct).toBe(0);
   });
 });

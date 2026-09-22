@@ -31,21 +31,29 @@ export type LineItem = {
   id: string;
   isCustom: boolean;
   sectionId: string; // groups lines under a lettered header (see §6)
-  category: string; // category key (used for category-discount grouping)
+  category: string; // category key (matches a CategoryConfig; groups nothing pricing-wise)
   description: string; // printed text, e.g. "110MM SN8"
   qty: number; // >= 1 integer
   unit: LineUnit;
   listPrice: number; // per-unit list price (from sheet, or manual for custom)
   priceUnitBasis: PriceUnitBasis; // drives the LENGTH factor — schema v2 §3
   odMM?: number; // carried through for reference only; never affects pricing
-  discountPct: number; // 0..100 (all lines of the same category always share one value)
+  /**
+   * 0..100, taken off listPrice. Each line's own value — discounts within one
+   * category can genuinely differ by customer or negotiation, so nothing
+   * shares this across lines (a category grouping existed once; removed —
+   * it meant editing one line silently changed every other product in its
+   * category). Mutually exclusive with markupPct on a given line — the
+   * reducer zeroes whichever one a rep isn't actively setting.
+   */
+  discountPct: number;
   /**
    * 0..100, added ON TOP of listPrice rather than taken off it — for lines
    * priced from someone else's cost (a trading/supplier list) rather than our
-   * own catalogue. Unlike discountPct, never shared across a category: each
-   * line's own value, set once when the line is added and free to edit
-   * independently afterward. Mutually exclusive with discountPct on a given
-   * line — the reducer zeroes whichever one a rep isn't actively setting.
+   * own catalogue. Each line's own value, set once when the line is added and
+   * free to edit independently afterward. Mutually exclusive with
+   * discountPct on a given line — the reducer zeroes whichever one a rep
+   * isn't actively setting.
    */
   markupPct: number;
 };

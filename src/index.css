@@ -1629,29 +1629,6 @@ button.block {
   color: var(--warn);
 }
 
-/* ---------------- Discount panel ---------------- */
-
-.disc-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 0;
-  border-bottom: 1px dashed var(--border);
-}
-.disc-row:last-child {
-  border-bottom: none;
-}
-.disc-row .label {
-  font-size: 12.5px;
-}
-.disc-row input {
-  width: 48px;
-  padding: 3px 5px;
-  text-align: right;
-  font-size: 12.5px;
-}
-
 /* ---------------- Totals ---------------- */
 
 .totals .t-row {

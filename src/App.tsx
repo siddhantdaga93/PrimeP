@@ -47,7 +47,6 @@ import CustomerBlock from "./components/CustomerBlock";
 import BrandTabs from "./components/BrandTabs";
 import LineBuilder from "./components/LineBuilder";
 import LinesTable from "./components/LinesTable";
-import DiscountPanel from "./components/DiscountPanel";
 import TermsPanel from "./components/TermsPanel";
 import CompanySelect from "./components/CompanySelect";
 import Totals from "./components/Totals";
@@ -394,7 +393,6 @@ export default function App() {
         lines: state.lines,
         terms: state.terms,
         signatory: state.signatory,
-        discountByCategory: state.discountByCategory,
         additionalDiscountPct: state.additionalDiscountPct,
         notes: state.notes,
       },
@@ -490,8 +488,7 @@ export default function App() {
             lines: state.lines,
             terms: state.terms,
             signatory: state.signatory,
-            discountByCategory: state.discountByCategory,
-            additionalDiscountPct: state.additionalDiscountPct,
+                additionalDiscountPct: state.additionalDiscountPct,
             notes: state.notes,
           },
         });
@@ -779,8 +776,7 @@ export default function App() {
           lines: state.lines,
           terms: state.terms,
           signatory: state.signatory,
-          discountByCategory: state.discountByCategory,
-          additionalDiscountPct: state.additionalDiscountPct,
+            additionalDiscountPct: state.additionalDiscountPct,
           notes: state.notes,
         },
       });
@@ -856,7 +852,6 @@ export default function App() {
         lines: state.lines,
         terms: state.terms,
         signatory: state.signatory,
-        discountByCategory: state.discountByCategory,
         additionalDiscountPct: state.additionalDiscountPct,
         notes: state.notes,
       },
@@ -1328,13 +1323,6 @@ export default function App() {
               <CompanySelect
                 company={state.company}
                 onChange={(company) => dispatch({ type: "SET_COMPANY", company })}
-              />
-              <DiscountPanel
-                lines={state.lines}
-                discountByCategory={state.discountByCategory}
-                onCategoryDiscount={(category, pct) =>
-                  dispatch({ type: "SET_CATEGORY_DISCOUNT", category, pct })
-                }
               />
             </div>
           </div>

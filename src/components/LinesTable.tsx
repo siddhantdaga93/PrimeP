@@ -187,8 +187,11 @@ export default function LinesTable({
                       min={0}
                       max={100}
                       className="disc"
-                      // 0% displays the same as untouched — see DiscountPanel
-                      // for why. The underlying data still distinguishes them.
+                      title="This line's own discount — set individually, never shared with other lines in its category. Setting this clears this line's markup."
+                      // 0% displays the same as untouched. The underlying
+                      // data still distinguishes "never touched" from
+                      // "explicitly set to 0" — this only changes how the
+                      // input displays it.
                       value={row.discountPct || ""}
                       placeholder="0"
                       onChange={(e) =>
