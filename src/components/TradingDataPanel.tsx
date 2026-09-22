@@ -18,7 +18,6 @@ import { useAttachments } from "../lib/useAttachments";
 import AttachmentDropzone from "./AttachmentDropzone";
 import ConfirmModal from "./ConfirmModal";
 import { resolveLine } from "../lib/resolve";
-import { clampDiscount } from "../lib/pricing";
 
 export type TradingLineOutcome = {
   /** Matched catalogue row for section/description/unit purposes, or null —
@@ -50,7 +49,6 @@ type Phase = "input" | "confirming" | "parsing";
 export default function TradingDataPanel({ prices, onApply, onCancel }: Props) {
   const [phase, setPhase] = useState<Phase>("input");
   const [input, setInput] = useState("");
-  const [markupInput, setMarkupInput] = useState("");
   const attachmentState = useAttachments();
   const { attachments, error, setError } = attachmentState;
 
@@ -74,7 +72,6 @@ export default function TradingDataPanel({ prices, onApply, onCancel }: Props) {
   async function runParse() {
     setPhase("parsing");
     setError("");
-    const batchMarkup = clampDiscount(Number(markupInput) || 0);
     const outcome = await parseTradingList(input, prices, attachments);
     if (!outcome.ok) {
       setError(outcome.error);
@@ -91,7 +88,13 @@ export default function TradingDataPanel({ prices, onApply, onCancel }: Props) {
           qty: resolution.qty,
           unit: resolution.unit,
           listPrice: line.price,
-          markupPct: batchMarkup,
+          // Every line starts unmarked-up and undiscounted — a rep sets
+          // either individually per line afterward, in the same Disc %/
+          // Markup % columns as any other line. A batch-wide markup field
+          // used to sit on this screen; removed, since it collided with the
+          // same "each line differs" reasoning that made category-wide
+          // discount wrong (see the per-line discount change).
+          markupPct: 0,
         };
       }
       // Ambiguous or unavailable — a price list is meant to be trusted at
@@ -106,7 +109,7 @@ export default function TradingDataPanel({ prices, onApply, onCancel }: Props) {
         qty: line.qty > 0 ? line.qty : 1,
         unit: line.unit ?? "NOS",
         listPrice: line.price,
-        markupPct: batchMarkup,
+        markupPct: 0,
       };
     });
 
@@ -126,9 +129,8 @@ export default function TradingDataPanel({ prices, onApply, onCancel }: Props) {
       <p className="enquiry-intro">
         Paste or attach a supplier's own price list. Every priced row is added
         straight to the quote — matched into our usual wording where it
-        confidently can be, kept as-is otherwise, but never left out. Set a
-        markup below to apply it to the whole batch at once; each line's
-        markup can still be changed individually afterward.
+        confidently can be, kept as-is otherwise, but never left out. Set each
+        line's discount or markup afterward, in the quote itself.
       </p>
 
       <label className="field">
@@ -146,21 +148,6 @@ export default function TradingDataPanel({ prices, onApply, onCancel }: Props) {
       </label>
 
       <AttachmentDropzone state={attachmentState} busy={busy} />
-
-      <label className="field" style={{ marginTop: 12, maxWidth: 260 }}>
-        <span className="cap">
-          Markup % for this batch <span className="optional">(optional)</span>
-        </span>
-        <input
-          type="number"
-          min={0}
-          max={100}
-          value={markupInput}
-          disabled={busy}
-          placeholder="0"
-          onChange={(e) => setMarkupInput(e.target.value)}
-        />
-      </label>
 
       {error && (
         <div className="banner error" style={{ marginTop: 12 }}>
