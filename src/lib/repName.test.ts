@@ -4,7 +4,7 @@
 // most likely to be "simplified" later into re-signing whatever is open — which
 // would quietly put your name on a colleague's quote.
 import { describe, it, expect } from "vitest";
-import { isValidRep, signatoryAfterRepSwitch } from "./repName";
+import { isValidRep, signatoryAfterRepSwitch, signatoryForRestoredDraft } from "./repName";
 
 const SIGNATORIES = ["RIZWAN", "RIYA", "LALITHA", "LAKSHMI", "VIKAS", "MUKESH"];
 
@@ -80,5 +80,48 @@ describe("signatoryAfterRepSwitch", () => {
       custom: "",
     });
     expect(next).toEqual({ choice: "RIYA", custom: "" });
+  });
+});
+
+describe("signatoryForRestoredDraft", () => {
+  // The bug this exists to close: a draft autosaved by one rep, restored on
+  // reload (or a shift change on a shared computer) while someone else is
+  // now signed in — with no "switch rep" click for signatoryAfterRepSwitch
+  // to ever see.
+  it("blanks a draft signed by whoever was previously using this device", () => {
+    const restored = { choice: "RIYA", custom: "" };
+    const next = signatoryForRestoredDraft(restored, "LALITHA");
+    expect(next).toEqual({ choice: "", custom: "" });
+  });
+
+  it("leaves it alone when it already matches whoever's using it now", () => {
+    // The ordinary case: the same rep reloading their own in-progress quote.
+    const restored = { choice: "LALITHA", custom: "" };
+    const next = signatoryForRestoredDraft(restored, "LALITHA");
+    expect(next).toBe(restored);
+  });
+
+  it("blanks an already-blank draft when no one is identified yet", () => {
+    const restored = { choice: "", custom: "" };
+    const next = signatoryForRestoredDraft(restored, "");
+    expect(next).toEqual({ choice: "", custom: "" });
+  });
+
+  it("blanks a draft when nobody is identified on this device yet", () => {
+    const restored = { choice: "RIYA", custom: "" };
+    const next = signatoryForRestoredDraft(restored, "");
+    expect(next).toEqual({ choice: "", custom: "" });
+  });
+
+  it("leaves a hand-typed custom signatory alone regardless of who's active", () => {
+    const restored = { choice: "{custom}", custom: "R. SHARMA" };
+    const next = signatoryForRestoredDraft(restored, "LALITHA");
+    expect(next).toBe(restored);
+  });
+
+  it("tolerates stray whitespace on the current rep's name", () => {
+    const restored = { choice: "LALITHA", custom: "" };
+    const next = signatoryForRestoredDraft(restored, " LALITHA ");
+    expect(next).toBe(restored);
   });
 });

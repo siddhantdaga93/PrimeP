@@ -30,7 +30,7 @@ import {
   clearLocalSession,
 } from "./lib/supabase";
 import { callWithTimeout } from "./lib/retry";
-import { isValidRep, signatoryAfterRepSwitch } from "./lib/repName";
+import { isValidRep, signatoryAfterRepSwitch, signatoryForRestoredDraft } from "./lib/repName";
 import { canRevise, reviseQuote } from "./lib/revision";
 import { quoteSnapshot } from "./lib/quoteSnapshot";
 import { todayDDMMYYYY } from "./lib/format";
@@ -120,7 +120,16 @@ export default function App() {
   // Initialise from that draft if there was one, else a fresh quote.
   const [state, dispatch] = useReducer(quoteReducer, seed.config, (cfg) => {
     const base = makeInitialState(cfg);
-    return restored ? { ...base, ...restored.quote, config: cfg } : base;
+    if (!restored) return base;
+    return {
+      ...base,
+      ...restored.quote,
+      config: cfg,
+      // A signatory left over from a stale draft — an earlier tab, a reload,
+      // a shift change on a shared computer — must not silently carry over
+      // as whoever was last signed in. See signatoryForRestoredDraft.
+      signatory: signatoryForRestoredDraft(restored.quote.signatory, getRepName()),
+    };
   });
   const [mode, setModeRaw] = useState<Mode>("edit");
   /**
