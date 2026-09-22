@@ -80,7 +80,7 @@ export default function LinesTable({
               <th className="num">List (₹)</th>
               <th className="num">Disc %</th>
               <th className="num">Markup %</th>
-              <th className="num">Net (₹)</th>
+              <th className="num">Disc. Price (₹)</th>
               <th className="num">Amount (₹)</th>
               <th style={{ width: 30 }}></th>
             </tr>

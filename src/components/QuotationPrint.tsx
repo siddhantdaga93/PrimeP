@@ -198,9 +198,10 @@ export default function QuotationPrint({
             {/* This column has always shown the price *after* discount (see the
                 netBasic() call below) — "Basic" only ever meant "before GST",
                 which the CGST/SGST rows further down make plain enough on
-                their own. Renamed to match, and to read the same as the
-                editor's own "Net (₹)" column for this identical number. */}
-            <th style={{ width: "90px" }}>NET PRICE (₹)</th>
+                their own. Reads the same as the editor's own "Disc. Price
+                (₹)" column for this identical number, on every company's
+                letterhead — this table is shared by all of them. */}
+            <th style={{ width: "90px" }}>DISC. PRICE (₹)</th>
             <th style={{ width: "88px" }}>AMOUNT (₹)</th>
           </tr>
         </thead>
