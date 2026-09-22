@@ -283,3 +283,60 @@ describe("pricing formula (schema v2 — PriceUnitBasis)", () => {
     expect(netBasic(345, "LENGTH", 45)).toBe(1139); // same as the v1 Q269 row
   });
 });
+
+// The invariant a rep reads off every screen: the Amount column is always
+// exactly qty x the Disc. Price column shown beside it — in the editor
+// (LinesTable), the preview/printed quote (QuotationPrint) and the totals
+// that Generate saves (computeTotals). All three call lineAmount/netBasic,
+// so this pins the arithmetic those share rather than any one screen.
+describe("amount is always qty x the discounted price shown", () => {
+  const cases = [
+    { label: "no discount, no markup", listPrice: 100, discountPct: 0, markupPct: 0, qty: 7 },
+    { label: "discount only", listPrice: 155, discountPct: 10, markupPct: 0, qty: 3 },
+    { label: "markup only", listPrice: 600, discountPct: 0, markupPct: 30, qty: 5 },
+    { label: "discount with an odd figure", listPrice: 132, discountPct: 7.5, markupPct: 0, qty: 11 },
+    { label: "price with paise", listPrice: 43.6, discountPct: 0, markupPct: 0, qty: 100 },
+    { label: "full discount", listPrice: 250, discountPct: 100, markupPct: 0, qty: 4 },
+  ];
+
+  for (const c of cases) {
+    it(c.label, () => {
+      const row = line({
+        listPrice: c.listPrice,
+        discountPct: c.discountPct,
+        markupPct: c.markupPct,
+        qty: c.qty,
+        unit: "NOS",
+        priceUnitBasis: "PER_PIECE",
+      });
+      // What the Disc. Price column renders.
+      const shown = netBasic(
+        row.listPrice,
+        row.unit,
+        row.discountPct,
+        row.priceUnitBasis,
+        row.category,
+        row.markupPct
+      );
+      expect(lineAmount(row)).toBe(shown * c.qty);
+      // Rounded per unit and then multiplied — never the other way round,
+      // which would make Amount disagree with qty x the printed price.
+      expect(Number.isInteger(shown)).toBe(true);
+    });
+  }
+
+  it("sub total is the sum of those same line amounts", () => {
+    const rows = cases.map((c) =>
+      line({
+        listPrice: c.listPrice,
+        discountPct: c.discountPct,
+        markupPct: c.markupPct,
+        qty: c.qty,
+        unit: "NOS",
+        priceUnitBasis: "PER_PIECE",
+      })
+    );
+    const totals = computeTotals(rows, 0);
+    expect(totals.subTotal).toBe(rows.reduce((s, r) => s + lineAmount(r), 0));
+  });
+});
