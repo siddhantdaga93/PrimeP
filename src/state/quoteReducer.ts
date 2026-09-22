@@ -410,14 +410,27 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
           isCustom: false,
           sectionId: key,
           category: row.category,
-          // Always our own standard wording when matched — never the
-          // document's, and never overridable here (unlike ADD_LINE's
-          // escape-hatch `description`, which exists for a different caller).
-          description: defaultDescription(row),
+          // The document's own wording, not defaultDescription(row) as this
+          // once used. A trading list is someone else's document being
+          // transcribed, and the match behind it is a best-effort guess:
+          // tested against a real 91-line list, 31 rows reading "COUPLER 2\"
+          // (63MM)" / "ELBOW HW ..." matched to PPR_FITTING when they were
+          // plainly Spectra PVC fittings (PPR's own 63mm coupler is ₹244
+          // against the document's ₹22). Printing catalogue wording over the
+          // top of that turns a wrong guess into a wrong product name at a
+          // right-looking price — the worst kind of error to spot. Our own
+          // standard wording still applies to catalogue lines added the
+          // normal way (ADD_LINE); it just isn't imposed on a document we're
+          // copying.
+          description: description?.trim() || defaultDescription(row),
           qty: coerceQty(qty),
           unit,
           listPrice,
-          priceUnitBasis: row.priceUnitBasis,
+          // Never the matched row's basis: `listPrice` here is the
+          // document's own per-unit price, already final. A row priced
+          // PER_LENGTH_6M would multiply a LENGTH line's price by six (see
+          // lengthFactor) — scaling a number that needs no scaling.
+          priceUnitBasis: "PER_PIECE",
           odMM: row.odMM,
           discountPct: 0,
           markupPct: clampedMarkup,
@@ -437,7 +450,11 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         qty: coerceQty(qty),
         unit,
         listPrice,
-        priceUnitBasis: "PER_LENGTH_6M",
+        // PER_PIECE, not ADD_CUSTOM_LINE's legacy PER_LENGTH_6M default: the
+        // price came off a document and is already final per unit, so a
+        // LENGTH line must not be multiplied by six. Same reasoning as the
+        // matched branch above.
+        priceUnitBasis: "PER_PIECE",
         discountPct: 0,
         markupPct: clampedMarkup,
       };

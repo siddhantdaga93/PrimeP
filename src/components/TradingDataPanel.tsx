@@ -20,10 +20,10 @@ import ConfirmModal from "./ConfirmModal";
 import { resolveLine } from "../lib/resolve";
 
 export type TradingLineOutcome = {
-  /** Matched catalogue row for section/description/unit purposes, or null —
-   *  see ADD_TRADING_LINE in quoteReducer.ts for what each means. */
+  /** Matched catalogue row, for grouping and unit only, or null — see
+   *  ADD_TRADING_LINE in quoteReducer.ts for what each means. */
   row: PriceRow | null;
-  /** Only used when `row` is null. */
+  /** The document's own wording. Printed whether or not `row` matched. */
   description: string;
   qty: number;
   unit: LineUnit;
@@ -84,7 +84,9 @@ export default function TradingDataPanel({ prices, onApply, onCancel }: Props) {
       if (resolution.status === "matched") {
         return {
           row: resolution.row,
-          description: "",
+          // Kept even when matched: the match decides grouping, the document
+          // decides what the line says. See ADD_TRADING_LINE.
+          description: line.description || line.raw,
           qty: resolution.qty,
           unit: resolution.unit,
           listPrice: line.price,
