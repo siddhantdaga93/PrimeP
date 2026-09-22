@@ -440,6 +440,16 @@ button.block {
   width: 68px;
   text-align: right;
 }
+/* A custom line's Unit column is a <select>, not an <input> — the rules above
+   never reach it, so it fell back to the browser's own default sizing, which
+   shrinks to fit whatever's currently selected ("NOS" is three letters) and
+   renders barely wider than its own dropdown arrow. Sized for "LENGTH", the
+   widest option, with the same small font/padding as every sibling cell. */
+.lines-table select.unit-select {
+  width: 84px;
+  padding: 3px 5px;
+  font-size: 12.5px;
+}
 /* Green rather than the table's default border — a quiet cue that this
    column adds to the price while Disc % right next to it takes off, so the
    two read as opposites at a glance rather than two identical-looking %s. */

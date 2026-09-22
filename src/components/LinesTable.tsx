@@ -153,6 +153,7 @@ export default function LinesTable({
                   <td>
                     {row.isCustom ? (
                       <select
+                        className="unit-select"
                         value={row.unit}
                         onChange={(e) =>
                           onUpdate(row.id, { unit: e.target.value as LineItem["unit"] })

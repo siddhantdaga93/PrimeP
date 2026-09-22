@@ -195,7 +195,12 @@ export default function QuotationPrint({
             <th>DESCRIPTION</th>
             <th style={{ width: "62px" }}>QUANTITY</th>
             <th style={{ width: "52px" }}>UNIT</th>
-            <th style={{ width: "90px" }}>BASIC PRICE (₹)</th>
+            {/* This column has always shown the price *after* discount (see the
+                netBasic() call below) — "Basic" only ever meant "before GST",
+                which the CGST/SGST rows further down make plain enough on
+                their own. Renamed to match, and to read the same as the
+                editor's own "Net (₹)" column for this identical number. */}
+            <th style={{ width: "90px" }}>NET PRICE (₹)</th>
             <th style={{ width: "88px" }}>AMOUNT (₹)</th>
           </tr>
         </thead>
