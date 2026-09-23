@@ -9,6 +9,8 @@ import AccountMenu from "./AccountMenu";
 type Props = {
   /** Screen-specific buttons, rendered right-aligned before the account menu. */
   children?: ReactNode;
+  /** Shown beside the title — the editor's step indicator. */
+  lead?: ReactNode;
   /** Omitted when there's no session to act on (e.g. Supabase not configured). */
   account?: {
     rep: string;
@@ -18,11 +20,12 @@ type Props = {
   };
 };
 
-export default function AppHeader({ children, account }: Props) {
+export default function AppHeader({ children, lead, account }: Props) {
   return (
     <header className="app-header no-print">
       <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
       <span className="sub">Quotation Generator</span>
+      {lead}
       <span className="spacer" style={{ flex: 1 }} />
       {children}
       {account && (

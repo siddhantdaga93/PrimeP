@@ -88,6 +88,41 @@ describe("draft round-trip", () => {
     expect(back.letterhead?.gstNo).toBe("KEEP-ME");
   });
 
+  it("remembers which step the rep was on, for a refresh", () => {
+    const view = {
+      mode: "preview" as const,
+      generated: true,
+      openedFromArchive: false,
+      editIntent: { kind: "revise" as const },
+    };
+    saveDraft({ v: 2, quote: blank(), savedQuoteId: "id-1", baseUpdatedAt: null, view });
+    expect(loadDraft()?.view).toEqual(view);
+  });
+
+  it("reads a draft without a view (older build) as the editor", () => {
+    saveDraft({ v: 2, quote: blank(), savedQuoteId: null, baseUpdatedAt: null });
+    expect(loadDraft()?.view).toBeUndefined();
+  });
+
+  it("never restores onto the enquiry or trading screens, and drops a junk intent", () => {
+    session.map.set(
+      KEY,
+      JSON.stringify({
+        v: 2,
+        quote: blank(),
+        savedQuoteId: null,
+        baseUpdatedAt: null,
+        view: { mode: "enquiry", generated: "yes", editIntent: { kind: "nonsense" } },
+      })
+    );
+    expect(loadDraft()?.view).toEqual({
+      mode: "edit",
+      generated: false,
+      openedFromArchive: false,
+      editIntent: null,
+    });
+  });
+
   it("returns null when there is no draft", () => {
     expect(loadDraft()).toBeNull();
   });

@@ -358,6 +358,12 @@ button.block {
   color: var(--accent);
   border: 1px solid #f2b8b8;
 }
+/* Something finished successfully. */
+.banner.ok {
+  background: #e4f3ea;
+  color: var(--ok);
+  border: 1px solid #b9dfc8;
+}
 /* Neutral, for stating what's about to happen — not a problem to fix. */
 .banner.info {
   background: #eaf1fb;
@@ -1747,6 +1753,106 @@ button.block {
   line-height: 1;
   font-size: 15px;
 }
+.preview-toolbar button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+/* "+ New quote" — secondary to Save as PDF, but the natural next step once a
+   quote is done, so it reads as an action rather than a quiet link. */
+.preview-toolbar .tb-new {
+  font-weight: 700;
+}
+/* Status under the toolbar (review hint, save failure, done), on the same
+   grey as the stage so it reads as part of the screen, not the quotation. */
+.preview-notes {
+  background: #55606b;
+  padding: 14px 24px 0;
+  display: flex;
+  justify-content: center;
+}
+.preview-notes:empty {
+  display: none;
+}
+.preview-notes .banner {
+  margin: 0;
+  width: 100%;
+  max-width: 794px;
+}
+
+/* ---------------- Steps: 1 Edit · 2 Review · 3 Done ---------------- */
+
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.steps li + li::before {
+  content: "";
+  width: 18px;
+  height: 1px;
+  background: var(--border);
+  margin-right: 2px;
+}
+.steps .step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+.steps li.is-current {
+  color: var(--ink);
+}
+.steps li.is-current .step-num {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.steps li.is-past .step-num {
+  background: #e4f3ea;
+  border-color: #b9dfc8;
+  color: var(--ok);
+}
+/* In the editor's header the buttons need the room: on anything short of a
+   wide screen, only the current step keeps its name. */
+@media (max-width: 1600px) {
+  .app-header .steps li:not(.is-current) .step-label {
+    display: none;
+  }
+  .app-header .steps li + li::before {
+    width: 10px;
+  }
+}
+.steps-dark {
+  color: #9fb0bf;
+}
+.steps-dark li + li::before {
+  background: #4a5a68;
+}
+.steps-dark .step-num {
+  background: transparent;
+  border-color: #6b7c8b;
+}
+.steps-dark li.is-current {
+  color: #fff;
+}
+
 .preview-stage {
   padding: 24px;
   display: flex;
@@ -1957,59 +2063,6 @@ button.block {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* Editable preview — same font/size as the printed cell so nothing reflows when
-   toggling; @media print below strips these back to plain text either way. */
-.q-edit {
-  width: 100%;
-  border: none;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  padding: 0;
-}
-.q-edit:hover,
-.q-edit:focus {
-  background: #fff8d6;
-  outline: 1px dashed var(--border-strong);
-}
-.q-edit-desc {
-  display: block;
-  resize: none;
-  overflow: hidden;
-  white-space: normal;
-  word-break: break-word;
-  line-height: inherit;
-  /* The global `textarea { min-height: 54px }` (sized for the Enquiry/Notes
-     boxes) was winning here since this rule never overrode it, forcing every
-     item row — even a one-word description — to that same tall height
-     regardless of its `rows` count. */
-  min-height: 0;
-}
-.q-edit-num {
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.q-items td.r .q-edit-num {
-  text-align: right;
-}
-/* The custom-line unit picker: centred like every other UNIT cell, with no
-   dropdown arrow pushing the text off-centre. */
-.q-edit-unit {
-  text-align: center;
-  text-align-last: center;
-  -webkit-appearance: none;
-  appearance: none;
-  cursor: pointer;
-}
-/* The editable preview renders each editable cell twice — the control, and
-   the same value as plain text. Only the control shows on screen; only the
-   text prints (see @media print). A form control prints however that
-   browser/OS draws it, which is how a custom line once printed its list price
-   and a left-hanging unit dropdown on a rep's Windows PC. Plain text prints
-   the same everywhere. */
-.q-print-only {
-  display: none;
-}
 .q-totals td {
   font-weight: bold;
   text-align: right;
@@ -2124,14 +2177,6 @@ td.q-note-cell {
   }
   .no-print {
     display: none !important;
-  }
-  /* The printed page never contains a form control — only the plain-text
-     copy each editable cell carries alongside it (QuotationPrint.tsx). */
-  .q-screen-only {
-    display: none !important;
-  }
-  .q-print-only {
-    display: inline !important;
   }
   body {
     background: #fff;

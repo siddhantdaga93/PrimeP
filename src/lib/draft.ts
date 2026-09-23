@@ -1,6 +1,7 @@
 // Autosave the in-progress quote so a refresh never loses work.
 // Config is never persisted (loaded fresh).
 import type { PersistedQuote } from "../state/quoteReducer";
+import { restorableMode, type EditIntent, type RestorableMode } from "./quoteFlow";
 
 const KEY = "quoteDraftV1";
 
@@ -41,7 +42,37 @@ export type DraftEnvelope = {
   quote: PersistedQuote;
   savedQuoteId: string | null;
   baseUpdatedAt: string | null;
+  /**
+   * Where the rep was, so a refresh lands them back on the same step rather
+   * than always on the editor. Optional: drafts from before it existed simply
+   * open on the editor, as they always did.
+   */
+  view?: DraftView;
 };
+
+export type DraftView = {
+  mode: RestorableMode;
+  /** The quote on screen was exactly as last generated (Done, not Review). */
+  generated: boolean;
+  /** Opened from Past quotes and not yet taken into Edit/Revise/Duplicate. */
+  openedFromArchive: boolean;
+  editIntent: EditIntent | null;
+};
+
+function readView(x: unknown): DraftView | undefined {
+  const v = x as Partial<DraftView> | null;
+  if (!v || typeof v !== "object") return undefined;
+  const intent = v.editIntent as EditIntent | null | undefined;
+  return {
+    mode: restorableMode(v.mode),
+    generated: v.generated === true,
+    openedFromArchive: v.openedFromArchive === true,
+    editIntent:
+      intent && typeof intent === "object" && ["edit", "revise", "duplicate"].includes(intent.kind)
+        ? intent
+        : null,
+  };
+}
 
 /** Shape check loose enough to accept a v1 draft, strict enough to reject junk. */
 function looksLikeQuote(x: unknown): x is PersistedQuote {
@@ -84,6 +115,7 @@ export function loadDraft(): DraftEnvelope | null {
       quote: maybe.quote,
       savedQuoteId: maybe.savedQuoteId ?? null,
       baseUpdatedAt: maybe.baseUpdatedAt ?? null,
+      view: readView(maybe.view),
     };
   } catch {
     return null;
