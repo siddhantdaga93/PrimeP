@@ -181,6 +181,17 @@ export function defaultDescription(row: PriceRow): string {
     // actually was.
     if (row.sizeMM > 0) bits.push("OD", `${row.sizeMM}MM`);
     if (row.odMM) bits.push("ID", `${row.odMM}MM`);
+  } else if (row.category === "GI_FLANGE") {
+    // "GI FLANGE 32MM THICKNESS 9 ZINC COATING" — the thickness as the price
+    // list states it, and the coating every flange on it has.
+    return [...bits, `${row.sizeMM}MM`, "Thickness", row.spec, "Zinc Coating"].join(" ");
+  } else if (row.category === "RUBBER_GASKET") {
+    // "RUBBER GASKET 50MM OD 85MM ID 45MM THICKNESS 3MM" — OD before ID.
+    const parts = [...bits, `${row.sizeMM}MM`];
+    if (row.odMM) parts.push("OD", `${row.odMM}MM`);
+    if (row.spec) parts.push("ID", row.spec.toUpperCase());
+    if (row.joint) parts.push("Thickness", row.joint.toUpperCase());
+    return parts.join(" ");
   } else if (row.sizeMM > 0) {
     bits.push(`${row.sizeMM}MM`);
     if (row.sizeInch) bits.push(`(${row.sizeInch})`);

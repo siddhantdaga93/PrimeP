@@ -82,6 +82,29 @@ export const BRAND_OPTIONS: { key: BrandKey; label: string }[] = [
 ];
 
 export const CATEGORY_CONFIGS: CategoryConfig[] = [
+  // --- Flanges & gaskets ---
+  {
+    category: "GI_FLANGE",
+    label: "GI Flange",
+    group: "Flanges & Gaskets",
+    // GI FLANGE PRICE LIST (zinc coated). The sheet prices thickness in pairs
+    // (9/10, 11/12); each thickness is its own pick so the quote can state
+    // the one the customer gets. Thickness lives in `spec`.
+    dropdowns: ["sizeMM", "spec"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
+  {
+    category: "RUBBER_GASKET",
+    label: "Rubber Gasket",
+    group: "Flanges & Gaskets",
+    // RUBBER GASKET PRICE LIST (HSN 4016), all 3mm. Picked by size; OD (od_mm),
+    // ID (`spec`) and thickness (`joint`) come with the row and print on the
+    // line, OD first.
+    dropdowns: ["sizeMM"],
+    unitOptions: ["NOS"],
+    referenceFields: ["odMM", "spec", "joint"],
+  },
   // --- Original v1 categories ---
   {
     category: "HDPE",
@@ -573,6 +596,8 @@ const REFERENCE_LABELS: Record<ReferenceField, string> = {
 
 // A few categories repurpose a generic field for something more specific.
 const REFERENCE_LABEL_OVERRIDES: Record<string, string> = {
+  "RUBBER_GASKET:spec": "ID",
+  "RUBBER_GASKET:joint": "Thickness",
   "MDPE_SADDLE:joint": "Colour",
   "HDPE_PLB:packet": "Roll length",
   // Post-swap (see the HDPE_PLB category entry above), odMM holds the ID —

@@ -72,6 +72,7 @@ const FIELD_LABEL_OVERRIDES: Record<string, string> = {
   "HDPE_PLB:sizeMM": "OD",
   "HDPE_PLB:spec": "Rope",
   "HDPE_PLB:joint": "Colour",
+  "GI_FLANGE:spec": "Thickness",
 };
 
 function fieldLabel(category: string, field: DropdownField): string {

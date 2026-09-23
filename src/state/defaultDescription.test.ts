@@ -152,6 +152,23 @@ describe("defaultDescription — never says a word twice", () => {
     expect(reducer && defaultDescription(reducer)).toMatch(/^HDPE Electrofusion Reducer/);
   });
 
+  it("GI flange and rubber gasket lines read as agreed", () => {
+    const flange = prices.filter((p) => p.category === "GI_FLANGE");
+    const gasket = prices.filter((p) => p.category === "RUBBER_GASKET");
+    expect(flange).toHaveLength(30);
+    expect(gasket).toHaveLength(8);
+    const f = flange.find((p) => p.sizeMM === 32 && p.spec === "10")!;
+    expect(defaultDescription(f).toUpperCase()).toBe("GI FLANGE 32MM THICKNESS 10 ZINC COATING");
+    expect(f.listPricePerUnit).toBe(390);
+    expect(flange.find((p) => p.sizeMM === 110 && p.spec === "12")!.listPricePerUnit).toBe(1620);
+    expect(flange.filter((p) => p.sizeMM === 160).map((p) => p.spec)).toEqual(["9", "10"]);
+    const g = gasket.find((p) => p.sizeMM === 50)!;
+    expect(defaultDescription(g).toUpperCase()).toBe(
+      "RUBBER GASKET 50MM OD 85MM ID 45MM THICKNESS 3MM"
+    );
+    expect(g.listPricePerUnit).toBe(180);
+  });
+
   it("no catalogue row repeats any word, and none has stray spacing or empty brackets", () => {
     // Every row, not a sample — the duplicate above hid in 32 of 2,103 rows.
     // A word ≥2 letters appearing twice anywhere in one description is
@@ -162,10 +179,14 @@ describe("defaultDescription — never says a word twice", () => {
       const d = defaultDescription(row);
       if (/\s\s|\(\)|^\s|\s$/.test(d)) problems.push(`spacing: ${d}`);
       const seen = new Set<string>();
-      for (const word of d.toLowerCase().replace(/[()]/g, "").split(" ")) {
-        if (word.length >= 2 && seen.has(word)) problems.push(`"${word}" twice: ${d}`);
+      const words = d.toLowerCase().replace(/[()]/g, "").split(" ");
+      words.forEach((word, i) => {
+        // A labelled measurement ("ID 32MM", "OD 66MM") can equal the size
+        // — a 32MM gasket's ID is 32MM — without being a repeated word.
+        const labelled = i > 0 && (words[i - 1] === "id" || words[i - 1] === "od");
+        if (word.length >= 2 && seen.has(word) && !labelled) problems.push(`"${word}" twice: ${d}`);
         seen.add(word);
-      }
+      });
     }
     expect(problems).toEqual([]);
   });
