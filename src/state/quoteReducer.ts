@@ -54,6 +54,14 @@ export type QuoteState = {
   terms: Terms;
   signatory: Signatory;
   /**
+   * Discount % set for a whole category from the "Discount by category" card
+   * (CUSTOM_SECTION_ID for custom lines). Setting one applies it to every line
+   * in the category, and new lines added to it start with it; a line's own
+   * Disc % can still be changed afterwards, for that line alone. A key is only
+   * present once set.
+   */
+  discountByCategory: Record<string, number>;
+  /**
    * A negotiated discount on the whole quote, applied after the per-category ones
    * (those track oil prices and are set by hand). Printed as its own line, e.g.
    * "AFTER 10% ADDITIONAL DISCOUNT" on the Minimines quote.
@@ -257,6 +265,7 @@ export function makeInitialState(config: Config = EMPTY_CONFIG): QuoteState {
     lines: [],
     terms: termsFromConfig(config),
     signatory: { choice: "", custom: "" }, // no default — spec §5.6
+    discountByCategory: {},
     additionalDiscountPct: 0,
     notes: "",
     totals: computeTotals([], 0),
@@ -349,6 +358,7 @@ export type Action =
     }
   | { type: "UPDATE_LINE"; id: string; patch: Partial<LineItem> }
   | { type: "DELETE_LINE"; id: string }
+  | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
   | { type: "SET_ADDITIONAL_DISCOUNT"; pct: number }
   | { type: "SET_NOTES"; value: string }
   // Free-form drag reorder: moves `id` to just before `beforeId` (to the end
@@ -431,6 +441,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
           action.payload.totals ??
           computeTotals(lines, action.payload.additionalDiscountPct ?? 0, legacy),
         letterhead: action.payload.letterhead ?? null,
+        discountByCategory: action.payload.discountByCategory ?? {},
         terms: {
           ...action.payload.terms,
           validity: action.payload.terms.validity ?? "",
@@ -478,7 +489,8 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         listPrice: row.listPricePerUnit,
         priceUnitBasis: row.priceUnitBasis,
         odMM: row.odMM,
-        discountPct: 0,
+        // Starts with its category's discount, if one has been set.
+        discountPct: state.discountByCategory[row.category] ?? 0,
         markupPct: 0,
       });
       return withLines({ ...state, sections }, [...state.lines, line]);
@@ -494,7 +506,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         // Legacy default: if the rep manually switches this to LENGTH, it behaves
         // like the original hardcoded ×6 (custom lines have no catalogue basis).
         priceUnitBasis: "PER_LENGTH_6M",
-        discountPct: 0,
+        discountPct: state.discountByCategory[CUSTOM_SECTION_ID] ?? 0,
         markupPct: 0,
         ...action.patch,
         // Identity and placement stay ours, whatever the patch asks for.
@@ -590,6 +602,23 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
     case "DELETE_LINE": {
       const lines = state.lines.filter((l) => l.id !== action.id);
       return withLines({ ...state, sections: pruneSections(state.sections, lines) }, lines);
+    }
+
+    case "SET_CATEGORY_DISCOUNT": {
+      // The bulk path: every line in the category takes this discount (and
+      // loses any markup — a line is discounted or marked up, never both),
+      // including one that had been given its own. Lines already at exactly
+      // this keep their stored figures untouched.
+      const pct = clampDiscount(action.pct);
+      const lines = state.lines.map((l) => {
+        if (l.category !== action.category) return l;
+        const next = { ...l, discountPct: pct, markupPct: 0 };
+        return priceInputsChanged(l, next) ? { ...next, ...lineFigures(next) } : l;
+      });
+      return withLines(
+        { ...state, discountByCategory: { ...state.discountByCategory, [action.category]: pct } },
+        lines
+      );
     }
 
     case "SET_ADDITIONAL_DISCOUNT": {

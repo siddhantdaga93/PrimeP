@@ -50,6 +50,7 @@ import LineBuilder from "./components/LineBuilder";
 import LinesTable from "./components/LinesTable";
 import TermsPanel from "./components/TermsPanel";
 import CompanySelect from "./components/CompanySelect";
+import DiscountPanel from "./components/DiscountPanel";
 import Totals from "./components/Totals";
 import ConfirmModal from "./components/ConfirmModal";
 import EnquiryPanel, { type EnquiryOutcome } from "./components/EnquiryPanel";
@@ -1444,6 +1445,13 @@ export default function App() {
               <CompanySelect
                 company={state.company}
                 onChange={(company) => dispatch({ type: "SET_COMPANY", company })}
+              />
+              <DiscountPanel
+                lines={state.lines}
+                discountByCategory={state.discountByCategory}
+                onCategoryDiscount={(category, pct) =>
+                  dispatch({ type: "SET_CATEGORY_DISCOUNT", category, pct })
+                }
               />
             </div>
           </div>

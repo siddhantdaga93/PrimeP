@@ -251,9 +251,9 @@ export async function loadQuote(id: string): Promise<LoadedQuote> {
     lines,
     terms: q.terms as Terms,
     signatory: q.signatory as Signatory,
-    // q.discount_by_category (still in the row for old quotes) is deliberately
-    // not read back — each line's own discount_pct is what actually mattered
-    // for pricing even before this, and is loaded on each line above.
+    // What the "Discount by category" card showed. Display and new lines
+    // only — each line's own discount_pct (above) is what prices it.
+    discountByCategory: (q.discount_by_category as Record<string, number> | null) ?? {},
     additionalDiscountPct,
     notes: q.notes ?? "",
     totals,

@@ -74,7 +74,7 @@ export default function CategoryFilter({ options, selected, onChange }: Props) {
 
   const summary =
     selected.length === 0
-      ? "All categories"
+      ? "Category"
       : selected.length === 1
         ? (options.find((o) => o.key === selected[0])?.label ?? "1 category")
         : `${selected.length} categories`;
@@ -83,14 +83,14 @@ export default function CategoryFilter({ options, selected, onChange }: Props) {
     <div className="category-filter-wrap" ref={wrapRef}>
       <button
         type="button"
-        className={"filter-chip category-filter-trigger" + (selected.length > 0 ? " is-active" : "")}
+        className={"sort-btn category-filter-trigger" + (selected.length > 0 ? " is-active" : "")}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="true"
         aria-expanded={open}
         title={summary}
       >
-        <span className="filter-chip-label">Category</span>
         <span className="category-filter-summary">{summary}</span>
+        <span className="category-filter-caret" aria-hidden="true">▾</span>
       </button>
 
       {open && (

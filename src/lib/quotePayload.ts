@@ -45,10 +45,9 @@ export function toQuotePayload(
     customer_gst: quote.customer.gst ?? "",
     terms: quote.terms,
     signatory: quote.signatory,
-    // discount_by_category was dropped client-side — each line carries its own
-    // discountPct now, no per-category grouping. Not sent here at all; the
-    // save_quote RPC coalesces the column to '{}' when the key is absent, so
-    // no migration was needed to stop writing it.
+    // The "Discount by category" settings, so an edited quote shows them
+    // again. Each line's own discount_pct is still what prices it.
+    discount_by_category: quote.discountByCategory ?? {},
     additional_discount_pct: quote.additionalDiscountPct,
     notes: quote.notes ?? "",
     sub_total: totals.subTotal,

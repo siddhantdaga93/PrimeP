@@ -412,33 +412,61 @@ button.block {
   background: #f6f9fc;
 }
 
-/* Line items filter row — search + category checklist, sitting between the
-   Sort by header and the table itself. Built entirely from primitives already
-   established for the Past Quotes toolbar (.search-wrap/.filter-chip/
-   .clear-chip) so it reads as the same design language, not a new one. */
-.lines-filter-row {
+/* Line items toolbar: Filter (search + category checklist) and Sort by share
+   one row and one button style (.sort-btn). */
+.lines-title {
   display: flex;
-  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+.lines-filter-count {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lines-tools {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lines-tools-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
 }
 .lines-search-wrap {
-  width: 220px;
+  position: relative;
+  width: 190px;
 }
-.lines-search {
+.lines-search-icon {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  opacity: 0.6;
+  pointer-events: none;
+}
+input.lines-search {
   width: 100%;
-  padding-left: 28px;
-  /* Room for the ✕ clear button when there's text to clear. */
-  padding-right: 26px;
+  height: 28px;
+  font-size: 12px;
+  padding: 0 24px 0 26px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+input.lines-search:focus {
+  border-color: var(--border-strong);
 }
 .lines-search-clear {
   position: absolute;
-  right: 6px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   padding: 2px 5px;
   border-radius: 5px;
 }
@@ -446,13 +474,8 @@ button.block {
   color: var(--ink);
   background: #eef1f5;
 }
-/* Pushed to the far right of the row — the count is a status, not a control,
-   so it reads separately from the search box and checklist beside it. */
-.lines-filter-count {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
+.lines-clear {
+  color: var(--accent);
 }
 
 /* Category filter — a multi-select checklist opened from a chip, since a rep
@@ -463,14 +486,20 @@ button.block {
   position: relative;
   display: inline-flex;
 }
+.category-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .category-filter-trigger.is-active {
   border-color: var(--accent-blue);
   background: #f4f8fd;
+  color: var(--ink);
+}
+.category-filter-caret {
+  font-size: 10px;
 }
 .category-filter-summary {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1789,6 +1818,49 @@ button.block {
 }
 .review-consequence.has-undecided {
   color: var(--warn);
+}
+
+/* ---------------- Discount by category ---------------- */
+
+.disc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--border);
+}
+.disc-row:last-of-type {
+  border-bottom: none;
+}
+.disc-row .label {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.disc-count {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.disc-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.disc-input input {
+  width: 64px;
+  padding: 5px 8px;
+  text-align: right;
+}
+.disc-help {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 10px 0 0;
 }
 
 /* ---------------- Totals ---------------- */

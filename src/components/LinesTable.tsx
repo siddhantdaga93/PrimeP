@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { LineItem } from "../data/types";
 import { money } from "../lib/format";
 import { UNIT_OPTION_LABEL, UNIT_ORDER } from "../lib/units";
-import { categoryLabel } from "../data/categoryConfig";
+import { categoryListLabel } from "../data/categoryConfig";
 import {
   applyLineFilters,
   distinctLineCategories,
@@ -56,7 +56,7 @@ export default function LinesTable({
 
   // Categories present in the quote's current lines — recomputed as lines are
   // added or removed, so the checklist only ever offers what's actually here.
-  const categoryOptions = useMemo(() => distinctLineCategories(lines, categoryLabel), [lines]);
+  const categoryOptions = useMemo(() => distinctLineCategories(lines, categoryListLabel), [lines]);
 
   // A selected category can outlive its last matching line — e.g. the rep
   // deletes the only "PP Saddle" line while that category is still ticked in
@@ -111,72 +111,72 @@ export default function LinesTable({
 
   return (
     <div className="card">
+      {/* One toolbar row: the title and line count on the left; filtering
+          (a view only — the quote always keeps every line) and Sort by (which
+          really reorders the quote) on the right, in the same button style. */}
       <div className="lines-table-head">
-        <h2 style={{ margin: 0 }}>Line items</h2>
-        <div className="sort-buttons">
-          <span className="sort-label">Sort by</span>
-          {SORT_OPTIONS.map((opt) => (
-            <button key={opt.key} className="sort-btn" onClick={() => onSort(opt.key)}>
-              {opt.label}
-            </button>
-          ))}
+        <div className="lines-title">
+          <h2 style={{ margin: 0 }}>Line items</h2>
+          <span className="lines-filter-count">
+            {visibleLines.length === lines.length
+              ? `${lines.length} line${lines.length === 1 ? "" : "s"}`
+              : `Showing ${visibleLines.length} of ${lines.length}`}
+          </span>
         </div>
-      </div>
-
-      {/* A quote is always long enough for this to be worth showing once it has
-          at least one line — Excel's own filter row doesn't wait for a row
-          count threshold either, and appearing/disappearing based on line
-          count would be its own source of "where did the search box go?"
-          confusion. */}
-      <div className="lines-filter-row">
-        <div className="search-wrap lines-search-wrap">
-          <span className="search-icon">🔍</span>
-          <input
-            className="lines-search"
-            type="text"
-            placeholder="Search description…"
-            value={filters.search}
-            onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
-            onKeyDown={(e) => {
-              // Escape clears the search text; a second Escape has nothing
-              // left to do here (no popover of its own to close).
-              if (e.key === "Escape" && filters.search) {
-                e.stopPropagation();
-                onFiltersChange({ ...filters, search: "" });
-              }
-            }}
-          />
-          {filters.search && (
-            <button
-              type="button"
-              className="lines-search-clear"
-              title="Clear search"
-              onClick={() => onFiltersChange({ ...filters, search: "" })}
-            >
-              ✕
-            </button>
-          )}
+        <div className="lines-tools">
+          <div className="sort-buttons">
+            <span className="sort-label">Filter</span>
+            <div className="lines-search-wrap">
+              <span className="lines-search-icon" aria-hidden="true">
+                🔍
+              </span>
+              <input
+                className="lines-search"
+                type="text"
+                placeholder="Search description…"
+                value={filters.search}
+                onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
+                onKeyDown={(e) => {
+                  // Escape clears the search text.
+                  if (e.key === "Escape" && filters.search) {
+                    e.stopPropagation();
+                    onFiltersChange({ ...filters, search: "" });
+                  }
+                }}
+              />
+              {filters.search && (
+                <button
+                  type="button"
+                  className="lines-search-clear"
+                  title="Clear search"
+                  onClick={() => onFiltersChange({ ...filters, search: "" })}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+            <CategoryFilter
+              options={categoryOptions}
+              selected={filters.categories}
+              onChange={(categories) => onFiltersChange({ ...filters, categories })}
+            />
+            {/* Only offered when something is actually hidden. */}
+            {activeCount > 0 && (
+              <button className="sort-btn lines-clear" onClick={() => onFiltersChange(NO_LINE_FILTERS)}>
+                ✕ Clear
+              </button>
+            )}
+          </div>
+          <span className="lines-tools-divider" aria-hidden="true" />
+          <div className="sort-buttons">
+            <span className="sort-label">Sort by</span>
+            {SORT_OPTIONS.map((opt) => (
+              <button key={opt.key} className="sort-btn" onClick={() => onSort(opt.key)}>
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
-
-        <CategoryFilter
-          options={categoryOptions}
-          selected={filters.categories}
-          onChange={(categories) => onFiltersChange({ ...filters, categories })}
-        />
-
-        {/* Only offered when something is actually hidden — otherwise it's a
-            control that visibly does nothing, same rule QuotesList follows. */}
-        {activeCount > 0 && (
-          <button className="clear-chip" onClick={() => onFiltersChange(NO_LINE_FILTERS)}>
-            ✕ Clear {activeCount}
-          </button>
-        )}
-
-        <span className="lines-filter-count">
-          {visibleLines.length === lines.length
-            ? `${lines.length} line${lines.length === 1 ? "" : "s"}`
-            : `Showing ${visibleLines.length} of ${lines.length} lines`}
-        </span>
       </div>
 
       {visibleLines.length === 0 ? (

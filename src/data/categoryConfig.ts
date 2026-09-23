@@ -525,6 +525,25 @@ export function categoryLabel(category: string): string {
   return CONFIG_BY_CATEGORY.get(category)?.label ?? category;
 }
 
+const BRAND_NAME: Record<BrandKey, string> = { PPF: "Prime", SPECTRA: "Spectra" };
+
+/**
+ * A category's label, with its brand added when another brand has a category
+ * of the same name — "PVC Pipe (Prime)" vs "PVC Pipe (Spectra)" — for lists
+ * that name categories side by side (filter, Discount by category).
+ */
+export function categoryListLabel(category: string): string {
+  // Custom and trading lines all share this category (CUSTOM_SECTION_ID).
+  if (category === "CUSTOM") return "Custom / additional items";
+  const cfg = CONFIG_BY_CATEGORY.get(category);
+  if (!cfg) return category;
+  const shared = [...CONFIG_BY_CATEGORY.values()].some(
+    (c) =>
+      c.category !== cfg.category && c.label === cfg.label && (c.brand ?? "PPF") !== (cfg.brand ?? "PPF")
+  );
+  return shared ? `${cfg.label} (${BRAND_NAME[cfg.brand ?? "PPF"]})` : cfg.label;
+}
+
 export function categoryBrand(category: string): BrandKey {
   return CONFIG_BY_CATEGORY.get(category)?.brand ?? "PPF";
 }

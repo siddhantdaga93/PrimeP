@@ -30,11 +30,10 @@ describe("toQuotePayload", () => {
     expect(payload.signatory).toEqual({ choice: "{custom}", custom: "R. SHARMA" });
   });
 
-  it("no longer sends a category discount — each line carries its own", () => {
-    // discountByCategory was removed from PersistedQuote entirely; the
-    // save_quote RPC coalesces the column to '{}' when the key is absent.
-    const payload = toQuotePayload(blank(), "LALITHA");
-    expect(payload.discount_by_category).toBeUndefined();
+  it("sends the category discounts as set", () => {
+    expect(toQuotePayload(blank(), "LALITHA").discount_by_category).toEqual({});
+    const q = { ...blank(), discountByCategory: { PPR_PIPE: 25 } };
+    expect(toQuotePayload(q, "LALITHA").discount_by_category).toEqual({ PPR_PIPE: 25 });
   });
 
   it("sends an absent odMM as null, not as a missing key", () => {
