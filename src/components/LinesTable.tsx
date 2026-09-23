@@ -255,6 +255,7 @@ export default function LinesTable({
                           className="price"
                           value={row.listPrice}
                           onCommit={(listPrice) => onUpdate(row.id, { listPrice })}
+                          placeholderZero
                         />
                       ) : (
                         money(row.listPrice)

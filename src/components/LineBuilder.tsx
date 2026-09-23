@@ -13,7 +13,7 @@ import {
 } from "../data/categoryConfig";
 import { netBasic, coerceQty } from "../lib/pricing";
 import { money } from "../lib/format";
-import { compareSizesInOrder } from "../lib/resolve";
+import { compareLabelsNaturally, compareSizesInOrder } from "../lib/resolve";
 
 type Props = {
   prices: PriceRow[];
@@ -128,7 +128,6 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
 
   const config = category ? getCategoryConfig(category) : undefined;
   const dropdowns = useMemo(() => config?.dropdowns ?? [], [config]);
-  const sortOptions = config?.sortOptions ?? false;
 
   // Grouped under an <optgroup> per product-line/material family (see
   // CategoryConfig.group) rather than one flat list — with ~19 PPF categories
@@ -177,10 +176,14 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
     let filtered = prices.filter((p) => p.category === category);
     for (const field of dropdowns) {
       let opts = distinct(filtered.map((p) => fieldValue(p, field)));
-      if ((field === "productFamily" || field === "spec") && sortOptions) {
-        // Catalogue order, on a traded sheet, is the order the columns happened
-        // to be entered in — see CategoryConfig.sortOptions.
-        opts = opts.sort((a, b) => a.localeCompare(b));
+      if (field === "productFamily" || field === "spec") {
+        // Alphabetical by default, every category — catalogue order (the order
+        // a price sheet's columns happened to be entered in) isn't something a
+        // rep can predict, so it just costs them time hunting for an item.
+        // compareLabelsNaturally (resolve.ts) treats embedded numbers by
+        // value, not by character, so "PN9" sorts before "PN10" and "SDR11"
+        // before "SDR13.5" instead of the other way around.
+        opts = opts.sort(compareLabelsNaturally);
       } else if (field === "sizeMM") {
         opts = opts.sort((a, b) => Number(a) - Number(b));
       } else if (field === "sizeInch") {
@@ -209,7 +212,7 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
       if (val !== undefined) filtered = filtered.filter((p) => fieldValue(p, field) === val);
     }
     return results;
-  }, [prices, category, dropdowns, selections, sortOptions]);
+  }, [prices, category, dropdowns, selections]);
 
   // Once every dropdown has a value, this narrows to exactly one price row.
   const matched = useMemo(() => {

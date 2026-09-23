@@ -141,6 +141,16 @@ export function compareSizesInOrder(a: string, b: string): number {
   return 0;
 }
 
+/**
+ * Alphabetical compare for a dropdown label (Item/Class text, not a size),
+ * treating embedded numbers by value rather than by character — so "PN9"
+ * sorts before "PN10" and "SDR11" before "SDR13.5" instead of the other way
+ * around. Use for Array.prototype.sort.
+ */
+export function compareLabelsNaturally(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+}
+
 function sameNumbers(a: number[], b: number[]): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }

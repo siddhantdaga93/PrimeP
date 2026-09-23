@@ -60,22 +60,6 @@ export type CategoryConfig = {
    * Cap") — prepending one there would just repeat it.
    */
   descriptionPrefix?: string;
-  /**
-   * Sort the Item and Class dropdowns alphabetically instead of leaving them in
-   * catalogue order. Set on every traded Spectra range: the fitting sheets are
-   * 25-30 unrelated fittings, valves and accessories where catalogue order
-   * means nothing to a rep and finding "Reducing Bush" meant reading the whole
-   * list, and the PVC pipe sheet's classes came out as Class 5, Plumbing,
-   * Class 4, Cold Water, Class 3, Non-ISI, Class 2, Class 1 — the order the
-   * columns happened to be entered in. PPF's own categories are short
-   * manufacturer ranges whose source ordering is itself meaningful
-   * (HDPE_EF_FITTING follows its price sheet's columns), so they keep it.
-   *
-   * Size is unaffected either way: it always sorts smallest to largest —
-   * every sizeInch dropdown reads by the size as written (see
-   * firstSizeNumber in lib/resolve.ts), not just sizeMM.
-   */
-  sortOptions?: boolean;
 };
 
 export const BRAND_OPTIONS: { key: BrandKey; label: string }[] = [
@@ -393,7 +377,6 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["NOS"],
     referenceFields: [],
-    sortOptions: true,
   },
   {
     category: "SPECTRA_CPVC_FITTING",
@@ -422,7 +405,6 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     unitOptions: ["NOS"],
     referenceFields: ["packing"],
     descriptionPrefix: "CPVC",
-    sortOptions: true,
   },
   {
     category: "SPECTRA_UPVC_PIPE",
@@ -437,7 +419,6 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["NOS"],
     referenceFields: [],
-    sortOptions: true,
   },
   {
     category: "SPECTRA_UPVC_FITTING",
@@ -457,7 +438,6 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     unitOptions: ["NOS"],
     referenceFields: ["packing"],
     descriptionPrefix: "UPVC",
-    sortOptions: true,
   },
   {
     category: "SPECTRA_SWR_PIPE",
@@ -472,7 +452,6 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["NOS"],
     referenceFields: [],
-    sortOptions: true,
   },
   {
     category: "SPECTRA_SWR_FITTING",
@@ -496,7 +475,6 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     unitOptions: ["NOS"],
     referenceFields: ["packing"],
     descriptionPrefix: "SWR",
-    sortOptions: true,
   },
   {
     category: "SPECTRA_PVC_PIPE",
@@ -512,7 +490,6 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["MTR"],
     referenceFields: [],
-    sortOptions: true,
   },
   {
     category: "SPECTRA_PVC_FITTING",
@@ -536,7 +513,6 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     unitOptions: ["NOS"],
     referenceFields: ["packing"],
     descriptionPrefix: "PVC",
-    sortOptions: true,
   },
 ];
 

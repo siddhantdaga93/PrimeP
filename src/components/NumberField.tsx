@@ -23,6 +23,14 @@ type Props = {
   /** "any" for prices; 1 for counts. */
   step?: number | "any";
   className?: string;
+  /**
+   * Show an untouched 0 as an empty box with "0" as placeholder text instead
+   * of a solid "0" — same convention the Disc %/Markup % boxes already use,
+   * so an unpriced custom line doesn't read as "priced at zero" at a glance.
+   * Typing a real 0 still round-trips to this same empty-with-placeholder
+   * look on blur, exactly as it does for Disc %/Markup % today.
+   */
+  placeholderZero?: boolean;
 };
 
 export default function NumberField({
@@ -31,9 +39,11 @@ export default function NumberField({
   min,
   step = 1,
   className = "",
+  placeholderZero = false,
 }: Props) {
   // null = not being edited, show the real value.
   const [draft, setDraft] = useState<string | null>(null);
+  const showAsEmpty = placeholderZero && value === 0;
 
   return (
     <input
@@ -41,7 +51,8 @@ export default function NumberField({
       min={min}
       step={step}
       className={className}
-      value={draft ?? String(value)}
+      placeholder={placeholderZero ? "0" : undefined}
+      value={draft ?? (showAsEmpty ? "" : String(value))}
       onChange={(e) => {
         const text = e.target.value;
         setDraft(text);

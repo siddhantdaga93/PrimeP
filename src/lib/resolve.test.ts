@@ -3,7 +3,16 @@
 import { describe, it, expect } from "vitest";
 import { loadSeed } from "../data/sheet";
 import { CATEGORY_CONFIGS } from "../data/categoryConfig";
-import { resolveLine, resolveRequest, summarise, norm, sizeNumbers, firstSizeNumber, compareSizesInOrder } from "./resolve";
+import {
+  resolveLine,
+  resolveRequest,
+  summarise,
+  norm,
+  sizeNumbers,
+  firstSizeNumber,
+  compareSizesInOrder,
+  compareLabelsNaturally,
+} from "./resolve";
 import type { ParsedLine } from "./parseTypes";
 
 const { prices } = loadSeed();
@@ -54,6 +63,37 @@ describe("normalisation helpers", () => {
     expect(compareSizesInOrder("40mm", "40 x 20mm")).toBeLessThan(0);
     expect(compareSizesInOrder("40 x 20mm", "40mm")).toBeGreaterThan(0);
     expect(compareSizesInOrder("40mm", "40mm")).toBe(0);
+  });
+
+  it("compareLabelsNaturally sorts embedded numbers by value, not by character", () => {
+    // A plain alphabetical compare puts "PN10" before "PN9" (character '1' <
+    // '9') and "SDR11" before "SDR13.5" only by coincidence — this is the bug
+    // that made a real Spectra class list read Class 5, Plumbing, Class 4,
+    // Cold Water, Class 3... instead of a sane order a rep can scan.
+    expect(["PN20", "PN4", "PN10", "PN6", "PN9"].sort(compareLabelsNaturally)).toEqual([
+      "PN4",
+      "PN6",
+      "PN9",
+      "PN10",
+      "PN20",
+    ]);
+    expect(["SDR41", "SDR11", "SDR13.5", "SDR6", "SDR9"].sort(compareLabelsNaturally)).toEqual([
+      "SDR6",
+      "SDR9",
+      "SDR11",
+      "SDR13.5",
+      "SDR41",
+    ]);
+  });
+
+  it("compareLabelsNaturally still sorts plain text alphabetically", () => {
+    expect(["Tee", "Coupler", "Elbow 45", "Elbow 90", "Bend 45"].sort(compareLabelsNaturally)).toEqual([
+      "Bend 45",
+      "Coupler",
+      "Elbow 45",
+      "Elbow 90",
+      "Tee",
+    ]);
   });
 
   it("every category's Size dropdown can be sorted ascending with no crash or NaN", () => {

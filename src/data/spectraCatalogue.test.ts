@@ -145,13 +145,4 @@ describe("the shape the Item / Class / Size picker depends on", () => {
     ]);
   });
 
-  it("sorts the Item and Class dropdowns on every Spectra range, PPF's not", () => {
-    for (const category of prices
-      .map((p) => p.category)
-      .filter((c) => c.startsWith("SPECTRA_"))) {
-      expect(getCategoryConfig(category)?.sortOptions).toBe(true);
-    }
-    // HDPE_EF_FITTING's item order follows its price sheet's own columns.
-    expect(getCategoryConfig("HDPE_EF_FITTING")?.sortOptions).toBeUndefined();
-  });
 });
