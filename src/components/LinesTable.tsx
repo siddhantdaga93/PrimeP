@@ -6,11 +6,10 @@ import { categoryListLabel } from "../data/categoryConfig";
 import {
   applyLineFilters,
   distinctLineCategories,
-  activeLineFilterCount,
   NO_LINE_FILTERS,
   type LineFilters,
 } from "../lib/lineFilters";
-import CategoryFilter from "./CategoryFilter";
+import LineSearch from "./LineSearch";
 import NumberField from "./NumberField";
 
 type SortKey = "category" | "description" | "price";
@@ -89,7 +88,6 @@ export default function LinesTable({
     return map;
   }, [lines]);
 
-  const activeCount = activeLineFilterCount(filters);
 
   if (lines.length === 0) {
     return (
@@ -126,46 +124,7 @@ export default function LinesTable({
         <div className="lines-tools">
           <div className="sort-buttons">
             <span className="sort-label">Filter</span>
-            <div className="lines-search-wrap">
-              <span className="lines-search-icon" aria-hidden="true">
-                🔍
-              </span>
-              <input
-                className="lines-search"
-                type="text"
-                placeholder="Search description…"
-                value={filters.search}
-                onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
-                onKeyDown={(e) => {
-                  // Escape clears the search text.
-                  if (e.key === "Escape" && filters.search) {
-                    e.stopPropagation();
-                    onFiltersChange({ ...filters, search: "" });
-                  }
-                }}
-              />
-              {filters.search && (
-                <button
-                  type="button"
-                  className="lines-search-clear"
-                  title="Clear search"
-                  onClick={() => onFiltersChange({ ...filters, search: "" })}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-            <CategoryFilter
-              options={categoryOptions}
-              selected={filters.categories}
-              onChange={(categories) => onFiltersChange({ ...filters, categories })}
-            />
-            {/* Only offered when something is actually hidden. */}
-            {activeCount > 0 && (
-              <button className="sort-btn lines-clear" onClick={() => onFiltersChange(NO_LINE_FILTERS)}>
-                ✕ Clear
-              </button>
-            )}
+            <LineSearch options={categoryOptions} filters={filters} onChange={onFiltersChange} />
           </div>
           <span className="lines-tools-divider" aria-hidden="true" />
           <div className="sort-buttons">

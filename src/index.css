@@ -416,8 +416,14 @@ button.block {
    one row and one button style (.sort-btn). */
 .lines-title {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
+}
+/* The card title has its own bottom margin and red bar; in this row it
+   has to sit on the same centre line as the count beside it. */
+.lines-title h2 {
+  margin: 0;
+  line-height: 1;
 }
 .lines-filter-count {
   font-size: 12px;
@@ -428,123 +434,135 @@ button.block {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 20px;
 }
 .lines-tools-divider {
   width: 1px;
-  height: 20px;
+  height: 22px;
   background: var(--border);
 }
-.lines-search-wrap {
-  position: relative;
-  width: 190px;
+.sort-buttons .sort-label {
+  margin-right: 4px;
 }
-.lines-search-icon {
+
+/* One box: typed text filters descriptions, ticked categories sit in it as
+   tags, and the dropdown lists the categories matching what's typed. */
+.line-search {
+  position: relative;
+}
+.line-search-box {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 300px;
+  min-height: 30px;
+  padding: 2px 26px 2px 26px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  cursor: text;
+  position: relative;
+}
+.line-search-box:hover {
+  border-color: var(--border-strong);
+}
+.line-search-box.is-open,
+.line-search-box:focus-within {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 2px rgba(16, 66, 138, 0.12);
+}
+.line-search-icon {
   position: absolute;
   left: 8px;
   top: 50%;
   transform: translateY(-50%);
   font-size: 11px;
-  opacity: 0.6;
+  opacity: 0.55;
   pointer-events: none;
 }
-input.lines-search {
-  width: 100%;
-  height: 28px;
+.line-search-box input {
+  flex: 1;
+  min-width: 90px;
+  width: auto;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  padding: 3px 0;
   font-size: 12px;
-  padding: 0 24px 0 26px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: #fff;
+  background: transparent;
 }
-input.lines-search:focus {
-  border-color: var(--border-strong);
+.line-search-box input:focus {
+  box-shadow: none;
 }
-.lines-search-clear {
+.line-search-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 4px;
+  background: #eaf1fb;
+  color: var(--accent-blue);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.line-search-tag button {
+  border: none;
+  background: none;
+  padding: 0 3px;
+  font-size: 10px;
+  color: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+.line-search-clear {
   position: absolute;
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
+  border: none;
+  background: none;
   color: var(--muted);
   font-size: 11px;
   padding: 2px 5px;
   border-radius: 5px;
 }
-.lines-search-clear:hover {
+.line-search-clear:hover {
   color: var(--ink);
   background: #eef1f5;
 }
-.lines-clear {
-  color: var(--accent);
+.line-search-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  padding: 6px;
+  z-index: 60;
+}
+.line-search-menu-head {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 4px 6px 6px;
+}
+.category-filter-item.is-active {
+  background: #f2f5f8;
 }
 
 /* Category filter — a multi-select checklist opened from a chip, since a rep
    genuinely wants several categories at once (Excel's own checkbox
    AutoFilter is the explicit comparison this was built from). Popover
    mechanics mirror .account-menu; the trigger itself reuses .filter-chip. */
-.category-filter-wrap {
-  position: relative;
-  display: inline-flex;
-}
-.category-filter-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.category-filter-trigger.is-active {
-  border-color: var(--accent-blue);
-  background: #f4f8fd;
-  color: var(--ink);
-}
-.category-filter-caret {
-  font-size: 10px;
-}
-.category-filter-summary {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 150px;
-}
-.category-filter-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 240px;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
-  padding: 8px;
-  z-index: 60;
-}
-.category-filter-search {
-  width: 100%;
-  margin-bottom: 6px;
-}
-.category-filter-actions {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 2px 6px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 4px;
-}
-.category-filter-action {
-  border: none;
-  background: none;
-  padding: 2px 4px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--accent-blue);
-}
-.category-filter-action:hover:not(:disabled) {
-  text-decoration: underline;
-  box-shadow: none;
-  background: none;
-}
-.category-filter-action:disabled {
-  color: var(--muted);
-  cursor: default;
-}
 .category-filter-list {
   max-height: 240px;
   overflow-y: auto;
