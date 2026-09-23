@@ -15,9 +15,18 @@ type Props = {
    * carry that state, e.g. because the draft was empty and sign-out fired
    * straight away. The chip itself has to say so instead. */
   signingOut?: boolean;
+  /** Set only for reps allowed to add to the customer database (see
+   * CUSTOMER_EDITORS) — everyone else doesn't see the item at all. */
+  onAddCustomer?: () => void;
 };
 
-export default function AccountMenu({ rep, onSwitchRep, onSignOut, signingOut = false }: Props) {
+export default function AccountMenu({
+  rep,
+  onSwitchRep,
+  onSignOut,
+  signingOut = false,
+  onAddCustomer,
+}: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -59,6 +68,20 @@ export default function AccountMenu({ rep, onSwitchRep, onSignOut, signingOut = 
       {open && !signingOut && (
         <div className="account-menu" role="menu">
           <div className="account-menu-head">Signed in as {rep || "—"}</div>
+          {onAddCustomer && (
+            <>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onAddCustomer();
+                }}
+              >
+                Add customer…
+              </button>
+              <div className="account-menu-sep" role="separator" />
+            </>
+          )}
           <button
             role="menuitem"
             onClick={() => {

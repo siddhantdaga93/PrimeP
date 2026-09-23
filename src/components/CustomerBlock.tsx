@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Customer } from "../state/quoteReducer";
 import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
 import { useTypedField } from "../lib/useTypedField";
@@ -7,12 +7,17 @@ import {
   distinctValues,
   findCustomerByName,
 } from "../lib/customerHistory";
+import { customerCandidates } from "../lib/customerSearch";
+import { customerFields, type DirectoryCustomer } from "../lib/customerRecord";
+import CustomerNameInput from "./CustomerNameInput";
 
 type Props = {
   customer: Customer;
   onChange: (field: keyof Customer, value: string) => void;
   onAutofill: (record: SavedCustomer) => void;
   history: SavedCustomer[];
+  /** The shared customer database — empty while loading or if it can't be reached. */
+  directory?: DirectoryCustomer[];
   quoteNumber: string;
   quoteNumberPlaceholder: string;
   onQuoteNumber: (value: string) => void;
@@ -24,6 +29,7 @@ export default function CustomerBlock({
   onChange,
   onAutofill,
   history = [],
+  directory = [],
   quoteNumber,
   quoteNumberPlaceholder,
   onQuoteNumber,
@@ -66,16 +72,15 @@ export default function CustomerBlock({
     }
   }
 
+  // What Customer Name suggests: the shared database, plus customers quoted
+  // from this browser before that aren't in it (see customerCandidates).
+  const candidates = useMemo(() => customerCandidates(directory, history), [directory, history]);
+
   return (
     <div className="card">
       <h2>Customer</h2>
 
       {/* Autocomplete sources built from previously-saved customers. */}
-      <datalist id="dl-names">
-        {distinctValues(history, "name").map((v) => (
-          <option key={v} value={v} />
-        ))}
-      </datalist>
       <datalist id="dl-cities">
         {distinctValues(history, "city").map((v) => (
           <option key={v} value={v} />
@@ -93,17 +98,19 @@ export default function CustomerBlock({
       </datalist>
 
       <div className="grid2">
-        <label className="field" style={{ gridColumn: "1 / -1" }}>
-          <span className="cap">Customer Name</span>
-          <input
+        <div style={{ gridColumn: "1 / -1" }}>
+          <CustomerNameInput
             id="customer-name"
-            list="dl-names"
             value={customer.name}
-            onChange={typed("name", "upper", customer.name, handleNameChange)}
-            placeholder="e.g. ABC Traders (M/S added automatically)"
-            className={errors?.name ? "invalid" : ""}
+            onInputChange={typed("name", "upper", customer.name, handleNameChange)}
+            candidates={candidates}
+            // A deliberate pick replaces the whole card, blanks included —
+            // picking a second customer mustn't leave the first one's mobile.
+            onPick={(c) => onAutofill(customerFields(c))}
+            placeholder="Type 2+ letters to search, or a new name (M/S added automatically)"
+            invalid={errors?.name}
           />
-        </label>
+        </div>
 
         <div className="kind-attn-row" style={{ gridColumn: "1 / -1" }}>
           <label className="field" style={{ width: 90 }}>

@@ -17,6 +17,7 @@ type Props = {
     onSwitchRep: () => void;
     onSignOut: () => void;
     signingOut?: boolean;
+    onAddCustomer?: () => void;
   };
 };
 
@@ -35,6 +36,7 @@ export default function AppHeader({ children, lead, account }: Props) {
           onSwitchRep={account.onSwitchRep}
           onSignOut={account.onSignOut}
           signingOut={account.signingOut}
+          onAddCustomer={account.onAddCustomer}
         />
       )}
     </header>

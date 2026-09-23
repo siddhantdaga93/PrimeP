@@ -61,6 +61,9 @@ import QuotesList from "./components/QuotesList";
 import AppHeader from "./components/AppHeader";
 import AccountMenu from "./components/AccountMenu";
 import RepPicker from "./components/RepPicker";
+import AddCustomerModal from "./components/AddCustomerModal";
+import { useCustomerDirectory } from "./lib/useCustomerDirectory";
+import { canAddCustomers } from "./lib/customerRecord";
 import StepIndicator from "./components/StepIndicator";
 import { COMPANIES } from "./lib/companies";
 import {
@@ -237,6 +240,7 @@ export default function App() {
   // each call site, so the header updates the moment it changes.
   const [rep, setRep] = useState(() => getRepName());
   const [repPickerOpen, setRepPickerOpen] = useState(false);
+  const [addCustomerOpen, setAddCustomerOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   /** True while a sign-out attempt is in flight — see doSignOut. */
   const [signOutBusy, setSignOutBusy] = useState(false);
@@ -309,6 +313,11 @@ export default function App() {
   useEffect(() => {
     if (signedIn) refreshCatalogue();
   }, [signedIn, refreshCatalogue]);
+
+  // The shared customer list behind Customer Name's suggestions. Also needs a
+  // session; until it arrives (or if it can't), suggestions come from this
+  // browser's past quotes alone.
+  const directory = useCustomerDirectory(Boolean(signedIn));
 
   // While stuck on fallback prices, keep trying quietly — on returning to the
   // tab and once a minute — so a blip that outlasts loadCatalogue's own retries
@@ -468,6 +477,10 @@ export default function App() {
       });
   }
 
+  /** A pincode whose City/State came with it from a picked customer — the
+   * lookup below leaves those alone once (see autofillCustomer). */
+  const keepCityStateFor = useRef<string | null>(null);
+
   // City/State from Pincode — a lookup, not something a rep should have to
   // type twice.
   //
@@ -482,7 +495,9 @@ export default function App() {
   // fresh lookup, because the value genuinely passed through "" in between.
   useEffect(() => {
     const pincode = state.customer.pincode.trim();
-    if (!isValidPincode(pincode)) return;
+    const keep = keepCityStateFor.current;
+    keepCityStateFor.current = null;
+    if (!isValidPincode(pincode) || pincode === keep) return;
     let cancelled = false;
     lookupPincode(pincode).then((result) => {
       // Never blocks, never errors into the UI: a failed or offline lookup
@@ -804,7 +819,14 @@ export default function App() {
   }
 
   function autofillCustomer(record: SavedCustomer) {
-    dispatch({ type: "SET_CUSTOMER_BULK", patch: tidyContact(record) });
+    const patch = tidyContact(record);
+    // A picked customer's city and state are what's on file for them — and the
+    // customer database tells two same-named customers apart by city — so the
+    // pincode lookup mustn't replace them with India Post's district name.
+    if (patch.pincode && patch.city.trim() && patch.state.trim()) {
+      keepCityStateFor.current = patch.pincode;
+    }
+    dispatch({ type: "SET_CUSTOMER_BULK", patch });
   }
 
   // Drop a parsed enquiry into the quote, then hand over to the normal editor so
@@ -1005,6 +1027,8 @@ export default function App() {
         rep,
         signingOut: signOutBusy,
         onSwitchRep: () => setRepPickerOpen(true),
+        // Only VIKAS and MUKESH get "Add customer…" (CUSTOMER_EDITORS).
+        onAddCustomer: canAddCustomers(rep) ? () => setAddCustomerOpen(true) : undefined,
         onSignOut: () => {
           if (draftHasContent(currentDraft(), makeInitialState(state.config))) {
             setConfirmSignOut(true);
@@ -1078,6 +1102,17 @@ export default function App() {
           forced={mustPickRep}
           onSave={changeRep}
           onCancel={mustPickRep ? undefined : () => setRepPickerOpen(false)}
+        />
+      )}
+      {/* Re-checks the rep, not just the flag: switching to a rep who may not
+          add customers closes it rather than leaving it open for them. */}
+      {addCustomerOpen && canAddCustomers(rep) && (
+        <AddCustomerModal
+          rep={rep}
+          existing={directory.customers}
+          directoryStatus={directory.status}
+          onAdded={directory.addLocal}
+          onClose={() => setAddCustomerOpen(false)}
         />
       )}
       {confirmSignOut && (
@@ -1241,6 +1276,7 @@ export default function App() {
                 onSwitchRep={accountProps.onSwitchRep}
                 onSignOut={accountProps.onSignOut}
                 signingOut={accountProps.signingOut}
+                onAddCustomer={accountProps.onAddCustomer}
               />
             )}
           </div>
@@ -1436,6 +1472,7 @@ export default function App() {
               }
               onAutofill={autofillCustomer}
               history={history}
+              directory={directory.customers}
               quoteNumber={state.quoteNumber}
               quoteNumberPlaceholder={quoteNumberPlaceholder}
               onQuoteNumber={(value) => dispatch({ type: "SET_QUOTE_NUMBER", value })}
