@@ -39,10 +39,10 @@ export default function DiscountPanel({ lines, discountByCategory, onCategoryDis
                   {row.label}
                   <span className="disc-count">
                     {row.count} {row.count === 1 ? "line" : "lines"}
-                    {own > 0 && ` · ${own} set separately`}
+                    {own > 0 && ` · ${own} changed on the line`}
                   </span>
                 </span>
-                <span className="disc-input">
+                <label className="cat-disc-field">
                   <input
                     type="number"
                     min={0}
@@ -53,15 +53,12 @@ export default function DiscountPanel({ lines, discountByCategory, onCategoryDis
                     onChange={(e) => onCategoryDiscount(row.key, Number(e.target.value))}
                     aria-label={`${row.label} discount %`}
                   />
-                  %
-                </span>
+                  <span className="cat-disc-suffix">%</span>
+                </label>
               </div>
             );
           })}
-          <p className="disc-help">
-            Applies to every line in the category. Change a line&apos;s Disc % in the table to
-            give just that line a different discount.
-          </p>
+          <p className="disc-help">Applies to all lines in a category. A line&apos;s own Disc % overrides it.</p>
         </>
       )}
     </div>

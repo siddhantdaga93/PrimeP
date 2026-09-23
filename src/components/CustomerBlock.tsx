@@ -99,7 +99,7 @@ export default function CustomerBlock({
             id="customer-name"
             list="dl-names"
             value={customer.name}
-            onChange={typed("name", "words", customer.name, handleNameChange)}
+            onChange={typed("name", "upper", customer.name, handleNameChange)}
             placeholder="e.g. ABC Traders (M/S added automatically)"
             className={errors?.name ? "invalid" : ""}
           />
@@ -124,7 +124,7 @@ export default function CustomerBlock({
             <span className="cap">&nbsp;</span>
             <input
               value={customer.kindAttnName}
-              onChange={typed("kindAttnName", "words", customer.kindAttnName, (v) =>
+              onChange={typed("kindAttnName", "upper", customer.kindAttnName, (v) =>
                 onChange("kindAttnName", v)
               )}
               placeholder="e.g. Nikhilesh"
@@ -136,7 +136,7 @@ export default function CustomerBlock({
           <span className="cap">Address</span>
           <textarea
             value={customer.address}
-            onChange={typed("address", "words", customer.address, (v) => onChange("address", v))}
+            onChange={typed("address", "upper", customer.address, (v) => onChange("address", v))}
             placeholder="e.g. 12, MG Road"
             rows={2}
             className={errors?.address ? "invalid" : ""}
@@ -148,7 +148,7 @@ export default function CustomerBlock({
             <input
               list="dl-cities"
               value={customer.city}
-              onChange={typed("city", "words", customer.city, (v) => onChange("city", v))}
+              onChange={typed("city", "upper", customer.city, (v) => onChange("city", v))}
             />
           </label>
           <label className="field">
@@ -156,7 +156,7 @@ export default function CustomerBlock({
             <input
               list="dl-states"
               value={customer.state}
-              onChange={typed("state", "words", customer.state, (v) => onChange("state", v))}
+              onChange={typed("state", "upper", customer.state, (v) => onChange("state", v))}
             />
           </label>
           {/* Not marked "(optional)" on purpose — it's the normal thing to fill

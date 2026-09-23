@@ -391,6 +391,27 @@ function pruneSections(sections: Section[], lines: LineItem[]): Section[] {
   return sections.filter((s) => usedIds.has(s.id));
 }
 
+// The customer block prints in capitals like the rest of the quotation, so its
+// text is kept that way however it arrives — typed, a pincode lookup filling
+// city/state, a saved customer, or From enquiry. A saved quote opened again
+// keeps exactly what it was issued with (RESTORE doesn't pass through here).
+const UPPER_CUSTOMER_FIELDS: (keyof Customer)[] = [
+  "name",
+  "kindAttnName",
+  "address",
+  "city",
+  "state",
+  "gst",
+];
+function upperCustomer(patch: Partial<Customer>): Partial<Customer> {
+  const out = { ...patch };
+  for (const f of UPPER_CUSTOMER_FIELDS) {
+    const v = out[f];
+    if (typeof v === "string") out[f] = v.toUpperCase();
+  }
+  return out;
+}
+
 export function quoteReducer(state: QuoteState, action: Action): QuoteState {
   switch (action.type) {
     case "SET_CONFIG": {
@@ -465,13 +486,13 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
     case "SET_CUSTOMER":
       return {
         ...state,
-        customer: { ...state.customer, [action.field]: action.value },
+        customer: { ...state.customer, ...upperCustomer({ [action.field]: action.value }) },
       };
 
     case "SET_CUSTOMER_BULK":
       return {
         ...state,
-        customer: { ...state.customer, ...action.patch },
+        customer: { ...state.customer, ...upperCustomer(action.patch) },
       };
 
     case "ADD_LINE": {
