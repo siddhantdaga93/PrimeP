@@ -24,12 +24,13 @@ describe("normalisation helpers", () => {
 });
 
 describe("matching a clean pick", () => {
-  it('quotes "110MM PVC COLLAR" once the model maps COLLAR -> Coupler', () => {
+  it('quotes "110MM PVC COLLAR" once the model maps COLLAR -> Coupler and names the class', () => {
     const r = resolveLine(
       line({
         raw: "110MM PVC COLLAR",
         category: "SPECTRA_PVC_FITTING",
         productFamily: "Coupler",
+        spec: "Moulded",
         size: '4" (110mm)',
         qty: 448,
         unit: "NOS",
@@ -41,6 +42,33 @@ describe("matching a clean pick", () => {
     expect(r.row.listPricePerUnit).toBe(92);
     expect(r.qty).toBe(448);
     expect(r.unit).toBe("NOS");
+  });
+
+  it('leaves "110MM PVC COLLAR" for the rep when no class is given', () => {
+    // Spectra sells three different 110mm couplers — moulded at Rs 92, and
+    // fabricated 4KG and 6KG at Rs 64.20 and Rs 94.80. They used to be three
+    // separately-named items ("Coupler", "Coupler 4KG", "Coupler 6KG") so a
+    // bare "Coupler" hit exactly one; now the class is a Spec, and a customer
+    // who didn't state one genuinely hasn't said which product they want.
+    // Guessing here is a 30% price swing on a 448-piece line.
+    const r = resolveLine(
+      line({
+        raw: "110MM PVC COLLAR",
+        category: "SPECTRA_PVC_FITTING",
+        productFamily: "Coupler",
+        size: '4" (110mm)',
+        qty: 448,
+        unit: "NOS",
+      }),
+      prices
+    );
+    expect(r.status).toBe("ambiguous");
+    if (r.status !== "ambiguous") return;
+    expect(r.candidates.map((c) => c.spec).sort()).toEqual([
+      "Fabricated 4KG",
+      "Fabricated 6KG",
+      "Moulded",
+    ]);
   });
 
   it("matches a size written in a different notation than the catalogue", () => {
@@ -117,10 +145,11 @@ describe("ambiguity is surfaced, never guessed", () => {
     expect(r.status).toBe("ambiguous");
     if (r.status !== "ambiguous") return;
     expect(r.candidates).toHaveLength(2);
-    expect(r.candidates.map((c) => c.productFamily).sort()).toEqual([
-      "Bend 87.5 Door (Pasting Socket)",
-      "Bend 87.5 Door (Ring Socket)",
-    ]);
+    // The two sockets are one item with two Specs now, not two items — the rep
+    // still gets both to choose between, which is the point: a door bend for
+    // ring-socket pipe won't seal a pasting-socket one.
+    expect([...new Set(r.candidates.map((c) => c.productFamily))]).toEqual(["Bend 87.5 Door"]);
+    expect(r.candidates.map((c) => c.spec).sort()).toEqual(["Pasting Socket", "Ring Socket"]);
   });
 });
 
@@ -171,7 +200,7 @@ describe("a whole request", () => {
       {
         customer: { name: "SNC" },
         lines: [
-          line({ raw: "110MM PVC COLLAR", category: "SPECTRA_PVC_FITTING", productFamily: "Coupler", size: '4" (110mm)', qty: 448 }),
+          line({ raw: "110MM PVC COLLAR", category: "SPECTRA_PVC_FITTING", productFamily: "Coupler", spec: "Moulded", size: '4" (110mm)', qty: 448 }),
           line({ raw: "75MM PVC SHOE", category: "SPECTRA_PVC_FITTING", productFamily: "Shoe", qty: 160 }),
           line({ raw: "75MM PVC DOOR BEND", category: "SPECTRA_SWR_FITTING", productFamily: "Bend 87.5 Door", size: '2-1/2" (75mm)', qty: 144 }),
         ],

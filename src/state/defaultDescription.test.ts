@@ -65,6 +65,67 @@ describe("defaultDescription — descriptionPrefix per category", () => {
     expect(defaultDescription(findRow("SPECTRA_SWR_FITTING", "Door Cap"))).toMatch(/^SWR Door Cap /);
   });
 
+  it("prints the Spectra fitting's class, so two products at one size can't read alike", () => {
+    // The source sheets name the class in the table title, not the size:
+    // "ELBOW PN6" vs "ELBOW LW", and a whole separate PVC FABRICATED FITTINGS
+    // banner. Entered verbatim those were separate items; as a Spec they have
+    // to still reach the printed line or a 63mm elbow prints four ways
+    // identically at four different prices.
+    const find = (family: string, spec: string) => {
+      const row = prices.find(
+        (p) => p.category === "SPECTRA_PVC_FITTING" && p.productFamily === family && p.spec === spec
+      );
+      if (!row) throw new Error(`no SPECTRA_PVC_FITTING ${family} / ${spec} in seed`);
+      return defaultDescription(row);
+    };
+    expect(find("Elbow", "HW (Heavy)")).toMatch(/^PVC Elbow .* HW \(Heavy\)$/);
+    expect(find("Elbow", "PN6 (6KG)")).toMatch(/^PVC Elbow .* PN6 \(6KG\)$/);
+    expect(find("Bend", "Fabricated 6KG")).toMatch(/^PVC Bend .* Fabricated 6KG$/);
+
+    // Four Elbow classes, four distinct lines.
+    const elbows = ["HW (Heavy)", "PN6 (6KG)", "PN4 (4KG)", "LW (Light)"].map((s) =>
+      find("Elbow", s)
+    );
+    expect(new Set(elbows).size).toBe(4);
+  });
+
+  it("prints which socket an SWR fitting is for — it used to be in the item name", () => {
+    const find = (spec: string) => {
+      const row = prices.find(
+        (p) =>
+          p.category === "SPECTRA_SWR_FITTING" && p.productFamily === "Coupler" && p.spec === spec
+      );
+      if (!row) throw new Error(`no SWR Coupler / ${spec} in seed`);
+      return defaultDescription(row);
+    };
+    expect(find("Ring Socket")).toMatch(/^SWR Coupler .* Ring Socket$/);
+    expect(find("Pasting Socket")).toMatch(/^SWR Coupler .* Pasting Socket$/);
+  });
+
+  it("no longer doubles the prefix on the PVC solvent line", () => {
+    // The item was entered as "PVC Solvent" under a category that already
+    // prefixes "PVC", so the line read "PVC PVC Solvent 50ml".
+    const line = defaultDescription(findRow("SPECTRA_PVC_FITTING", "Solvent"));
+    expect(line).toMatch(/^PVC Solvent /);
+    expect(line).not.toContain("PVC PVC");
+  });
+
+  it("keeps the moulded/fabricated marker out of the middle of a size", () => {
+    // Was '3/4(M)" (20mm)' — the source's (M)/(F) footnote glued inside the
+    // inch alias, so the quote printed the mark where the size should be.
+    for (const category of ["SPECTRA_CPVC_FITTING", "SPECTRA_UPVC_FITTING"]) {
+      for (const family of ["Long Bend", "Step Over Bend"]) {
+        const rows = prices.filter((p) => p.category === category && p.productFamily === family);
+        expect(rows.length).toBeGreaterThan(0);
+        for (const row of rows) {
+          expect(row.sizeInch).not.toMatch(/\((M|F)\)/);
+          expect(["Moulded", "Fabricated"]).toContain(row.spec);
+          expect(defaultDescription(row)).toMatch(/ (Moulded|Fabricated)$/);
+        }
+      }
+    }
+  });
+
   it("leaves a category alone when its own productFamily already names the system", () => {
     // Prepending anything here would just repeat "PP Compression Fitting" or
     // "HDPE Pipe" — these categories were never ambiguous.

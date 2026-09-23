@@ -75,7 +75,12 @@ describe("buildCatalogueDigest", () => {
     expect(digest).toContain("Coupler");
     expect(digest).toContain("Reducing Socket");
     expect(digest).toContain("Non-Return Valve");
-    expect(digest).toContain("Single Y (Ring Socket)");
+    expect(digest).toContain("Single Y");
+    // Ring vs Pasting socket used to be suffixed onto every SWR item name and
+    // so appeared in `items:`. It's a Spec now, which is where the model has to
+    // find it — a customer's "75MM PVC DOOR BEND" still has to reach both.
+    expect(digest).toMatch(/SPECTRA_SWR_FITTING[\s\S]*?spec\/class:[^\n]*Ring Socket/);
+    expect(digest).toMatch(/SPECTRA_SWR_FITTING[\s\S]*?spec\/class:[^\n]*Pasting Socket/);
   });
 
   it("states the correct unit per category so a garbage input UOM can be overridden", () => {

@@ -13,12 +13,14 @@ const coupler = prices.find(
   (p) =>
     p.category === "SPECTRA_PVC_FITTING" &&
     p.productFamily === "Coupler" &&
+    p.spec === "Moulded" &&
     p.sizeInch.includes("110mm")
 )!;
 const elbow = prices.find(
   (p) =>
     p.category === "SPECTRA_PVC_FITTING" &&
-    p.productFamily === "Elbow HW" &&
+    p.productFamily === "Elbow" &&
+    p.spec === "HW (Heavy)" &&
     p.sizeInch.includes("63mm")
 )!;
 

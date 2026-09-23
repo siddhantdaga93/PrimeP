@@ -12,8 +12,16 @@ export type DropdownField = "productFamily" | "sizeMM" | "sizeInch" | "spec" | "
 
 // Reference-only fields can include everything a dropdown can, plus odMM (which is
 // never a pickable filter — just a number carried on the matched row), and the
-// trading catalogue's std-packing columns (Packet/Box).
-export type ReferenceField = DropdownField | "odMM" | "standard" | "packet" | "box";
+// trading catalogue's std-packing columns (Packet/Box, either separately or as
+// the single "packing" field that mirrors the source sheet's own STD. PACKING
+// column — see referenceValue).
+export type ReferenceField =
+  | DropdownField
+  | "odMM"
+  | "standard"
+  | "packet"
+  | "box"
+  | "packing";
 
 // Which catalogue a category belongs to — PPF's own manufactured range, or a
 // traded/resold brand (e.g. Spectra). Purely a browsing split (BrandTabs
@@ -52,6 +60,20 @@ export type CategoryConfig = {
    * Cap") — prepending one there would just repeat it.
    */
   descriptionPrefix?: string;
+  /**
+   * Sort the Item and Class dropdowns alphabetically instead of leaving them in
+   * catalogue order. Set on every traded Spectra range: the fitting sheets are
+   * 25-30 unrelated fittings, valves and accessories where catalogue order
+   * means nothing to a rep and finding "Reducing Bush" meant reading the whole
+   * list, and the PVC pipe sheet's classes came out as Class 5, Plumbing,
+   * Class 4, Cold Water, Class 3, Non-ISI, Class 2, Class 1 — the order the
+   * columns happened to be entered in. PPF's own categories are short
+   * manufacturer ranges whose source ordering is itself meaningful
+   * (HDPE_EF_FITTING follows its price sheet's columns), so they keep it.
+   *
+   * Size is unaffected either way: it always sorts smallest to largest.
+   */
+  sortOptions?: boolean;
 };
 
 export const BRAND_OPTIONS: { key: BrandKey; label: string }[] = [
@@ -346,6 +368,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["NOS"],
     referenceFields: [],
+    sortOptions: true,
   },
   {
     category: "SPECTRA_CPVC_FITTING",
@@ -361,12 +384,20 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     // (single, e.g. 3/4"/20mm; reducing, e.g. 1"x3/4"/25x20mm; or non-pipe,
     // e.g. Solvent's 59/118/237ml) so it's stored as one descriptive SizeInch
     // string showing both inch and mm together, with SizeMM left at 0 — same
-    // pattern as MDPE_SADDLE's item-style rows. Packet/Box are reference-only
-    // (never affect pricing).
-    dropdowns: ["productFamily", "sizeInch"],
+    // pattern as MDPE_SADDLE's item-style rows. Packing is reference-only
+    // (never affects pricing).
+    //
+    // Spec carries Moulded/Fabricated, which the source marks as an "(M)"/"(F)"
+    // suffix on the size of Long Bend and Step Over Bend only (its own footnote
+    // spells the two out). That used to be glued inside the inch alias —
+    // '3/4(M)" (20mm)' — which printed on the quote with the mark in the middle
+    // of the size. Empty for every other item, which LineBuilder renders as a
+    // disabled field, same as HDPE_EF_FITTING's specless items.
+    dropdowns: ["productFamily", "spec", "sizeInch"],
     unitOptions: ["NOS"],
-    referenceFields: ["packet", "box"],
+    referenceFields: ["packing"],
     descriptionPrefix: "CPVC",
+    sortOptions: true,
   },
   {
     category: "SPECTRA_UPVC_PIPE",
@@ -381,6 +412,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["NOS"],
     referenceFields: [],
+    sortOptions: true,
   },
   {
     category: "SPECTRA_UPVC_FITTING",
@@ -393,11 +425,14 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     // FTA, MTA, Cross Tee, the Brass-insert range, Solvent, Reducer/Reducing
     // Tee/Reducing Bush, Long Bend, Step Over Bend, Ball Valve, Metal Clamp,
     // Non-Return Valve). Size stored as one descriptive SizeInch string
-    // (inch and mm together); Packet/Box reference-only.
-    dropdowns: ["productFamily", "sizeInch"],
+    // (inch and mm together); Packing reference-only. Spec carries
+    // Moulded/Fabricated for Long Bend and Step Over Bend — see
+    // SPECTRA_CPVC_FITTING, which has the same "(M)"/"(F)" marking.
+    dropdowns: ["productFamily", "spec", "sizeInch"],
     unitOptions: ["NOS"],
-    referenceFields: ["packet", "box"],
+    referenceFields: ["packing"],
     descriptionPrefix: "UPVC",
+    sortOptions: true,
   },
   {
     category: "SPECTRA_SWR_PIPE",
@@ -412,6 +447,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["NOS"],
     referenceFields: [],
+    sortOptions: true,
   },
   {
     category: "SPECTRA_SWR_FITTING",
@@ -424,13 +460,18 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     // different product ranges here (not just a joint variant of the same
     // item — e.g. Duo-Rings/Rubber Lubricant only exist for Ring Socket;
     // Nahani/P/S/Multi-Floor/Q Trap, Vent Cowl, Round Jali, Door Cap, Back
-    // Flow Valve, PVC Solvent only for Pasting Socket), so items that exist
-    // in both sheets are suffixed "(Ring Socket)"/"(Pasting Socket)" to stay
-    // unambiguous in one list; items unique to one sheet keep a plain name.
-    dropdowns: ["productFamily", "sizeInch"],
+    // Flow Valve, PVC Solvent only for Pasting Socket). Which sheet a row came
+    // from lives in Spec, as its own Socket pick — it used to be suffixed onto
+    // the item name ("Coupler (Ring Socket)"), which listed all 11 shared
+    // fittings twice and made the Item dropdown 37 entries long. Every row
+    // carries one, including the items unique to a single sheet: a rep quoting
+    // a Nahani Trap still needs "Pasting Socket" on the line, and a
+    // single-option dropdown auto-selects with nothing to pick.
+    dropdowns: ["productFamily", "spec", "sizeInch"],
     unitOptions: ["NOS"],
-    referenceFields: ["packet", "box"],
+    referenceFields: ["packing"],
     descriptionPrefix: "SWR",
+    sortOptions: true,
   },
   {
     category: "SPECTRA_PVC_PIPE",
@@ -446,6 +487,7 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["MTR"],
     referenceFields: [],
+    sortOptions: true,
   },
   {
     category: "SPECTRA_PVC_FITTING",
@@ -454,14 +496,22 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     brand: "SPECTRA",
     // Verified against the Spectra PVC Fittings + PVC Fabricated Fittings
     // price lists — same flat one-Item-dropdown structure as the other
-    // *_FITTING categories (injection-moulded and fabricated ranges share one
-    // list; fabricated items already carry their own KG-class suffix in the
-    // name, e.g. "Coupler 4KG", so no name collides with the moulded range).
-    // Size stored as one descriptive SizeInch string; Packet/Box reference-only.
-    dropdowns: ["productFamily", "sizeInch"],
+    // *_FITTING categories, plus a Class pick. The source names each table by
+    // item *and* class together — "ELBOW HW", "ELBOW PN6", "ELBOW PN4",
+    // "ELBOW LW", and separately "COUPLER 4KG"/"BEND 6KG"/... under its own
+    // PVC FABRICATED FITTINGS banner. Entered verbatim that made 41 items with
+    // Elbow appearing four times and Coupler four times, so the class moved
+    // into Spec: "HW (Heavy)"/"PN6 (6KG)"/"PN4 (4KG)"/"LW (Light)" for the
+    // pressure range, "Moulded" vs "Fabricated 4KG/6KG/10KG" for the two
+    // ranges that genuinely collide (a moulded and a fabricated Coupler exist
+    // at the same size). Both spellings print on the line — the source's own
+    // wording and the KG rating a rep quotes in.
+    // Size stored as one descriptive SizeInch string; Packing reference-only.
+    dropdowns: ["productFamily", "spec", "sizeInch"],
     unitOptions: ["NOS"],
-    referenceFields: ["packet", "box"],
+    referenceFields: ["packing"],
     descriptionPrefix: "PVC",
+    sortOptions: true,
   },
 ];
 
@@ -499,6 +549,7 @@ const REFERENCE_LABELS: Record<ReferenceField, string> = {
   standard: "Standard",
   packet: "Packet",
   box: "Box",
+  packing: "Packing",
 };
 
 // A few categories repurpose a generic field for something more specific.
@@ -521,6 +572,17 @@ export function referenceValue(row: PriceRow, field: ReferenceField): string {
       return row.sizeMM > 0 ? `${row.sizeMM}mm` : "";
     case "odMM":
       return row.odMM ? `${row.odMM}mm` : "";
+    // One field for what the source sheets print as a single STD. PACKING
+    // column, rather than the two chips ("Packet: 4x4", "Box: 16") it used to
+    // be — Box is a piece count, not a number of boxes, and reading the pair
+    // side by side is what makes that obvious: "4x4 / 16 per box".
+    case "packing": {
+      const packet = row.packet?.trim() ?? "";
+      const box = row.box?.trim() ?? "";
+      if (packet && box) return `${packet} / ${box} per box`;
+      if (box) return `${box} per box`;
+      return packet;
+    }
     default:
       return row[field] ?? "";
   }

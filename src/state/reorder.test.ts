@@ -7,14 +7,28 @@ import { makeInitialState, quoteReducer } from "./quoteReducer";
 
 const { prices, config } = loadSeed();
 
+// Coupler exists in both the moulded and the fabricated range at overlapping
+// sizes, so the spec has to be pinned or these pick whichever row comes first.
 const coupler63 = prices.find(
-  (p) => p.category === "SPECTRA_PVC_FITTING" && p.productFamily === "Coupler" && p.sizeInch.includes("63mm")
+  (p) =>
+    p.category === "SPECTRA_PVC_FITTING" &&
+    p.productFamily === "Coupler" &&
+    p.spec === "Moulded" &&
+    p.sizeInch.includes("63mm")
 )!;
 const coupler20 = prices.find(
-  (p) => p.category === "SPECTRA_PVC_FITTING" && p.productFamily === "Coupler" && p.sizeInch.includes("20mm")
+  (p) =>
+    p.category === "SPECTRA_PVC_FITTING" &&
+    p.productFamily === "Coupler" &&
+    p.spec === "Moulded" &&
+    p.sizeInch.includes("20mm")
 )!;
 const elbowHW = prices.find(
-  (p) => p.category === "SPECTRA_PVC_FITTING" && p.productFamily === "Elbow HW" && p.sizeInch.includes("32mm")
+  (p) =>
+    p.category === "SPECTRA_PVC_FITTING" &&
+    p.productFamily === "Elbow" &&
+    p.spec === "HW (Heavy)" &&
+    p.sizeInch.includes("32mm")
 )!;
 // A different category entirely — under the old model this got its own section.
 const hdpe = prices.find((p) => p.category === "HDPE" && p.productFamily === "HDPE Pipe PE100")!;

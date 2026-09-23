@@ -58,6 +58,15 @@ const FIELD_LABEL_OVERRIDES: Record<string, string> = {
   "SPECTRA_UPVC_FITTING:productFamily": "Item",
   "SPECTRA_SWR_FITTING:productFamily": "Item",
   "SPECTRA_PVC_FITTING:productFamily": "Item",
+  // Each Spectra fitting range splits its items on something different, and
+  // the generic "Spec / class" fits none of them well enough for a rep
+  // skimming the row: PVC is a pressure class, SWR is which of the two sheets
+  // (and therefore which pipe) the fitting belongs to, CPVC/UPVC is whether
+  // it's moulded or fabricated.
+  "SPECTRA_PVC_FITTING:spec": "Class",
+  "SPECTRA_SWR_FITTING:spec": "Socket",
+  "SPECTRA_CPVC_FITTING:spec": "Type",
+  "SPECTRA_UPVC_FITTING:spec": "Type",
   "PPR:joint": "Colour",
   "PPR_FITTING:joint": "Colour",
   "HDPE_PLB:sizeMM": "OD",
@@ -118,6 +127,7 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
 
   const config = category ? getCategoryConfig(category) : undefined;
   const dropdowns = useMemo(() => config?.dropdowns ?? [], [config]);
+  const sortOptions = config?.sortOptions ?? false;
 
   // Grouped under an <optgroup> per product-line/material family (see
   // CategoryConfig.group) rather than one flat list — with ~19 PPF categories
@@ -166,7 +176,11 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
     let filtered = prices.filter((p) => p.category === category);
     for (const field of dropdowns) {
       let opts = distinct(filtered.map((p) => fieldValue(p, field)));
-      if (field === "sizeMM") {
+      if ((field === "productFamily" || field === "spec") && sortOptions) {
+        // Catalogue order, on a traded sheet, is the order the columns happened
+        // to be entered in — see CategoryConfig.sortOptions.
+        opts = opts.sort((a, b) => a.localeCompare(b));
+      } else if (field === "sizeMM") {
         opts = opts.sort((a, b) => Number(a) - Number(b));
       } else if (field === "sizeInch") {
         // sizeMM already sorts numerically (above); sizeInch never did, so a
@@ -185,7 +199,7 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
       if (val !== undefined) filtered = filtered.filter((p) => fieldValue(p, field) === val);
     }
     return results;
-  }, [prices, category, dropdowns, selections]);
+  }, [prices, category, dropdowns, selections, sortOptions]);
 
   // Once every dropdown has a value, this narrows to exactly one price row.
   const matched = useMemo(() => {
