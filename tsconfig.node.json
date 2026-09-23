@@ -1,6 +1,9 @@
 {
   "compilerOptions": {
     "composite": true,
+    // Type-check only: a compiled vite.config.js beside the .ts is what Vite
+    // loads first, and a stale one silently ignored every config change.
+    "emitDeclarationOnly": true,
     "skipLibCheck": true,
     "module": "ESNext",
     "moduleResolution": "bundler",

@@ -25,39 +25,51 @@ export default function DiscountPanel({ lines, discountByCategory, onCategoryDis
         </div>
       ) : (
         <>
-          {rows.map((row) => {
-            const set = discountByCategory[row.key];
-            const own =
-              set === undefined
-                ? 0
-                : lines.filter(
-                    (l) => l.category === row.key && (l.discountPct !== set || l.markupPct > 0)
-                  ).length;
-            return (
-              <div className="disc-row" key={row.key}>
-                <span className="label">
-                  {row.label}
-                  <span className="disc-count">
-                    {row.count} {row.count === 1 ? "line" : "lines"}
-                    {own > 0 && ` · ${own} changed on the line`}
-                  </span>
-                </span>
-                <label className="cat-disc-field">
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    // A 0% discount reads as blank, same as one never set.
-                    value={set || ""}
-                    placeholder="0"
-                    onChange={(e) => onCategoryDiscount(row.key, Number(e.target.value))}
-                    aria-label={`${row.label} discount %`}
-                  />
-                  <span className="cat-disc-suffix">%</span>
-                </label>
-              </div>
-            );
-          })}
+          {/* Same table, cells and inputs as Line items, so the two read as one
+              design. */}
+          <table className="lines-table disc-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th className="num">Disc %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const set = discountByCategory[row.key];
+                const own =
+                  set === undefined
+                    ? 0
+                    : lines.filter(
+                        (l) => l.category === row.key && (l.discountPct !== set || l.markupPct > 0)
+                      ).length;
+                return (
+                  <tr key={row.key}>
+                    <td>
+                      {row.label}{" "}
+                      <span className="disc-count">
+                        ({row.count} {row.count === 1 ? "item" : "items"})
+                      </span>
+                      {own > 0 && <div className="disc-own">{own} changed on the line</div>}
+                    </td>
+                    <td className="num">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        className="disc"
+                        // A 0% discount reads as blank, same as one never set.
+                        value={set || ""}
+                        placeholder="0"
+                        onChange={(e) => onCategoryDiscount(row.key, Number(e.target.value))}
+                        aria-label={`${row.label} discount %`}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
           <p className="disc-help">Applies to all lines in a category. A line&apos;s own Disc % overrides it.</p>
         </>
       )}

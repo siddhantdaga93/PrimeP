@@ -1932,75 +1932,34 @@ button.block {
 
 /* ---------------- Discount by category ---------------- */
 
-.disc-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+/* A .lines-table; only the outer cells lose their side padding so the
+   table lines up with the card's title and note. */
+.disc-table th:first-child,
+.disc-table td:first-child {
+  padding-left: 0;
 }
-.disc-row:first-of-type {
-  padding-top: 0;
+.disc-table th:last-child,
+.disc-table td:last-child {
+  padding-right: 0;
+  width: 1%;
 }
-.disc-row:last-of-type {
+.disc-table tbody tr:last-child td {
   border-bottom: none;
 }
-.disc-row .label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
 .disc-count {
-  font-size: 11.5px;
-  font-weight: 500;
   color: var(--muted);
 }
-/* A number box with the % inside it, the size of the app's other inputs. */
-.cat-disc-field {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  width: 84px;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: #fff;
-  cursor: text;
-}
-.cat-disc-field:focus-within {
-  outline: 2px solid var(--accent-blue);
-  outline-offset: -1px;
-}
-.cat-disc-field input {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-  border: none;
-  outline: none;
-  padding: 0;
-  background: transparent;
-  text-align: right;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.cat-disc-field input:focus {
-  outline: none;
-}
-.cat-disc-suffix {
-  margin-left: 4px;
-  font-size: 12.5px;
+.disc-own {
+  font-size: 11px;
   color: var(--muted);
+  margin-top: 1px;
 }
 .disc-help {
   font-size: 11.5px;
   color: var(--muted);
-  margin: 12px 0 0;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
 
 /* ---------------- Totals ---------------- */

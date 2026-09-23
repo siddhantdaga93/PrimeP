@@ -200,8 +200,17 @@ export default function AddCustomerModal({ rep, existing, directoryStatus, onAdd
                 />
               </label>
 
-              {/* Pincode first: typing it fills City and State. */}
+              {/* Same order as the editor's Customer card; typing the pincode
+                  fills City and State. */}
               <div className="grid3" style={{ gridColumn: "1 / -1" }}>
+                <label className="field">
+                  <span className="cap">City</span>
+                  <input value={draft.city} onChange={typed("city", "upper", draft.city, set("city"))} />
+                </label>
+                <label className="field">
+                  <span className="cap">State</span>
+                  <input value={draft.state} onChange={typed("state", "upper", draft.state, set("state"))} />
+                </label>
                 <label className="field">
                   <span className="cap">Pincode</span>
                   <input
@@ -212,14 +221,6 @@ export default function AddCustomerModal({ rep, existing, directoryStatus, onAdd
                     className={problems.pincode ? "invalid" : ""}
                   />
                   {problem("pincode")}
-                </label>
-                <label className="field">
-                  <span className="cap">City</span>
-                  <input value={draft.city} onChange={typed("city", "upper", draft.city, set("city"))} />
-                </label>
-                <label className="field">
-                  <span className="cap">State</span>
-                  <input value={draft.state} onChange={typed("state", "upper", draft.state, set("state"))} />
                 </label>
               </div>
               <label className="field">
