@@ -14,9 +14,9 @@
 -- are and never recomputes them.
 --
 -- Existing quotes are backfilled with the figures they were issued with,
--- using the rounding that was live when each was last saved: nearest
--- (round) before the 17 Sep change went in at 16:41:14 UTC, up (ceil)
--- after. Checked beforehand against the original code for every line of
+-- using the rounding they were saved with: nearest (round) before the 17 Sep
+-- change went in at 16:41:14 UTC, up (ceil) after — see backfill_rule.
+-- Checked beforehand against the original code for every line of
 -- every quote (684 lines, 54 quotes, no difference), and checked again
 -- below: if any quote's rebuilt totals differ from the sub_total and
 -- grand_total it was saved with, the whole migration is rolled back.
@@ -49,20 +49,71 @@ alter table public.quotes
   add column round_off numeric,
   add column letterhead jsonb;
 
--- Lines: Disc. Price = list x length factor x (1 - discount) x (1 + markup),
--- to a whole rupee; Amount = Disc. Price x qty. Length factor: a LENGTH line
--- priced per 6m length or per metre is 6 metres; everything else is 1.
-with priced as (
-  select l.id,
+-- Which rounding each quote was saved with. updated_at alone can't say: a
+-- status change (Past quotes) also moves it, without re-pricing anything —
+-- PPF/426 and PPF/427, issued at 13:04 IST on 17 Sep under "nearest", had
+-- their status changed on 23 Sep. So each quote gets whichever rule rebuilds
+-- the sub total and grand total it was saved with, the rule live at its
+-- updated_at winning a tie. A quote neither rule rebuilds fails the safety
+-- check below and rolls the migration back.
+create temp table backfill_rule on commit drop as
+with raw as (
+  select l.quote_id,
          l.qty,
-         (q.updated_at < timestamptz '2026-09-17 16:41:14+00') as nearest,
          l.list_price
            * case when l.unit = 'LENGTH' and l.price_unit_basis in ('PER_LENGTH_6M', 'PER_METER')
                   then 6 else 1 end
            * (1 - l.discount_pct / 100)
            * (1 + l.markup_pct / 100) as raw
   from public.quote_lines l
-  join public.quotes q on q.id = l.quote_id
+), subs as (
+  select q.id,
+         q.updated_at < timestamptz '2026-09-17 16:41:14+00' as by_time,
+         q.sub_total,
+         q.grand_total,
+         q.additional_discount_pct as pct,
+         coalesce((select sum(round(r.raw) * r.qty) from raw r where r.quote_id = q.id), 0) as sub_n,
+         coalesce((select sum(ceil(r.raw) * r.qty) from raw r where r.quote_id = q.id), 0) as sub_u
+  from public.quotes q
+), ad as (
+  select s.*,
+         round(sub_n * (1 - pct / 100), 2) as ad_n,
+         round(ceil(sub_u * (1 - pct / 100) * 100) / 100, 2) as ad_u
+  from subs s
+), gst as (
+  select a.*,
+         round(ad_n * 0.09, 2) as gst_n,
+         round(ceil(ad_u * 0.09 * 100) / 100, 2) as gst_u
+  from ad a
+), fit as (
+  select id, by_time,
+         sub_n = sub_total and round(ad_n + gst_n + gst_n) = grand_total as fits_n,
+         sub_u = sub_total and ceil(ad_u + gst_u + gst_u) = grand_total as fits_u
+  from gst
+)
+select id,
+       case when by_time and fits_n then true
+            when not by_time and fits_u then false
+            when fits_n then true
+            when fits_u then false
+            else by_time
+       end as nearest
+from fit;
+
+-- Lines: Disc. Price = list x length factor x (1 - discount) x (1 + markup),
+-- to a whole rupee; Amount = Disc. Price x qty. Length factor: a LENGTH line
+-- priced per 6m length or per metre is 6 metres; everything else is 1.
+with priced as (
+  select l.id,
+         l.qty,
+         br.nearest,
+         l.list_price
+           * case when l.unit = 'LENGTH' and l.price_unit_basis in ('PER_LENGTH_6M', 'PER_METER')
+                  then 6 else 1 end
+           * (1 - l.discount_pct / 100)
+           * (1 + l.markup_pct / 100) as raw
+  from public.quote_lines l
+  join backfill_rule br on br.id = l.quote_id
 )
 update public.quote_lines l
 set disc_price = case when p.nearest then round(p.raw) else ceil(p.raw) end,
@@ -74,10 +125,11 @@ where p.id = l.id;
 -- additional discount, 9% + 9% GST on that, then to a whole rupee.
 with t1 as (
   select q.id,
-         (q.updated_at < timestamptz '2026-09-17 16:41:14+00') as nearest,
+         br.nearest,
          coalesce((select sum(l.amount) from public.quote_lines l where l.quote_id = q.id), 0) as sub,
          q.additional_discount_pct as pct
   from public.quotes q
+  join backfill_rule br on br.id = q.id
 ), t2 as (
   select id, nearest, sub,
          case when nearest then round(sub * (1 - pct / 100), 2)
