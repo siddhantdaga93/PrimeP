@@ -1229,13 +1229,6 @@ export default function App() {
         </div>
 
         <div className="preview-notes no-print">
-          {screen === "review" && saveState !== "error" && saveState !== "conflict" && (
-            <div className="banner info">
-              <strong>This is exactly what the customer will receive.</strong> Check it, then
-              press Generate quotation to save it to Past quotes. To change anything, go back
-              to edit.
-            </div>
-          )}
           {screen === "review" && saveState === "error" && (
             <div className="banner error">
               <strong>Not saved — nothing has been generated yet.</strong> {saveError}{" "}
@@ -1272,6 +1265,14 @@ export default function App() {
             signatoryName={signatoryName}
             quoteNumber={shownNumber}
             notes={state.notes}
+            // Last-minute fixes to a line (description, qty, a custom line's
+            // unit) on Review only — never on a quote already generated or
+            // opened from Past quotes, and not while it's being saved.
+            onUpdateLine={
+              screen === "review" && saveState !== "saving"
+                ? (id, patch) => dispatch({ type: "UPDATE_LINE", id, patch })
+                : undefined
+            }
           />
         </div>
       </div>

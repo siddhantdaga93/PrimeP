@@ -5,7 +5,9 @@ import type { Customer } from "../state/quoteReducer";
 import type { Totals } from "../lib/pricing";
 import { money, rupees } from "../lib/format";
 import type { CompanyInfo } from "../lib/companies";
+import { UNIT_OPTION_LABEL, UNIT_ORDER } from "../lib/units";
 import { printedQuoteNumber } from "../lib/revision";
+import NumberField from "./NumberField";
 
 export type ResolvedTerms = {
   gst: string;
@@ -32,6 +34,13 @@ type Props = {
   quoteNumber: string;
   /** Free-text note printed below the item table. Blank prints nothing. */
   notes?: string;
+  /**
+   * Lets the preview double as a light editor — fix a description, qty or a
+   * custom line's unit without leaving the print view. The controls are
+   * screen-only: every editable cell also carries its value as plain text,
+   * and only that prints (.q-screen-only / .q-print-only in index.css).
+   */
+  onUpdateLine?: (id: string, patch: Partial<LineItem>) => void;
 };
 
 const NUM_COLS = 6;
@@ -66,6 +75,7 @@ export default function QuotationPrint({
   signatoryName,
   quoteNumber,
   notes,
+  onUpdateLine,
 }: Props) {
   const info = letterhead;
 
@@ -206,7 +216,12 @@ export default function QuotationPrint({
             <td colSpan={NUM_COLS}></td>
           </tr>
           {lines.map((row, i) => (
-            <ItemRow key={row.id} row={row} slNo={i + 1} />
+            <ItemRow
+              key={row.id}
+              row={row}
+              slNo={i + 1}
+              onUpdateLine={onUpdateLine}
+            />
           ))}
 
           <tr className="spacer-row">
@@ -310,17 +325,80 @@ export default function QuotationPrint({
   );
 }
 
-// Plain text in every cell, on screen and on paper alike. This view used to
-// double as a light editor, and its form controls printed however each
-// browser drew them — a custom line's list price in the Disc. Price column, a
-// unit dropdown hanging off-centre. Changes are made in the editor now.
-function ItemRow({ row, slNo }: { row: LineItem; slNo: number }) {
+function ItemRow({
+  row,
+  slNo,
+  onUpdateLine,
+}: {
+  row: LineItem;
+  slNo: number;
+  onUpdateLine?: (id: string, patch: Partial<LineItem>) => void;
+}) {
+  const editable = Boolean(onUpdateLine);
+  // Disc. Price is shown as-is, never as an input: the one input it used to
+  // have (custom lines) edited the *list* price, so a custom line with a
+  // discount or markup showed — and printed — the undiscounted list price
+  // while its Amount was the discounted one. List price is set in the
+  // editor's line table.
   return (
     <tr>
       <td className="c">{slNo}</td>
-      <td className="desc-cell">{row.description}</td>
-      <td className="c">{row.qty}</td>
-      <td className="c">{row.unitLabel}</td>
+      <td className="desc-cell">
+        {editable ? (
+          <>
+            {/* A single-line <input> would clip a long description; a
+                <textarea> can wrap. Most descriptions are well under the
+                threshold and render as a single row. */}
+            <textarea
+              className="q-edit q-edit-desc q-screen-only"
+              rows={row.description.length > 62 ? 2 : 1}
+              value={row.description}
+              onChange={(e) => onUpdateLine!(row.id, { description: e.target.value })}
+            />
+            <span className="q-print-only">{row.description}</span>
+          </>
+        ) : (
+          row.description
+        )}
+      </td>
+      <td className="c">
+        {editable ? (
+          <>
+            <NumberField
+              min={1}
+              step={1}
+              className="q-edit q-edit-num q-screen-only"
+              value={row.qty}
+              onCommit={(qty) => onUpdateLine!(row.id, { qty })}
+            />
+            <span className="q-print-only">{row.qty}</span>
+          </>
+        ) : (
+          row.qty
+        )}
+      </td>
+      <td className="c">
+        {editable && row.isCustom ? (
+          <>
+            <select
+              className="q-edit q-edit-unit q-screen-only"
+              value={row.unit}
+              onChange={(e) =>
+                onUpdateLine!(row.id, { unit: e.target.value as LineItem["unit"] })
+              }
+            >
+              {UNIT_ORDER.map((u) => (
+                <option key={u} value={u}>
+                  {UNIT_OPTION_LABEL[u]}
+                </option>
+              ))}
+            </select>
+            <span className="q-print-only">{row.unitLabel}</span>
+          </>
+        ) : (
+          row.unitLabel
+        )}
+      </td>
       <td className="r">{money(row.discPrice)}</td>
       <td className="r">{money(row.amount)}</td>
     </tr>

@@ -25,8 +25,9 @@ export default function AppHeader({ children, lead, account }: Props) {
     <header className="app-header no-print">
       <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
       <span className="sub">Quotation Generator</span>
-      {lead}
-      <span className="spacer" style={{ flex: 1 }} />
+      {/* The lead (the 1-2-3 steps) sits centred in the room between the
+          title and the buttons; without one, that room is just a spacer. */}
+      <div className="app-header-lead">{lead}</div>
       {children}
       {account && (
         <AccountMenu

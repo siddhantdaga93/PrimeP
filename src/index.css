@@ -67,6 +67,12 @@ body {
   width: auto;
   display: block;
 }
+.app-header-lead {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
 .app-header .sub {
   color: var(--muted);
   font-size: 14px;
@@ -2063,6 +2069,59 @@ button.block {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* Editable preview — same font/size as the printed cell so nothing reflows when
+   toggling; @media print below strips these back to plain text either way. */
+.q-edit {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+.q-edit:hover,
+.q-edit:focus {
+  background: #fff8d6;
+  outline: 1px dashed var(--border-strong);
+}
+.q-edit-desc {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+  line-height: inherit;
+  /* The global `textarea { min-height: 54px }` (sized for the Enquiry/Notes
+     boxes) was winning here since this rule never overrode it, forcing every
+     item row — even a one-word description — to that same tall height
+     regardless of its `rows` count. */
+  min-height: 0;
+}
+.q-edit-num {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.q-items td.r .q-edit-num {
+  text-align: right;
+}
+/* The custom-line unit picker: centred like every other UNIT cell, with no
+   dropdown arrow pushing the text off-centre. */
+.q-edit-unit {
+  text-align: center;
+  text-align-last: center;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+/* The editable preview renders each editable cell twice — the control, and
+   the same value as plain text. Only the control shows on screen; only the
+   text prints (see @media print). A form control prints however that
+   browser/OS draws it, which is how a custom line once printed its list price
+   and a left-hanging unit dropdown on a rep's Windows PC. Plain text prints
+   the same everywhere. */
+.q-print-only {
+  display: none;
+}
 .q-totals td {
   font-weight: bold;
   text-align: right;
@@ -2177,6 +2236,14 @@ td.q-note-cell {
   }
   .no-print {
     display: none !important;
+  }
+  /* The printed page never contains a form control — only the plain-text
+     copy each editable cell carries alongside it (QuotationPrint.tsx). */
+  .q-screen-only {
+    display: none !important;
+  }
+  .q-print-only {
+    display: inline !important;
   }
   body {
     background: #fff;
