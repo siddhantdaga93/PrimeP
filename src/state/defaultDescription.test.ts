@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { loadSeed } from "../data/sheet";
 import { defaultDescription, withPrefix } from "./quoteReducer";
 import type { PriceRow } from "../data/types";
-import { firstSizeNumber } from "../lib/resolve";
+import { compareSizesInOrder } from "../lib/resolve";
 
 const { prices } = loadSeed();
 
@@ -170,19 +170,18 @@ describe("defaultDescription — never says a word twice", () => {
     expect(g.listPricePerUnit).toBe(180);
   });
 
-  it("PPR Reducing Fitting sizes sort by the base pipe, not the outlet", () => {
-    // firstSizeNumber (resolve.ts) — the same sort every sizeInch dropdown
-    // uses now (LineBuilder.tsx), not just this category.
+  it("PPR Reducing Fitting sizes sort by the base pipe, then the outlet", () => {
+    // compareSizesInOrder (resolve.ts) — the same sort every sizeInch
+    // dropdown uses now (LineBuilder.tsx), not just this category.
     const socket = prices
       .filter((p) => p.category === "PPR_REDUCING" && p.productFamily === "Reducing Socket")
       .map((p) => p.sizeInch)
-      .sort((a, b) => firstSizeNumber(a) - firstSizeNumber(b));
-    // Ascending by the number before "x" throughout — 25 before 32 before 40
-    // ... before 200, never grouped by the smaller outlet number instead.
-    const bases = socket.map((s) => firstSizeNumber(s));
-    const sorted = [...bases].sort((a, b) => a - b);
-    expect(bases).toEqual(sorted);
-    expect(socket[0]).toBe("25 x 20mm");
+      .sort(compareSizesInOrder);
+    // Ascending by the pipe size throughout — 25 before 32 before 40 ...
+    // before 200 — and within one pipe size, ascending by outlet too (20
+    // before 25 before 32), never left in whatever order the catalogue
+    // happened to list a tie in.
+    expect(socket.slice(0, 6)).toEqual(["25 x 20mm", "32 x 20mm", "32 x 25mm", "40 x 20mm", "40 x 25mm", "40 x 32mm"]);
     expect(socket[socket.length - 1]).toBe("200 x 160mm");
   });
 

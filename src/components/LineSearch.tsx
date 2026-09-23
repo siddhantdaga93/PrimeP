@@ -126,10 +126,10 @@ export default function LineSearch({ options, filters, onChange }: Props) {
         )}
         {/* Signals there's a dropdown here, same as any other select on the
             page — without it this read as a plain search box, and reps didn't
-            realise clicking it opened a category picker. */}
-        <span className={"line-search-caret" + (open ? " is-open" : "")} aria-hidden="true">
-          ▾
-        </span>
+            realise clicking it opened a category picker. Same chevron
+            .filter-chip uses (a CSS border, not a text glyph, which rendered
+            too small and blurry at this size to read as an arrow at all). */}
+        <span className={"line-search-caret" + (open ? " is-open" : "")} aria-hidden="true" />
       </div>
 
       {open && options.length > 0 && (

@@ -13,7 +13,7 @@ import {
 } from "../data/categoryConfig";
 import { netBasic, coerceQty } from "../lib/pricing";
 import { money } from "../lib/format";
-import { firstSizeNumber } from "../lib/resolve";
+import { compareSizesInOrder } from "../lib/resolve";
 
 type Props = {
   prices: PriceRow[];
@@ -184,22 +184,23 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
       } else if (field === "sizeMM") {
         opts = opts.sort((a, b) => Number(a) - Number(b));
       } else if (field === "sizeInch") {
-        // Every sizeInch dropdown sorts by the size AS WRITTEN, left to right
-        // — always ascending, always by the first (and for a plain size, only)
-        // number. A single size ('1-1/4"') just reads its own value. A compound
-        // "BASE x OUTLET" size (PPR Reducing Fitting's "75 x 20mm", PPR Weld
-        // Saddle's "63mm x 1/2\"", PP Compression Fitting's "20mm x 1/2\"" —
-        // every one of them bigger-pipe-first) reads the pipe size, the number
-        // a rep is actually starting from. The previous rule (sizeNumbers()[0],
-        // the SMALLEST number anywhere in the string) happened to be identical
-        // for a plain size, but for a compound one it silently picked the
-        // smaller half of the pair instead — grouping every fitting by outlet
-        // size, so a 75mm and a 110mm reducer only ever sat together by
-        // coincidence of sharing a 20mm outlet, and a not-yet-split combined
-        // size ("75 x 20/25/32mm") read as fraction 20/25 = 0.8 and jumped to
-        // the very top of the list. firstSizeNumber() (resolve.ts) never
-        // reorders — it is the fix for both.
-        opts = opts.sort((a, b) => firstSizeNumber(a) - firstSizeNumber(b));
+        // Every sizeInch dropdown sorts by the size AS WRITTEN, left to right,
+        // number by number — always ascending. A single size ('1-1/4"') just
+        // reads its own value. A compound "BASE x OUTLET" size (PPR Reducing
+        // Fitting's "75 x 20mm", PPR Weld Saddle's "63mm x 1/2\"", PP
+        // Compression Fitting's "20mm x 1/2\"" — every one of them
+        // bigger-pipe-first) reads the pipe size first, the number a rep is
+        // actually starting from, then the outlet size as the tiebreaker
+        // ("40 x 20mm" before "40 x 25mm"). The previous rule
+        // (sizeNumbers()[0], the SMALLEST number anywhere in the string)
+        // happened to agree for a plain size, but for a compound one it
+        // silently picked the smaller half of the pair instead — grouping
+        // every fitting by outlet size, so a 75mm and a 110mm reducer only
+        // ever sat together by coincidence of sharing a 20mm outlet, and a
+        // not-yet-split combined size ("75 x 20/25/32mm") read as fraction
+        // 20/25 = 0.8 and jumped to the very top of the list.
+        // compareSizesInOrder() (resolve.ts) never reorders — it's the fix.
+        opts = opts.sort(compareSizesInOrder);
       }
       results.push({ field, options: opts, rows: filtered });
       const val = selections[field];

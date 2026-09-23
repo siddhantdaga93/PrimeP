@@ -3,7 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { loadSeed } from "../data/sheet";
 import { CATEGORY_CONFIGS } from "../data/categoryConfig";
-import { resolveLine, resolveRequest, summarise, norm, sizeNumbers, firstSizeNumber } from "./resolve";
+import { resolveLine, resolveRequest, summarise, norm, sizeNumbers, firstSizeNumber, compareSizesInOrder } from "./resolve";
 import type { ParsedLine } from "./parseTypes";
 
 const { prices } = loadSeed();
@@ -34,6 +34,26 @@ describe("normalisation helpers", () => {
     // A genuine leading fraction (a different category's convention) still
     // resolves to its decimal value.
     expect(firstSizeNumber('1-1/4" x 32mm')).toBe(1.25);
+  });
+
+  it("compareSizesInOrder breaks a tie on the first number by the next one", () => {
+    // The bug a first-number-only sort left behind: two sizes that share a
+    // base pipe size need their outlet size compared too, or they're left in
+    // whichever order the catalogue happened to list them.
+    const sizes = ["50 x 40mm", "40 x 25mm", "40 x 20mm", "32 x 20mm", "40 x 32mm"];
+    expect([...sizes].sort(compareSizesInOrder)).toEqual([
+      "32 x 20mm",
+      "40 x 20mm",
+      "40 x 25mm",
+      "40 x 32mm",
+      "50 x 40mm",
+    ]);
+  });
+
+  it("compareSizesInOrder treats a shorter size as smaller when it's a prefix", () => {
+    expect(compareSizesInOrder("40mm", "40 x 20mm")).toBeLessThan(0);
+    expect(compareSizesInOrder("40 x 20mm", "40mm")).toBeGreaterThan(0);
+    expect(compareSizesInOrder("40mm", "40mm")).toBe(0);
   });
 
   it("every category's Size dropdown can be sorted ascending with no crash or NaN", () => {

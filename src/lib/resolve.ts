@@ -79,29 +79,66 @@ export function sizeNumbers(value: string): number[] {
 }
 
 /**
- * The first number as it's actually written, left to right — unlike
- * sizeNumbers() above, never re-ordered to the smallest. For a "BASE x
- * REDUCED" compound size (PPR Reducing Fitting's own convention: "75 x
- * 20mm" is always the bigger pipe reduced down to the smaller outlet, never
- * the other way round), sizeNumbers()[0] silently picks the *smaller*
+ * Every number in a size string, in the order it's actually written — unlike
+ * sizeNumbers() above, never re-ordered to put the smallest first. For a
+ * "BASE x REDUCED" compound size (PPR Reducing Fitting's own convention:
+ * "75 x 20mm" is always the bigger pipe reduced down to the smaller outlet,
+ * never the other way round), sizeNumbers()[0] silently picks the *smaller*
  * number — sorting the whole category by outlet size instead of pipe size,
  * so a 75mm and a 110mm reducer land next to each other only by coincidence
- * of sharing a 20mm outlet. This is the size a rep actually starts from.
- * A slash-joined compound ("20/25/32mm", from a row not yet split into one
- * size each) resolves as a fraction under sizeNumbers()'s rules — never
- * meaningful here — so that whole leading run is skipped in favour of the
- * real first size instead.
+ * of sharing a 20mm outlet. This is the size a rep actually starts from,
+ * and — the reason every number is returned rather than just the first —
+ * "40 x 25mm" and "40 x 20mm" need their SECOND number compared too, or a
+ * sort using only the first would leave them in whatever order the
+ * catalogue happened to list them, tied on 40. A slash-joined compound
+ * ("20/25/32mm", from a row not yet split into one size each) resolves as a
+ * fraction under sizeNumbers()'s rules — never meaningful here — so that
+ * whole leading run is skipped in favour of the real sizes instead.
  */
-export function firstSizeNumber(value: string): number {
+export function sizeNumbersInOrder(value: string): number[] {
   const s = value.toLowerCase().replace(/[""''"]/g, "");
-  const mixedFraction = s.match(/^\s*(\d+)[\s-](\d+)\/(\d+)/);
-  if (mixedFraction) return Number(mixedFraction[1]) + Number(mixedFraction[2]) / Number(mixedFraction[3]);
-  const bareFraction = s.match(/^\s*(\d+)\/(\d+)(?!\d)/);
-  if (bareFraction && Number(bareFraction[1]) < Number(bareFraction[2])) {
-    return Number(bareFraction[1]) / Number(bareFraction[2]);
+  const nums: number[] = [];
+  let rest = s;
+  while (rest.length > 0) {
+    const mixedFraction = rest.match(/^(\d+)[\s-](\d+)\/(\d+)/);
+    if (mixedFraction) {
+      nums.push(Number(mixedFraction[1]) + Number(mixedFraction[2]) / Number(mixedFraction[3]));
+      rest = rest.slice(mixedFraction[0].length);
+      continue;
+    }
+    const bareFraction = rest.match(/^(\d+)\/(\d+)(?!\d)/);
+    if (bareFraction && Number(bareFraction[1]) < Number(bareFraction[2])) {
+      nums.push(Number(bareFraction[1]) / Number(bareFraction[2]));
+      rest = rest.slice(bareFraction[0].length);
+      continue;
+    }
+    const plain = rest.match(/\d+(?:\.\d+)?/);
+    if (!plain || plain.index === undefined) break;
+    nums.push(Number(plain[0]));
+    rest = rest.slice(plain.index + plain[0].length);
   }
-  const plain = s.match(/\d+(?:\.\d+)?/);
-  return plain ? Number(plain[0]) : 0;
+  return nums;
+}
+
+/** The first number as it's actually written — see sizeNumbersInOrder(). */
+export function firstSizeNumber(value: string): number {
+  return sizeNumbersInOrder(value)[0] ?? 0;
+}
+
+/**
+ * Compares two size strings by every number in reading order — "40 x 20mm"
+ * before "40 x 25mm" before "50 x 20mm" — not just the first. Use for
+ * Array.prototype.sort.
+ */
+export function compareSizesInOrder(a: string, b: string): number {
+  const na = sizeNumbersInOrder(a);
+  const nb = sizeNumbersInOrder(b);
+  const len = Math.max(na.length, nb.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (na[i] ?? 0) - (nb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
 }
 
 function sameNumbers(a: number[], b: number[]): boolean {
