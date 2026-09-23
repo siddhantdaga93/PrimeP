@@ -169,6 +169,40 @@ describe("defaultDescription — never says a word twice", () => {
     expect(g.listPricePerUnit).toBe(180);
   });
 
+  it("PPR Reducing Fitting never offers a combined size — each outlet is its own row", () => {
+    // The source list prices "75 x 20/25/32mm" as one row/one price for three
+    // different reducers; a rep could only ever pick the combined string, so
+    // the customer never learned which of the three they'd actually get.
+    const reducing = prices.filter((p) => p.category === "PPR_REDUCING");
+    const combined = reducing.filter((p) => /\d+(?:\/\d+)+mm/.test(p.sizeInch));
+    expect(combined).toEqual([]);
+
+    const socket75 = reducing.filter(
+      (p) =>
+        p.productFamily === "Reducing Socket" &&
+        ["75 x 20mm", "75 x 25mm", "75 x 32mm"].includes(p.sizeInch)
+    );
+    expect(socket75.map((p) => p.sizeInch).sort()).toEqual([
+      "75 x 20mm",
+      "75 x 25mm",
+      "75 x 32mm",
+    ]);
+    expect(socket75.every((p) => p.listPricePerUnit === 280)).toBe(true);
+
+    const tee90 = reducing.filter(
+      (p) =>
+        p.productFamily === "Reducing Tee" &&
+        ["90 x 40mm", "90 x 50mm", "90 x 63mm", "90 x 75mm"].includes(p.sizeInch)
+    );
+    expect(tee90.map((p) => p.sizeInch).sort()).toEqual([
+      "90 x 40mm",
+      "90 x 50mm",
+      "90 x 63mm",
+      "90 x 75mm",
+    ]);
+    expect(tee90.every((p) => p.listPricePerUnit === 1750)).toBe(true);
+  });
+
   it("no catalogue row repeats any word, and none has stray spacing or empty brackets", () => {
     // Every row, not a sample — the duplicate above hid in 32 of 2,103 rows.
     // A word ≥2 letters appearing twice anywhere in one description is

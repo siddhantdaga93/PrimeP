@@ -52,6 +52,22 @@ describe("prices.seed.csv integrity", () => {
     expect(loadSeed().prices).toHaveLength(dataLines);
   });
 
+  it("never offers a combined size (\"20/25/32mm\") as a single pick", () => {
+    // A dropdown value like "75 x 20/25/32mm" means the rep can only pick the
+    // whole group, so the printed line can\'t say which of the sizes the
+    // customer actually gets (see the PPR Reducing Fitting incident this
+    // guards against — supabase/migrations/20260925110000_split_ppr_reducing_sizes.sql).
+    // A genuine fraction like `1/2"` or `1-1/4"` is fine; what's checked for
+    // is two whole numbers joined by a slash.
+    // A run of digit groups joined by "/" that lands directly on "mm" (never
+    // a `"` or another `x`, which is how the genuine fractions like `1/2"`
+    // and `1-1/4"` all read).
+    const offenders = loadSeed()
+      .prices.filter((p) => /\d+(?:\/\d+)+mm/.test(p.sizeInch))
+      .map((p) => `${p.category} ${p.productFamily} ${p.sizeInch}`);
+    expect(offenders).toEqual([]);
+  });
+
   it("has at least one row for every configured category", () => {
     // A category can only vanish two ways: every row dropped, or the config
     // and the data disagreeing on the key. Both make products unquotable

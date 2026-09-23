@@ -119,20 +119,27 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Not sticky: Company + Discount by category (the .stack beside Customer,
+   above) never was, since it sits inside the same grid row as the much
+   taller Customer card and only has room to "stick" for a fraction of the
+   page's height before running out of that row and snapping back into
+   normal flow. If this column stayed sticky on its own, the two right-hand
+   groups would agree at the top of the page and then visibly drift apart
+   — their borders no longer on the same line — the moment a rep scrolled
+   any further, which happens almost immediately on a quote with more than a
+   couple of lines. Matching that (rather than chasing a sticky range for
+   .stack that can never equal this one) keeps every card's edges aligned
+   with its neighbours at every scroll position, not just at the top. */
 .col-side {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  position: sticky;
-  top: 76px;
 }
 
 @media (max-width: 980px) {
   .layout {
     grid-template-columns: 1fr;
-  }
-  .col-side {
-    position: static;
   }
 }
 
@@ -457,7 +464,7 @@ button.block {
   gap: 4px;
   width: 300px;
   min-height: 30px;
-  padding: 2px 26px 2px 26px;
+  padding: 2px 42px 2px 26px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: #fff;
@@ -521,7 +528,7 @@ button.block {
 }
 .line-search-clear {
   position: absolute;
-  right: 4px;
+  right: 20px;
   top: 50%;
   transform: translateY(-50%);
   border: none;
@@ -534,6 +541,21 @@ button.block {
 .line-search-clear:hover {
   color: var(--ink);
   background: #eef1f5;
+}
+/* The dropdown affordance every other <select> on the page carries — this
+   box just isn't a real <select>, so it needs its own. */
+.line-search-caret {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  color: var(--muted);
+  pointer-events: none;
+  transition: transform 0.15s ease;
+}
+.line-search-caret.is-open {
+  transform: translateY(-50%) rotate(180deg);
 }
 .line-search-menu {
   position: absolute;
@@ -2111,35 +2133,35 @@ button.block {
 .steps {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--muted);
   white-space: nowrap;
 }
 .steps li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 .steps li + li::before {
   content: "";
-  width: 18px;
+  width: 22px;
   height: 1px;
   background: var(--border);
-  margin-right: 2px;
+  margin-right: 3px;
 }
 .steps .step-num {
-  width: 20px;
-  height: 20px;
+  width: 25px;
+  height: 25px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 12.5px;
   border: 1px solid var(--border);
   background: #fff;
 }
@@ -2156,9 +2178,19 @@ button.block {
   border-color: #b9dfc8;
   color: var(--ok);
 }
-/* In the editor's header the buttons need the room: on anything short of a
-   wide screen, only the current step keeps its name. */
-@media (max-width: 1600px) {
+/* The editor header's copy sits in a pill of its own — the same visual trick
+   that makes it read clearly against the dark preview toolbar (its own solid
+   background, breathing room on every side) rather than blending into the
+   plain white header alongside a row of buttons. */
+.app-header-lead .steps {
+  background: #f3f5f8;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 7px 18px;
+}
+/* Only once the header is genuinely tight does a non-current step's name
+   give way — most laptop widths keep every label. */
+@media (max-width: 1100px) {
   .app-header .steps li:not(.is-current) .step-label {
     display: none;
   }
@@ -2447,6 +2479,18 @@ button.block {
   text-align: center;
   font-size: 10px;
   white-space: nowrap;
+}
+/* A long description (a category like PVC-U UGD or DWC Electrical Pipe
+   routinely wraps to two lines) makes its row taller than every other cell's
+   single line of text. `.q-table` centres every cell's content vertically at
+   top by default, which then leaves the Qty/Unit/Price/Amount cells stranded
+   at the top of that taller row with visible blank space beneath them —
+   reading as a spurious extra blank line under a short item. Only the
+   description itself should start reading from the top; every other cell in
+   an item row is centred on whatever height the description ends up needing. */
+.q-items td.c,
+.q-items td.r {
+  vertical-align: middle;
 }
 .q-items td.c {
   text-align: center;

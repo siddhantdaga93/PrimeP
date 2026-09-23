@@ -111,7 +111,7 @@ export default function QuotationPrint({
     ...(totals.roundOff !== 0
       ? [
           {
-            label: `ROUND OFF(${totals.roundOff > 0 ? "+" : "−"})`,
+            label: `ROUND OFF (${totals.roundOff > 0 ? "+" : "−"})`,
             value: money(Math.abs(totals.roundOff)),
           },
         ]
@@ -240,13 +240,14 @@ export default function QuotationPrint({
             continuation. Grouping the whole row-set into its own tbody gives the
             print engine one atomic thing to place, so it moves as a whole. */}
         <tbody className="q-totals-body">
-          {/* Without a note, unchanged from before: a label spanning the first
-              five columns plus a value column, each row fully bordered.
-              With one, the same rows narrow to make room for a cell (attached
-              to the first row only, via rowSpan) holding the note over on the
-              left — in the same column position as Sl. No. + Description
-              above, so the vertical rule there lines up with the one before
-              Quantity in the items grid rather than introducing a new one. */}
+          {/* Every totals row keeps the same leading two columns (Sl. No. +
+              Description) as its own cell, so the vertical rule that ends
+              that cell — the one right before Quantity in the items grid
+              above — carries straight down through the whole totals block
+              instead of stopping dead at the last item row. With a note, row
+              0's cell there stretches down over every row after it (rowSpan)
+              to hold the note text; without one, each row gets its own empty
+              copy of that same cell so the line still continues. */}
           {totalRows.map((t, i) => (
             <tr className={hasNote ? "q-totals q-totals-merged" : "q-totals"} key={i}>
               {hasNote && i === 0 && (
@@ -255,7 +256,8 @@ export default function QuotationPrint({
                   <span className="q-note-text">{notes}</span>
                 </td>
               )}
-              <td colSpan={hasNote ? 3 : NUM_COLS - 1} className="r">
+              {!hasNote && <td colSpan={2}></td>}
+              <td colSpan={3} className="r">
                 {t.label}
               </td>
               <td className="r">{t.value}</td>

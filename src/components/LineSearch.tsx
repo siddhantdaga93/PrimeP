@@ -124,6 +124,12 @@ export default function LineSearch({ options, filters, onChange }: Props) {
             ✕
           </button>
         )}
+        {/* Signals there's a dropdown here, same as any other select on the
+            page — without it this read as a plain search box, and reps didn't
+            realise clicking it opened a category picker. */}
+        <span className={"line-search-caret" + (open ? " is-open" : "")} aria-hidden="true">
+          ▾
+        </span>
       </div>
 
       {open && options.length > 0 && (
