@@ -2206,11 +2206,11 @@ button.block {
 .steps {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--muted);
   white-space: nowrap;
@@ -2218,23 +2218,23 @@ button.block {
 .steps li {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 .steps li + li::before {
   content: "";
-  width: 22px;
+  width: 18px;
   height: 1px;
   background: var(--border);
-  margin-right: 3px;
+  margin-right: 2px;
 }
 .steps .step-num {
-  width: 25px;
-  height: 25px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12.5px;
+  font-size: 11px;
   border: 1px solid var(--border);
   background: #fff;
 }
@@ -2259,7 +2259,13 @@ button.block {
   background: #f3f5f8;
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 7px 18px;
+  /* Matches the height of the btn-sm buttons beside it (~31.5px) — it was
+     bumped up on its own earlier to read as more prominent against the
+     header's buttons, but that was before those got their own real .btn-sm
+     size; towering over them wasn't the goal, sitting at the same scale
+     while still standing out by its pill background and bold current-step
+     colour is. */
+  padding: 5px 14px;
 }
 /* Only once the header is genuinely tight does a non-current step's name
    give way — most laptop widths keep every label. */
