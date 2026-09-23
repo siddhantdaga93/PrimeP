@@ -78,6 +78,32 @@ export function sizeNumbers(value: string): number[] {
   return Array.from(new Set(nums)).sort((a, b) => a - b);
 }
 
+/**
+ * The first number as it's actually written, left to right — unlike
+ * sizeNumbers() above, never re-ordered to the smallest. For a "BASE x
+ * REDUCED" compound size (PPR Reducing Fitting's own convention: "75 x
+ * 20mm" is always the bigger pipe reduced down to the smaller outlet, never
+ * the other way round), sizeNumbers()[0] silently picks the *smaller*
+ * number — sorting the whole category by outlet size instead of pipe size,
+ * so a 75mm and a 110mm reducer land next to each other only by coincidence
+ * of sharing a 20mm outlet. This is the size a rep actually starts from.
+ * A slash-joined compound ("20/25/32mm", from a row not yet split into one
+ * size each) resolves as a fraction under sizeNumbers()'s rules — never
+ * meaningful here — so that whole leading run is skipped in favour of the
+ * real first size instead.
+ */
+export function firstSizeNumber(value: string): number {
+  const s = value.toLowerCase().replace(/[""''"]/g, "");
+  const mixedFraction = s.match(/^\s*(\d+)[\s-](\d+)\/(\d+)/);
+  if (mixedFraction) return Number(mixedFraction[1]) + Number(mixedFraction[2]) / Number(mixedFraction[3]);
+  const bareFraction = s.match(/^\s*(\d+)\/(\d+)(?!\d)/);
+  if (bareFraction && Number(bareFraction[1]) < Number(bareFraction[2])) {
+    return Number(bareFraction[1]) / Number(bareFraction[2]);
+  }
+  const plain = s.match(/\d+(?:\.\d+)?/);
+  return plain ? Number(plain[0]) : 0;
+}
+
 function sameNumbers(a: number[], b: number[]): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }

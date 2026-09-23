@@ -7,6 +7,7 @@ import { describe, it, expect } from "vitest";
 import { loadSeed } from "../data/sheet";
 import { defaultDescription, withPrefix } from "./quoteReducer";
 import type { PriceRow } from "../data/types";
+import { firstSizeNumber } from "../lib/resolve";
 
 const { prices } = loadSeed();
 
@@ -167,6 +168,22 @@ describe("defaultDescription — never says a word twice", () => {
       "RUBBER GASKET 50MM OD 85MM ID 45MM THICKNESS 3MM"
     );
     expect(g.listPricePerUnit).toBe(180);
+  });
+
+  it("PPR Reducing Fitting sizes sort by the base pipe, not the outlet", () => {
+    // firstSizeNumber (resolve.ts) — the same sort every sizeInch dropdown
+    // uses now (LineBuilder.tsx), not just this category.
+    const socket = prices
+      .filter((p) => p.category === "PPR_REDUCING" && p.productFamily === "Reducing Socket")
+      .map((p) => p.sizeInch)
+      .sort((a, b) => firstSizeNumber(a) - firstSizeNumber(b));
+    // Ascending by the number before "x" throughout — 25 before 32 before 40
+    // ... before 200, never grouped by the smaller outlet number instead.
+    const bases = socket.map((s) => firstSizeNumber(s));
+    const sorted = [...bases].sort((a, b) => a - b);
+    expect(bases).toEqual(sorted);
+    expect(socket[0]).toBe("25 x 20mm");
+    expect(socket[socket.length - 1]).toBe("200 x 160mm");
   });
 
   it("PPR Reducing Fitting never offers a combined size — each outlet is its own row", () => {

@@ -13,7 +13,7 @@ import {
 } from "../data/categoryConfig";
 import { netBasic, coerceQty } from "../lib/pricing";
 import { money } from "../lib/format";
-import { sizeNumbers } from "../lib/resolve";
+import { firstSizeNumber } from "../lib/resolve";
 
 type Props = {
   prices: PriceRow[];
@@ -184,14 +184,22 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
       } else if (field === "sizeMM") {
         opts = opts.sort((a, b) => Number(a) - Number(b));
       } else if (field === "sizeInch") {
-        // sizeMM already sorts numerically (above); sizeInch never did, so a
-        // category picked by inch size (ASTM, the saddle/threaded-fitting
-        // families) listed its sizes in raw catalogue order instead of small
-        // to large. sizeNumbers() is the same size-text parser resolve.ts
-        // uses to compare sizes for matching — reused here to sort by the
-        // first number it finds (a fraction resolved to its decimal value),
-        // so '1-1/4"' sorts after '1"' and before '1-1/2"' correctly.
-        opts = opts.sort((a, b) => (sizeNumbers(a)[0] ?? 0) - (sizeNumbers(b)[0] ?? 0));
+        // Every sizeInch dropdown sorts by the size AS WRITTEN, left to right
+        // — always ascending, always by the first (and for a plain size, only)
+        // number. A single size ('1-1/4"') just reads its own value. A compound
+        // "BASE x OUTLET" size (PPR Reducing Fitting's "75 x 20mm", PPR Weld
+        // Saddle's "63mm x 1/2\"", PP Compression Fitting's "20mm x 1/2\"" —
+        // every one of them bigger-pipe-first) reads the pipe size, the number
+        // a rep is actually starting from. The previous rule (sizeNumbers()[0],
+        // the SMALLEST number anywhere in the string) happened to be identical
+        // for a plain size, but for a compound one it silently picked the
+        // smaller half of the pair instead — grouping every fitting by outlet
+        // size, so a 75mm and a 110mm reducer only ever sat together by
+        // coincidence of sharing a 20mm outlet, and a not-yet-split combined
+        // size ("75 x 20/25/32mm") read as fraction 20/25 = 0.8 and jumped to
+        // the very top of the list. firstSizeNumber() (resolve.ts) never
+        // reorders — it is the fix for both.
+        opts = opts.sort((a, b) => firstSizeNumber(a) - firstSizeNumber(b));
       }
       results.push({ field, options: opts, rows: filtered });
       const val = selections[field];

@@ -71,7 +71,9 @@ export type CategoryConfig = {
    * manufacturer ranges whose source ordering is itself meaningful
    * (HDPE_EF_FITTING follows its price sheet's columns), so they keep it.
    *
-   * Size is unaffected either way: it always sorts smallest to largest.
+   * Size is unaffected either way: it always sorts smallest to largest —
+   * every sizeInch dropdown reads by the size as written (see
+   * firstSizeNumber in lib/resolve.ts), not just sizeMM.
    */
   sortOptions?: boolean;
 };

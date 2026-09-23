@@ -2,7 +2,8 @@
 // WhatsApp material list, and the Infosys BOQ. If these regress, quoting regresses.
 import { describe, it, expect } from "vitest";
 import { loadSeed } from "../data/sheet";
-import { resolveLine, resolveRequest, summarise, norm, sizeNumbers } from "./resolve";
+import { CATEGORY_CONFIGS } from "../data/categoryConfig";
+import { resolveLine, resolveRequest, summarise, norm, sizeNumbers, firstSizeNumber } from "./resolve";
 import type { ParsedLine } from "./parseTypes";
 
 const { prices } = loadSeed();
@@ -20,6 +21,39 @@ describe("normalisation helpers", () => {
     expect(sizeNumbers('2x1-1/2" (50x40mm)')).toEqual([1.5, 2, 40, 50]);
     expect(sizeNumbers('3/4" (20mm)')).toEqual([0.75, 20]);
     expect(sizeNumbers("110mm")).toEqual([110]);
+  });
+
+  it("firstSizeNumber reads the size as written, not the smallest one", () => {
+    // The PPR Reducing Fitting convention: base pipe first, outlet second.
+    expect(firstSizeNumber("75 x 20mm")).toBe(75);
+    expect(firstSizeNumber("110 x 40mm")).toBe(110);
+    expect(firstSizeNumber("25 x 20mm")).toBe(25);
+    // A not-yet-split combined size still reads its real leading number —
+    // not the fraction sizeNumbers() would make of "20/25".
+    expect(firstSizeNumber("75 x 20/25/32mm")).toBe(75);
+    // A genuine leading fraction (a different category's convention) still
+    // resolves to its decimal value.
+    expect(firstSizeNumber('1-1/4" x 32mm')).toBe(1.25);
+  });
+
+  it("every category's Size dropdown can be sorted ascending with no crash or NaN", () => {
+    // The concrete regression this fixes (PPR Reducing Fitting, PPR Weld
+    // Saddle) was firstSizeNumber() itself misreading a value, not the sort
+    // call — that's covered above and in defaultDescription.test.ts. This
+    // instead runs every sizeInch category's real values through it, so a
+    // future price-list format nothing here anticipated (one firstSizeNumber
+    // can't parse into a number at all) fails a test instead of quietly
+    // reordering a rep's dropdown around a NaN.
+    const { prices } = loadSeed();
+    for (const cfg of CATEGORY_CONFIGS) {
+      if (!cfg.dropdowns.includes("sizeInch")) continue;
+      const values = Array.from(
+        new Set(prices.filter((p) => p.category === cfg.category).map((p) => p.sizeInch))
+      );
+      for (const v of values) {
+        expect(Number.isFinite(firstSizeNumber(v)), `${cfg.category}: "${v}"`).toBe(true);
+      }
+    }
   });
 });
 
