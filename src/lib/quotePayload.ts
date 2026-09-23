@@ -4,7 +4,7 @@
 // this is the part worth unit-testing, and importing the client would drag a
 // websocket runtime into the test process for no benefit.
 import type { PersistedQuote } from "../state/quoteReducer";
-import { computeTotals } from "./pricing";
+import { COMPANIES } from "./companies";
 
 export type SaveQuoteResult = { id: string; updatedAt: string };
 
@@ -28,7 +28,8 @@ export function toQuotePayload(
   quote: PersistedQuote,
   createdBy: string
 ): Record<string, unknown> {
-  const totals = computeTotals(quote.lines, quote.additionalDiscountPct);
+  // Exactly what the quote shows — stored figures, never re-derived for saving.
+  const totals = quote.totals;
   return {
     quote_number: quote.quoteNumber,
     company: quote.company,
@@ -51,7 +52,13 @@ export function toQuotePayload(
     additional_discount_pct: quote.additionalDiscountPct,
     notes: quote.notes ?? "",
     sub_total: totals.subTotal,
+    after_discount: totals.afterDiscount,
+    cgst: totals.cgst,
+    sgst: totals.sgst,
+    round_off: totals.roundOff,
     grand_total: totals.grandTotal,
+    // The letterhead it's issued on is kept with it (see QuoteState.letterhead).
+    letterhead: quote.letterhead ?? COMPANIES[quote.company],
     created_by: createdBy,
     sections: quote.sections.map((s) => ({
       section_key: s.id,
@@ -71,6 +78,8 @@ export function toQuotePayload(
       markup_pct: l.markupPct,
       price_unit_basis: l.priceUnitBasis,
       od_mm: l.odMM ?? null,
+      disc_price: l.discPrice,
+      amount: l.amount,
     })),
   };
 }

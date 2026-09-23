@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { LineItem } from "../data/types";
-import { netBasic, lineAmount } from "../lib/pricing";
 import { money } from "../lib/format";
 import NumberField from "./NumberField";
 
@@ -87,15 +86,6 @@ export default function LinesTable({
           </thead>
           <tbody>
             {lines.map((row, i) => {
-              const nb = netBasic(
-                row.listPrice,
-                row.unit,
-                row.discountPct,
-                row.priceUnitBasis,
-                row.category,
-                row.markupPct
-              );
-              const amount = lineAmount(row);
               return (
                 <tr
                   key={row.id}
@@ -214,8 +204,8 @@ export default function LinesTable({
                       }
                     />
                   </td>
-                  <td className="num">{money(nb)}</td>
-                  <td className="num">{money(amount)}</td>
+                  <td className="num">{money(row.discPrice)}</td>
+                  <td className="num">{money(row.amount)}</td>
                   <td>
                     <button
                       className="danger"

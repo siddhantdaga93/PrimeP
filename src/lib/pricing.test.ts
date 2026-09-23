@@ -1,15 +1,22 @@
 import { describe, it, expect } from "vitest";
 import {
   netBasic,
-  lineAmount,
+  lineFigures,
   computeTotals,
   round2,
+  toPaisa,
   clampDiscount,
   coerceQty,
+  type Rounding,
 } from "./pricing";
-import type { LineItem } from "../data/types";
+import type { LineInputs } from "../data/types";
 
-function line(partial: Partial<LineItem>): LineItem {
+/** Figures for each line, as the reducer stores them when a line is set. */
+function priced(items: LineInputs[], rounding: Rounding) {
+  return items.map((l) => ({ ...l, ...lineFigures(l, rounding) }));
+}
+
+function line(partial: Partial<LineInputs>): LineInputs {
   return {
     id: "x",
     isCustom: false,
@@ -78,11 +85,9 @@ describe("pricing formula (spec §3 acceptance rows)", () => {
 
   for (const c of cases) {
     it(c.name, () => {
-      const nb = netBasic(c.listPrice, c.unit, c.disc);
+      const nb = netBasic(c.listPrice, c.unit, c.disc, undefined, undefined, 0, "up");
       expect(nb).toBe(c.expectedNetBasic);
-      const amt = lineAmount(
-        line({ listPrice: c.listPrice, unit: c.unit, discountPct: c.disc, qty: c.qty })
-      );
+      const amt = lineFigures(line({ listPrice: c.listPrice, unit: c.unit, discountPct: c.disc, qty: c.qty }), "up").amount;
       expect(amt).toBe(c.expectedAmount);
     });
   }
@@ -94,7 +99,7 @@ describe("totals", () => {
       line({ listPrice: 345, unit: "LENGTH", discountPct: 45, qty: 50 }), // 56950
       line({ listPrice: 692, unit: "LENGTH", discountPct: 45, qty: 65 }), // 148460
     ];
-    const t = computeTotals(items);
+    const t = computeTotals(priced(items, "up"), 0, "up");
     expect(t.subTotal).toBe(205410);
     expect(t.cgst).toBe(round2(205410 * 0.09));
     expect(t.sgst).toBe(round2(205410 * 0.09));
@@ -104,7 +109,7 @@ describe("totals", () => {
   });
 
   it("empty quote yields 0 totals (no NaN)", () => {
-    const t = computeTotals([]);
+    const t = computeTotals(priced([], "up"), 0, "up");
     expect(t).toEqual({
       subTotal: 0,
       additionalDiscountPct: 0,
@@ -122,7 +127,7 @@ describe("totals", () => {
       line({ listPrice: 345, unit: "LENGTH", discountPct: 45, qty: 50 }),
       line({ listPrice: 692, unit: "LENGTH", discountPct: 45, qty: 65 }),
     ];
-    const t = computeTotals(items);
+    const t = computeTotals(priced(items, "up"), 0, "up");
     expect(t.grandTotal).toBe(242384);
     expect(t.roundOff).toBe(0.2);
     expect(Number.isInteger(t.grandTotal)).toBe(true);
@@ -134,25 +139,25 @@ describe("totals", () => {
     const items = [line({ listPrice: 2358400, unit: "NOS", discountPct: 0, qty: 1 })];
 
     it("applies the additional discount after the category discounts", () => {
-      const t = computeTotals(items, 10);
+      const t = computeTotals(priced(items, "up"), 10, "up");
       expect(t.subTotal).toBe(2358400);
       expect(t.afterDiscount).toBe(2122560);
     });
 
     it("charges GST on the discounted figure, not the sub total", () => {
-      const t = computeTotals(items, 10);
+      const t = computeTotals(priced(items, "up"), 10, "up");
       expect(t.cgst).toBe(191030.4);
       expect(t.sgst).toBe(191030.4);
     });
 
     it("reaches the printed grand total of 25,04,621", () => {
-      const t = computeTotals(items, 10);
+      const t = computeTotals(priced(items, "up"), 10, "up");
       expect(t.roundOff).toBe(0.2);
       expect(t.grandTotal).toBe(2504621);
     });
 
     it("leaves the sub total untouched when no additional discount is given", () => {
-      const t = computeTotals(items);
+      const t = computeTotals(priced(items, "up"), 0, "up");
       expect(t.afterDiscount).toBe(t.subTotal);
       expect(t.additionalDiscountPct).toBe(0);
     });
@@ -162,32 +167,36 @@ describe("totals", () => {
 describe("markup (a line priced from someone else's cost, marked up rather than discounted)", () => {
   it("adds the percentage on top of list price, not off it", () => {
     // 600 + 30% = 780, per the worked example this was built from.
-    expect(netBasic(600, "NOS", 0, "PER_PIECE", undefined, 30)).toBe(780);
+    expect(netBasic(600, "NOS", 0, "PER_PIECE", undefined, 30, "up")).toBe(780);
   });
 
   it("composes with lengthFactor the same way discount does", () => {
     // 100/mtr at the 6m default length, +25% = 100*6*1.25 = 750.
-    expect(netBasic(100, "LENGTH", 0, "PER_LENGTH_6M", undefined, 25)).toBe(750);
+    expect(netBasic(100, "LENGTH", 0, "PER_LENGTH_6M", undefined, 25, "up")).toBe(750);
   });
 
   it("is 0 by default — an existing line's price is unaffected", () => {
-    expect(netBasic(600, "NOS", 0, "PER_PIECE")).toBe(600);
+    expect(netBasic(600, "NOS", 0, "PER_PIECE", undefined, 0, "up")).toBe(600);
   });
 
   it("lineAmount reads markupPct off the line", () => {
     const marked = line({ listPrice: 600, unit: "NOS", priceUnitBasis: "PER_PIECE", markupPct: 30, qty: 2 });
-    expect(lineAmount(marked)).toBe(1560); // 780 * 2
+    expect(lineFigures(marked, "up").amount).toBe(1560); // 780 * 2
   });
 
   it("composes with discount rather than picking one, if a line ever had both", () => {
     // Not a state the UI lets a rep reach (quoteReducer keeps the two
     // mutually exclusive), but the formula itself has to stay well-defined:
     // 600 * (1 - 0.10) * (1 + 0.30) = 702.
-    expect(netBasic(600, "NOS", 10, "PER_PIECE", undefined, 30)).toBe(702);
+    expect(netBasic(600, "NOS", 10, "PER_PIECE", undefined, 30, "up")).toBe(702);
   });
 });
 
-describe("every rounding favours the seller (rounds up, never to nearest)", () => {
+// "up" is how every quote saved before rounding modes existed was priced, and
+// how those quotes must keep pricing when reopened — so the whole suite above
+// and this block pin it, unchanged. The "nearest" rules every new quote uses
+// are further down.
+describe("legacy \"up\" mode: every rounding rounds up, never to nearest", () => {
   it("round2 rounds up a fraction Math.round would have rounded down", () => {
     // 100.001 is nowhere near the next paisa — round-to-nearest would drop
     // it to 100.00. House rule: it goes out at 100.01.
@@ -201,9 +210,9 @@ describe("every rounding favours the seller (rounds up, never to nearest)", () =
   it("netBasic rounds up a fraction Math.round would have rounded down", () => {
     // raw = 10001 * 1 * (1 - 0.99) = 100.01 — round-to-nearest gives 100;
     // the house rule rounds up, to 101.
-    expect(netBasic(10001, "MTR", 99, "PER_METER")).toBe(101);
+    expect(netBasic(10001, "MTR", 99, "PER_METER", undefined, 0, "up")).toBe(101);
     // A genuinely whole raw price is never bumped up a rupee it isn't owed.
-    expect(netBasic(1001, "MTR", 0, "PER_METER")).toBe(1001);
+    expect(netBasic(1001, "MTR", 0, "PER_METER", undefined, 0, "up")).toBe(1001);
   });
 
   it("the grand total rounds up, never down, however small the remainder", () => {
@@ -212,7 +221,7 @@ describe("every rounding favours the seller (rounds up, never to nearest)", () =
     // final rounding — a remainder round-to-nearest would floor to 119. The
     // house rule takes the whole rupee above instead.
     const items = [line({ listPrice: 100.02, unit: "NOS", priceUnitBasis: "PER_PIECE", qty: 1 })];
-    const t = computeTotals(items);
+    const t = computeTotals(priced(items, "up"), 0, "up");
     expect(t.afterDiscount + t.cgst + t.sgst).toBe(119.18);
     expect(t.grandTotal).toBe(120);
     expect(t.grandTotal).toBeGreaterThan(Math.round(t.afterDiscount + t.cgst + t.sgst));
@@ -220,8 +229,8 @@ describe("every rounding favours the seller (rounds up, never to nearest)", () =
 
   it("netBasic rounds per-unit BEFORE multiplying by qty", () => {
     // 345*6*0.55 = 1138.5 -> 1139, then *50 = 56950 (not 56925)
-    expect(netBasic(345, "LENGTH", 45)).toBe(1139);
-    expect(lineAmount(line({ listPrice: 345, unit: "LENGTH", discountPct: 45, qty: 50 }))).toBe(
+    expect(netBasic(345, "LENGTH", 45, undefined, undefined, 0, "up")).toBe(1139);
+    expect(lineFigures(line({ listPrice: 345, unit: "LENGTH", discountPct: 45, qty: 50 }), "up").amount).toBe(
       56950
     );
   });
@@ -244,43 +253,41 @@ describe("every rounding favours the seller (rounds up, never to nearest)", () =
 // Schema v2 acceptance rows — SCHEMA_EXTENSION_v2.md §9.6. Must pass exactly.
 describe("pricing formula (schema v2 — PriceUnitBasis)", () => {
   it("Casing 8\" CS = 7050/length — PER_LENGTH_10FT never re-multiplies", () => {
-    expect(netBasic(7050, "LENGTH", 0, "PER_LENGTH_10FT", "CASING")).toBe(7050);
+    expect(netBasic(7050, "LENGTH", 0, "PER_LENGTH_10FT", "CASING", 0, "up")).toBe(7050);
     expect(
-      lineAmount(
-        line({
+      lineFigures(line({
           listPrice: 7050,
           unit: "LENGTH",
           priceUnitBasis: "PER_LENGTH_10FT",
           category: "CASING",
           qty: 2,
-        })
-      )
+        }), "up").amount
     ).toBe(14100);
   });
 
   it("DWC drain 150 SN8 = 528/m at MTR (factor 1)", () => {
-    expect(netBasic(528, "MTR", 0, "PER_METER", "DWC_DRAIN")).toBe(528);
+    expect(netBasic(528, "MTR", 0, "PER_METER", "DWC_DRAIN", 0, "up")).toBe(528);
   });
 
   it("DWC drain at LENGTH defaults to the 6m standard length for PER_METER", () => {
     // 430 * 6 = 2580 — same generalized default the old hardcoded ×6 used.
-    expect(netBasic(430, "LENGTH", 0, "PER_METER", "DWC_DRAIN")).toBe(2580);
+    expect(netBasic(430, "LENGTH", 0, "PER_METER", "DWC_DRAIN", 0, "up")).toBe(2580);
   });
 
   it("ASTM 4\" SCH80 = 903/m", () => {
-    expect(netBasic(903, "MTR", 0, "PER_METER", "ASTM")).toBe(903);
+    expect(netBasic(903, "MTR", 0, "PER_METER", "ASTM", 0, "up")).toBe(903);
   });
 
   it("PPH 110 PN16 = 3655/m", () => {
-    expect(netBasic(3655, "MTR", 0, "PER_METER", "PPH")).toBe(3655);
+    expect(netBasic(3655, "MTR", 0, "PER_METER", "PPH", 0, "up")).toBe(3655);
   });
 
   it("MDPE Saddle 90 brass = 126 (PER_PIECE, factor 1 regardless of unit)", () => {
-    expect(netBasic(126, "NOS", 0, "PER_PIECE", "MDPE_SADDLE")).toBe(126);
+    expect(netBasic(126, "NOS", 0, "PER_PIECE", "MDPE_SADDLE", 0, "up")).toBe(126);
   });
 
   it("3-arg netBasic (no basis given) keeps the old hardcoded ×6 for LENGTH", () => {
-    expect(netBasic(345, "LENGTH", 45)).toBe(1139); // same as the v1 Q269 row
+    expect(netBasic(345, "LENGTH", 45, undefined, undefined, 0, "up")).toBe(1139); // same as the v1 Q269 row
   });
 });
 
@@ -310,15 +317,8 @@ describe("amount is always qty x the discounted price shown", () => {
         priceUnitBasis: "PER_PIECE",
       });
       // What the Disc. Price column renders.
-      const shown = netBasic(
-        row.listPrice,
-        row.unit,
-        row.discountPct,
-        row.priceUnitBasis,
-        row.category,
-        row.markupPct
-      );
-      expect(lineAmount(row)).toBe(shown * c.qty);
+      const shown = netBasic(row.listPrice, row.unit, row.discountPct, row.priceUnitBasis, row.category, row.markupPct, "up");
+      expect(lineFigures(row, "up").amount).toBe(shown * c.qty);
       // Rounded per unit and then multiplied — never the other way round,
       // which would make Amount disagree with qty x the printed price.
       expect(Number.isInteger(shown)).toBe(true);
@@ -336,7 +336,129 @@ describe("amount is always qty x the discounted price shown", () => {
         priceUnitBasis: "PER_PIECE",
       })
     );
-    const totals = computeTotals(rows, 0);
-    expect(totals.subTotal).toBe(rows.reduce((s, r) => s + lineAmount(r), 0));
+    const totals = computeTotals(priced(rows, "up"), 0, "up");
+    expect(totals.subTotal).toBe(rows.reduce((s, r) => s + lineFigures(r, "up").amount, 0));
   });
+});
+
+describe("\"nearest\" mode (every quote from now on): ordinary rounding", () => {
+  const piece = (listPrice: number, extra: Partial<LineInputs> = {}) =>
+    line({ listPrice, unit: "NOS", priceUnitBasis: "PER_PIECE", qty: 1, ...extra });
+
+  it("Disc. Price: 27 less 10% = 24.30 prints 24, not 25", () => {
+    expect(netBasic(27, "NOS", 10, "PER_PIECE", undefined, 0, "nearest")).toBe(24);
+    expect(netBasic(27, "NOS", 10, "PER_PIECE", undefined, 0, "up")).toBe(25);
+  });
+
+  it("Disc. Price: .5 and above goes up, below .5 goes down", () => {
+    // 345 * 6 * 0.55 = 1138.5 -> 1139
+    expect(netBasic(345, "LENGTH", 45, "PER_LENGTH_6M", undefined, 0, "nearest")).toBe(1139);
+    // 10001 * 0.01 = 100.01 -> 100
+    expect(netBasic(10001, "MTR", 99, "PER_METER", undefined, 0, "nearest")).toBe(100);
+    // 24.49 -> 24, 24.51 -> 25
+    expect(netBasic(24.49, "NOS", 0, "PER_PIECE", undefined, 0, "nearest")).toBe(24);
+    expect(netBasic(24.51, "NOS", 0, "PER_PIECE", undefined, 0, "nearest")).toBe(25);
+  });
+
+  it("isn't fooled by float noise at exactly .5", () => {
+    // 1.005 * 100 is 100.49999999999999 in floating point.
+    expect(toPaisa(1.005, "nearest")).toBe(1.01);
+    // 4053 * (1 - 0.1) = 3647.7000000000003 -> 3648
+    expect(netBasic(4053, "NOS", 10, "PER_PIECE", undefined, 0, "nearest")).toBe(3648);
+  });
+
+  it("markup rounds the same way", () => {
+    // 100 + 12.4% = 112.4 -> 112 (up mode would say 113)
+    expect(netBasic(100, "NOS", 0, "PER_PIECE", undefined, 12.4, "nearest")).toBe(112);
+  });
+
+  it("grand total rounds DOWN with a minus round-off when under 50 paise", () => {
+    // 101 + 9% + 9% = 119.18 -> 119, round off -0.18
+    const t = computeTotals(priced([piece(101)], "nearest"), 0, "nearest");
+    expect(t.afterDiscount + t.cgst + t.sgst).toBeCloseTo(119.18, 10);
+    expect(t.grandTotal).toBe(119);
+    expect(t.roundOff).toBe(-0.18);
+  });
+
+  it("grand total rounds UP with a plus round-off at 50 paise and over", () => {
+    // 205410 + 18% = 242383.80 -> 242384, round off +0.20
+    const t = computeTotals(priced([
+        line({ listPrice: 345, unit: "LENGTH", discountPct: 45, qty: 50 }),
+        line({ listPrice: 692, unit: "LENGTH", discountPct: 45, qty: 65 }),
+      ], "nearest"), 0, "nearest");
+    expect(t.grandTotal).toBe(242384);
+    expect(t.roundOff).toBe(0.2);
+  });
+
+  it("exactly 50 paise goes up", () => {
+    // 125 + 18% = 147.50 -> 148
+    const t = computeTotals(priced([piece(125)], "nearest"), 0, "nearest");
+    expect(t.grandTotal).toBe(148);
+    expect(t.roundOff).toBe(0.5);
+  });
+
+  it("a whole-rupee total has no round-off at all", () => {
+    const t = computeTotals(priced([piece(100)], "nearest"), 0, "nearest"); // 118.00
+    expect(t.grandTotal).toBe(118);
+    expect(t.roundOff).toBe(0);
+    expect(Object.is(t.roundOff, -0)).toBe(false);
+  });
+
+  it("GST rounds to the nearest paisa", () => {
+    // 1000.05 * 9% = 90.0045 -> 90.00 (up mode would say 90.01)
+    const t = computeTotals(priced([piece(1000.05, { qty: 1 })], "nearest"), 0, "nearest");
+    // Disc. Price is a whole rupee first: 1000.05 -> 1000
+    expect(t.subTotal).toBe(1000);
+    const odd = computeTotals(priced([piece(1)], "nearest"), 0.005, "nearest"); // afterDiscount 0.99995 -> 1.00
+    expect(odd.afterDiscount).toBe(1);
+    // Direct check of the paisa rule
+    expect(toPaisa(90.0045, "nearest")).toBe(90);
+    expect(toPaisa(90.0045, "up")).toBe(90.01);
+    expect(t.cgst).toBe(90);
+  });
+
+  it("the Minimines quote still totals 25,04,621 (its remainder was +0.20)", () => {
+    const t = computeTotals(priced([line({ listPrice: 2358400, unit: "NOS", discountPct: 0, qty: 1 })], "nearest"), 10, "nearest");
+    expect(t.cgst).toBe(191030.4);
+    expect(t.roundOff).toBe(0.2);
+    expect(t.grandTotal).toBe(2504621);
+  });
+
+  it("the quote in the bug report: PPF/445 line 4053 x 10 = 40,530 either way", () => {
+    for (const mode of ["up", "nearest"] as Rounding[]) {
+      expect(lineFigures(piece(4053, { qty: 10 }), mode).amount).toBe(40530);
+    }
+  });
+
+  it("grand total always = before-rounding + round-off, to the paisa", () => {
+    for (let lp = 1; lp < 400; lp += 7.37) {
+      const t = computeTotals(priced([piece(lp, { qty: 3 })], "nearest"), 2.5, "nearest");
+      const before = t.afterDiscount + t.cgst + t.sgst;
+      expect(Math.abs(t.roundOff)).toBeLessThanOrEqual(0.5);
+      expect(Math.round((before + t.roundOff) * 100) / 100).toBe(t.grandTotal);
+    }
+  });
+});
+
+describe("amount = qty x the price shown, in both modes", () => {
+  const prices = [27, 43.6, 99.99, 132, 155, 600, 1000.5, 4053];
+  for (const mode of ["up", "nearest"] as Rounding[]) {
+    it(mode, () => {
+      for (const listPrice of prices) {
+        for (const [discountPct, markupPct] of [[0, 0], [10, 0], [7.5, 0], [0, 30], [0, 12.4]]) {
+          const row = line({
+            listPrice,
+            discountPct,
+            markupPct,
+            qty: 11,
+            unit: "NOS",
+            priceUnitBasis: "PER_PIECE",
+          });
+          const shown = netBasic(listPrice, "NOS", discountPct, "PER_PIECE", undefined, markupPct, mode);
+          expect(Number.isInteger(shown)).toBe(true);
+          expect(lineFigures(row, mode).amount).toBe(shown * 11);
+        }
+      }
+    });
+  }
 });

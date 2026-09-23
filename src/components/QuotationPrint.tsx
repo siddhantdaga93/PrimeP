@@ -2,9 +2,9 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { LineItem } from "../data/types";
 import type { Customer } from "../state/quoteReducer";
-import { lineAmount, netBasic, type Totals } from "../lib/pricing";
+import type { Totals } from "../lib/pricing";
 import { money, rupees } from "../lib/format";
-import { COMPANIES, type CompanyKey } from "../lib/companies";
+import type { CompanyInfo } from "../lib/companies";
 import NumberField from "./NumberField";
 
 export type ResolvedTerms = {
@@ -18,8 +18,12 @@ export type ResolvedTerms = {
   validity: string; // "" prints no row
 };
 
+// Everything this prints is passed in as stored — figures, totals and the
+// letterhead. Nothing is calculated here, so a saved quote prints exactly as
+// it was issued.
 type Props = {
-  company: CompanyKey;
+  /** Company name, addresses, GST/PAN/MSME and bank, as issued. */
+  letterhead: CompanyInfo;
   customer: Customer;
   lines: LineItem[];
   totals: Totals;
@@ -30,10 +34,9 @@ type Props = {
   notes?: string;
   /**
    * Lets the preview double as a light editor — fix a description, qty or a
-   * custom line's price without leaving the print view. Omitted entirely on the
-   * printed/PDF output already (the toolbar that flips into preview never prints),
-   * and the inputs themselves are styled borderless under @media print as a second
-   * guard, so what actually prints is unchanged either way.
+   * custom line's unit without leaving the print view. The controls are
+   * screen-only: every editable cell also carries its value as plain text,
+   * and only that prints (.q-screen-only / .q-print-only in index.css).
    */
   onUpdateLine?: (id: string, patch: Partial<LineItem>) => void;
 };
@@ -62,7 +65,7 @@ function Logo({ src, fallback }: { src: string; fallback: string }) {
 }
 
 export default function QuotationPrint({
-  company,
+  letterhead,
   customer,
   lines,
   totals,
@@ -72,7 +75,7 @@ export default function QuotationPrint({
   notes,
   onUpdateLine,
 }: Props) {
-  const info = COMPANIES[company];
+  const info = letterhead;
 
   const cityState = [customer.city, customer.state]
     .map((s) => s.trim())
@@ -196,7 +199,7 @@ export default function QuotationPrint({
             <th style={{ width: "62px" }}>QUANTITY</th>
             <th style={{ width: "52px" }}>UNIT</th>
             {/* This column has always shown the price *after* discount (see the
-                netBasic() call below) — "Basic" only ever meant "before GST",
+                stored discPrice below) — "Basic" only ever meant "before GST",
                 which the CGST/SGST rows further down make plain enough on
                 their own. Reads the same as the editor's own "Disc. Price
                 (₹)" column for this identical number, on every company's
@@ -329,84 +332,71 @@ function ItemRow({
   onUpdateLine?: (id: string, patch: Partial<LineItem>) => void;
 }) {
   const editable = Boolean(onUpdateLine);
+  // Disc. Price is shown as-is, never as an input: the one input it used to
+  // have (custom lines) edited the *list* price, so a custom line with a
+  // discount or markup showed — and printed — the undiscounted list price
+  // while its Amount was the discounted one. List price is set in the
+  // editor's line table.
   return (
     <tr>
       <td className="c">{slNo}</td>
       <td className="desc-cell">
         {editable ? (
-          // A single-line <input> silently clips/scrolls its own overflow —
-          // including when actually printed, since print renders whatever the
-          // input shows on screen. A handful of real catalogue descriptions
-          // (PP Service Saddle's longest run ~78 characters) don't fit the
-          // column at one line, so this needs to be a <textarea> that can
-          // genuinely wrap. Most descriptions are well under the threshold
-          // and render as a single row, same as before.
-          <textarea
-            className="q-edit q-edit-desc"
-            rows={row.description.length > 62 ? 2 : 1}
-            value={row.description}
-            onChange={(e) => onUpdateLine!(row.id, { description: e.target.value })}
-          />
+          <>
+            {/* A single-line <input> would clip a long description; a
+                <textarea> can wrap. Most descriptions are well under the
+                threshold and render as a single row. */}
+            <textarea
+              className="q-edit q-edit-desc q-screen-only"
+              rows={row.description.length > 62 ? 2 : 1}
+              value={row.description}
+              onChange={(e) => onUpdateLine!(row.id, { description: e.target.value })}
+            />
+            <span className="q-print-only">{row.description}</span>
+          </>
         ) : (
           row.description
         )}
       </td>
       <td className="c">
         {editable ? (
-          <NumberField
-            min={1}
-            step={1}
-            className="q-edit q-edit-num"
-            value={row.qty}
-            onCommit={(qty) => onUpdateLine!(row.id, { qty })}
-          />
+          <>
+            <NumberField
+              min={1}
+              step={1}
+              className="q-edit q-edit-num q-screen-only"
+              value={row.qty}
+              onCommit={(qty) => onUpdateLine!(row.id, { qty })}
+            />
+            <span className="q-print-only">{row.qty}</span>
+          </>
         ) : (
           row.qty
         )}
       </td>
       <td className="c">
         {editable && row.isCustom ? (
-          <select
-            className="q-edit"
-            value={row.unit}
-            onChange={(e) =>
-              onUpdateLine!(row.id, { unit: e.target.value as LineItem["unit"] })
-            }
-          >
-            <option value="NOS">NOS</option>
-            <option value="MTR">MTR</option>
-            <option value="LENGTH">LENGTH</option>
-            <option value="LTR">LTR</option>
-          </select>
+          <>
+            <select
+              className="q-edit q-edit-unit q-screen-only"
+              value={row.unit}
+              onChange={(e) =>
+                onUpdateLine!(row.id, { unit: e.target.value as LineItem["unit"] })
+              }
+            >
+              <option value="NOS">NOS</option>
+              <option value="MTR">MTR</option>
+              <option value="LENGTH">LENGTH</option>
+              <option value="LTR">LTR</option>
+            </select>
+            <span className="q-print-only">{row.unit}</span>
+          </>
         ) : (
           row.unit
         )}
       </td>
-      <td className="r">
-        {editable && row.isCustom ? (
-          <NumberField
-            min={0}
-            step="any"
-            className="q-edit q-edit-num"
-            value={row.listPrice}
-            onCommit={(listPrice) => onUpdateLine!(row.id, { listPrice })}
-          />
-        ) : (
-          money(
-            netBasic(
-              row.listPrice,
-              row.unit,
-              row.discountPct,
-              row.priceUnitBasis,
-              row.category,
-              row.markupPct
-            )
-          )
-        )}
-      </td>
-      <td className="r">
-        {money(lineAmount(row))}
-      </td>
+      <td className="r">{money(row.discPrice)}</td>
+      <td className="r">{money(row.amount)}</td>
     </tr>
   );
 }

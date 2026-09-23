@@ -1992,6 +1992,24 @@ button.block {
 .q-items td.r .q-edit-num {
   text-align: right;
 }
+/* The custom-line unit picker: centred like every other UNIT cell, with no
+   dropdown arrow pushing the text off-centre. */
+.q-edit-unit {
+  text-align: center;
+  text-align-last: center;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+/* The editable preview renders each editable cell twice — the control, and
+   the same value as plain text. Only the control shows on screen; only the
+   text prints (see @media print). A form control prints however that
+   browser/OS draws it, which is how a custom line once printed its list price
+   and a left-hanging unit dropdown on a rep's Windows PC. Plain text prints
+   the same everywhere. */
+.q-print-only {
+  display: none;
+}
 .q-totals td {
   font-weight: bold;
   text-align: right;
@@ -2107,13 +2125,13 @@ td.q-note-cell {
   .no-print {
     display: none !important;
   }
-  /* Second guard on top of .no-print: even if an editable cell weren't in a
-     no-print column, it must never look like a form field on the printed page. */
-  .q-edit {
-    outline: none !important;
-    background: transparent !important;
-    -webkit-appearance: none;
-    appearance: none;
+  /* The printed page never contains a form control — only the plain-text
+     copy each editable cell carries alongside it (QuotationPrint.tsx). */
+  .q-screen-only {
+    display: none !important;
+  }
+  .q-print-only {
+    display: inline !important;
   }
   body {
     background: #fff;

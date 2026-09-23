@@ -8,7 +8,8 @@
 // rather than a foreign key to products.
 import type { LineItem, Section } from "../data/types";
 import type { PersistedQuote, Signatory, Terms } from "../state/quoteReducer";
-import type { CompanyKey } from "./companies";
+import type { CompanyInfo, CompanyKey } from "./companies";
+import { computeTotals, lineFigures, type Totals } from "./pricing";
 import { supabase } from "./supabase";
 import { toQuotePayload, parseSaveResult, type SaveQuoteResult } from "./quotePayload";
 
@@ -189,7 +190,12 @@ export async function loadQuote(id: string): Promise<LoadedQuote> {
     header: s.header,
   }));
 
-  const lines: LineItem[] = (lineRows ?? []).map((l, i) => ({
+  // Every figure is read back exactly as stored. Only a quote saved by a
+  // browser still running the build before figures were stored (during that
+  // deploy) can lack them; that build rounded up and showed what lineFigures
+  // "up" gives, so that's what fills the gap.
+  const lines: LineItem[] = (lineRows ?? []).map((l, i) => {
+    const inputs = {
     id: `loaded-${id}-${i}`,
     isCustom: l.is_custom,
     sectionId: l.section_key,
@@ -204,7 +210,25 @@ export async function loadQuote(id: string): Promise<LoadedQuote> {
     // Nullish rather than `Number(l.markup_pct)` alone: a quote saved before
     // this column existed reads back with the field simply absent, not 0.
     markupPct: Number(l.markup_pct ?? 0),
-  }));
+    };
+    return l.disc_price == null || l.amount == null
+      ? { ...inputs, ...lineFigures(inputs, "up") }
+      : { ...inputs, discPrice: Number(l.disc_price), amount: Number(l.amount) };
+  });
+
+  const additionalDiscountPct = Number(q.additional_discount_pct);
+  const totals: Totals =
+    q.cgst == null
+      ? computeTotals(lines, additionalDiscountPct, "up")
+      : {
+          subTotal: Number(q.sub_total),
+          additionalDiscountPct,
+          afterDiscount: Number(q.after_discount),
+          cgst: Number(q.cgst),
+          sgst: Number(q.sgst),
+          roundOff: Number(q.round_off),
+          grandTotal: Number(q.grand_total),
+        };
 
   const quote: PersistedQuote = {
     customer: {
@@ -228,8 +252,10 @@ export async function loadQuote(id: string): Promise<LoadedQuote> {
     // q.discount_by_category (still in the row for old quotes) is deliberately
     // not read back — each line's own discount_pct is what actually mattered
     // for pricing even before this, and is loaded on each line above.
-    additionalDiscountPct: Number(q.additional_discount_pct),
+    additionalDiscountPct,
     notes: q.notes ?? "",
+    totals,
+    letterhead: (q.letterhead as CompanyInfo | null) ?? null,
   };
 
   return {

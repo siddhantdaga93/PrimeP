@@ -1,9 +1,16 @@
 // Quote state + reducer — spec §5. No persistence here (only the price cache in sheet.ts).
-import type { Config, LineItem, PriceRow, Section } from "../data/types";
-import { clampDiscount, coerceQty } from "../lib/pricing";
+import type { Config, LineInputs, LineItem, PriceRow, Section } from "../data/types";
+import {
+  clampDiscount,
+  coerceQty,
+  computeTotals,
+  lineFigures,
+  type Rounding,
+  type Totals,
+} from "../lib/pricing";
 import { todayDDMMYYYY } from "../lib/format";
 import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
-import { applyCompanyTerms, type CompanyKey } from "../lib/companies";
+import { applyCompanyTerms, type CompanyInfo, type CompanyKey } from "../lib/companies";
 import { getCategoryConfig } from "../data/categoryConfig";
 
 export type Customer = {
@@ -54,6 +61,19 @@ export type QuoteState = {
   /** Free-text note printed below the item table, e.g. a delivery caveat or an
    * offer that's specific to this one quote. Blank prints nothing. */
   notes: string;
+  /**
+   * The totals block as shown and printed — stored, never re-derived on open.
+   * Updated only when a line's amount or the additional discount changes.
+   */
+  totals: Totals;
+  /**
+   * The letterhead a saved quote was issued on (company name, addresses,
+   * GST/PAN/MSME, bank), so a later change to those details can't alter it.
+   * null = not issued yet, or deliberately refreshed (company switched,
+   * Revise, Duplicate): the company's current letterhead applies, and is
+   * what gets stored when the quote is generated.
+   */
+  letterhead: CompanyInfo | null;
   config: Config;
 };
 
@@ -96,6 +116,28 @@ export function sectionKeyFor(row: PriceRow): string {
 }
 
 /**
+ * A category's descriptionPrefix joined onto a product family, without saying
+ * any word twice where the two meet: "HDPE Electrofusion" + "Electrofusion
+ * Saddle" is "HDPE Electrofusion Saddle", not "HDPE Electrofusion
+ * Electrofusion Saddle" — which is how five quote lines went out. Only the
+ * words where the prefix ends and the family begins are merged; anything else
+ * is printed exactly as written.
+ */
+export function withPrefix(prefix: string | undefined, family: string): string {
+  if (!prefix) return family;
+  const pre = prefix.split(/\s+/).filter(Boolean);
+  const fam = family.split(/\s+/).filter(Boolean);
+  const same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
+  for (let k = Math.min(pre.length, fam.length); k > 0; k--) {
+    const tail = pre.slice(pre.length - k);
+    if (tail.every((w, i) => same(w, fam[i]))) {
+      return [...pre, ...fam.slice(k)].join(" ");
+    }
+  }
+  return `${prefix} ${family}`;
+}
+
+/**
  * Default printed description for a catalogue line, e.g. "110MM SN8 Ring".
  * Handles item-style rows (SizeMM=0, the real description lives in SizeInch).
  */
@@ -113,7 +155,7 @@ export function defaultDescription(row: PriceRow): string {
   // CategoryConfig.descriptionPrefix for why: without it, the exact same words
   // print for an HDPE electrofusion coupler and a PPR one.
   const prefix = getCategoryConfig(row.category)?.descriptionPrefix;
-  const bits: string[] = prefix ? [prefix, row.productFamily] : [row.productFamily];
+  const bits: string[] = [withPrefix(prefix, row.productFamily)];
   if (row.category === "DWC_DRAIN") {
     // Sold by inner diameter — "ID" makes that explicit on the line, same as
     // the picker already labels it. OD stays reference-only here; only
@@ -211,8 +253,38 @@ export function makeInitialState(config: Config = EMPTY_CONFIG): QuoteState {
     signatory: { choice: "", custom: "" }, // no default — spec §5.6
     additionalDiscountPct: 0,
     notes: "",
+    totals: computeTotals([], 0),
+    letterhead: null,
     config,
   };
+}
+
+// --- Figures -------------------------------------------------------------
+//
+// The only place a line's Disc. Price and Amount, or the quote's totals, are
+// worked out — and only when a rep changes something they depend on. Every
+// screen reads the stored results.
+
+/** A new line, priced. */
+function withFigures(line: LineInputs): LineItem {
+  return { ...line, ...lineFigures(line) };
+}
+
+/** What a line's Disc. Price depends on — qty only affects its Amount. */
+function priceInputsChanged(a: LineItem, b: LineItem): boolean {
+  return (
+    a.listPrice !== b.listPrice ||
+    a.unit !== b.unit ||
+    a.discountPct !== b.discountPct ||
+    a.markupPct !== b.markupPct ||
+    a.priceUnitBasis !== b.priceUnitBasis ||
+    a.category !== b.category
+  );
+}
+
+/** Lines changed in a way that affects money: re-total. */
+function withLines(state: QuoteState, lines: LineItem[]): QuoteState {
+  return { ...state, lines, totals: computeTotals(lines, state.additionalDiscountPct) };
 }
 
 // --- Actions -------------------------------------------------------------
@@ -222,6 +294,8 @@ export type Action =
   | { type: "SET_COMPANY"; company: CompanyKey }
   | { type: "SET_QUOTE_NUMBER"; value: string }
   | { type: "RESTORE"; payload: PersistedQuote }
+  /** null = use the company's current letterhead (Revise, Duplicate). */
+  | { type: "SET_LETTERHEAD"; letterhead: CompanyInfo | null }
   | { type: "SET_CUSTOMER"; field: keyof Customer; value: string }
   | { type: "SET_CUSTOMER_BULK"; patch: Partial<Customer> }
   // `description` overrides the catalogue's own wording (defaultDescription
@@ -315,30 +389,49 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         ...state,
         company: action.company,
         terms: applyCompanyTerms(action.company, termsFromConfig(state.config)),
+        // A stored letterhead belongs to the company it was issued under.
+        letterhead: action.company === state.company ? state.letterhead : null,
       };
 
-    case "RESTORE":
+    case "RESTORE": {
       // Defensive defaults: drafts saved before these fields existed won't have them.
+      //
+      // Figures come in as they were stored and are kept exactly. Only a
+      // draft from the build before figures were stored (17-23 Sep 2026)
+      // lacks them; that build rounded up, so they're filled in the way it
+      // showed them.
+      const legacy: Rounding = "up";
+      const lines = action.payload.lines.map((l) => {
+        // A line from before markupPct existed has it absent, not 0 —
+        // undefined/100 is NaN, which would wreck the line's price.
+        const withMarkup = { ...l, markupPct: l.markupPct ?? 0 };
+        return typeof l.discPrice === "number" && typeof l.amount === "number"
+          ? withMarkup
+          : { ...withMarkup, ...lineFigures(withMarkup, legacy) };
+      });
       return {
         ...state,
         ...action.payload,
         company: action.payload.company ?? "PPF",
         quoteNumber: action.payload.quoteNumber ?? "",
-        // A draft or archived quote from before markupPct existed has it
-        // simply absent per line, not 0 — left alone it reads as `undefined`
-        // at runtime despite the type saying number, and undefined/100 is
-        // NaN, which would silently wreck that line's price the moment
-        // netBasic runs.
-        lines: action.payload.lines.map((l) => ({ ...l, markupPct: l.markupPct ?? 0 })),
+        lines,
+        totals:
+          action.payload.totals ??
+          computeTotals(lines, action.payload.additionalDiscountPct ?? 0, legacy),
+        letterhead: action.payload.letterhead ?? null,
         terms: {
           ...action.payload.terms,
           validity: action.payload.terms.validity ?? "",
           freightCustom: action.payload.terms.freightCustom ?? "",
         },
       };
+    }
 
     case "SET_QUOTE_NUMBER":
       return { ...state, quoteNumber: action.value };
+
+    case "SET_LETTERHEAD":
+      return { ...state, letterhead: action.letterhead };
 
     case "SET_CUSTOMER":
       return {
@@ -356,7 +449,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
       const { row, unit } = action;
       const key = sectionKeyFor(row);
       const sections = ensureSection(state.sections, key);
-      const line: LineItem = {
+      const line = withFigures({
         id: nextId("line"),
         isCustom: false,
         sectionId: key,
@@ -369,13 +462,13 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         odMM: row.odMM,
         discountPct: 0,
         markupPct: 0,
-      };
-      return { ...state, sections, lines: [...state.lines, line] };
+      });
+      return withLines({ ...state, sections }, [...state.lines, line]);
     }
 
     case "ADD_CUSTOM_LINE": {
       const sections = ensureSection(state.sections, CUSTOM_SECTION_ID);
-      const line: LineItem = {
+      const line = withFigures({
         description: "",
         qty: 1,
         unit: "NOS",
@@ -391,8 +484,8 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         isCustom: true,
         sectionId: CUSTOM_SECTION_ID,
         category: CUSTOM_SECTION_ID,
-      };
-      return { ...state, sections, lines: [...state.lines, line] };
+      });
+      return withLines({ ...state, sections }, [...state.lines, line]);
     }
 
     case "ADD_TRADING_LINE": {
@@ -401,7 +494,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
       // afterward: editable description/unit/price, grouped with the other
       // customs. No catalogue row is consulted at any point.
       const sections = ensureSection(state.sections, CUSTOM_SECTION_ID);
-      const line: LineItem = {
+      const line = withFigures({
         id: nextId("trade"),
         isCustom: true,
         sectionId: CUSTOM_SECTION_ID,
@@ -416,8 +509,8 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         priceUnitBasis: "PER_PIECE",
         discountPct: 0,
         markupPct: clampDiscount(markupPct),
-      };
-      return { ...state, sections, lines: [...state.lines, line] };
+      });
+      return withLines({ ...state, sections }, [...state.lines, line]);
     }
 
     case "UPDATE_LINE": {
@@ -453,19 +546,36 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
           ),
         };
       }
-      const lines = nextState.lines.map((l) =>
-        l.id === action.id ? { ...l, ...patch } : l
-      );
-      return { ...nextState, lines };
+      let moneyChanged = false;
+      const lines = nextState.lines.map((l) => {
+        if (l.id !== action.id) return l;
+        const before = state.lines.find((b) => b.id === l.id) ?? l;
+        const next = { ...l, ...patch };
+        if (priceInputsChanged(before, next)) {
+          moneyChanged = true;
+          return { ...next, ...lineFigures(next) };
+        }
+        if (next.qty !== before.qty) {
+          // Same price, new quantity: the stored Disc. Price stands.
+          moneyChanged = true;
+          return { ...next, amount: next.discPrice * next.qty };
+        }
+        // Description or other wording only — figures untouched.
+        return next;
+      });
+      return moneyChanged ? withLines(nextState, lines) : { ...nextState, lines };
     }
 
     case "DELETE_LINE": {
       const lines = state.lines.filter((l) => l.id !== action.id);
-      return { ...state, lines, sections: pruneSections(state.sections, lines) };
+      return withLines({ ...state, sections: pruneSections(state.sections, lines) }, lines);
     }
 
-    case "SET_ADDITIONAL_DISCOUNT":
-      return { ...state, additionalDiscountPct: clampDiscount(action.pct) };
+    case "SET_ADDITIONAL_DISCOUNT": {
+      const pct = clampDiscount(action.pct);
+      if (pct === state.additionalDiscountPct) return state;
+      return withLines({ ...state, additionalDiscountPct: pct }, state.lines);
+    }
 
     case "SET_NOTES":
       return { ...state, notes: action.value };

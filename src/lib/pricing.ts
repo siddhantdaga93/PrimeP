@@ -1,7 +1,12 @@
 // THE PRICING FORMULA — spec §3, generalized in SCHEMA_EXTENSION_v2.md §3.
 // Verified against 4 real quotes (v1) plus the v2 checklist rows. Do not change
 // without re-running pricing.test.ts.
-import type { LineItem, PriceUnitBasis } from "../data/types";
+//
+// This is a calculator, used only at the moment a rep sets something on a
+// line (or the additional discount). Its results are stored on the line and
+// the quote, and every screen reads those stored figures — a saved quote is
+// never priced again. Changing this file changes new work only.
+import type { LineInputs, PriceUnitBasis } from "../data/types";
 import { CGST_RATE, SGST_RATE } from "./constants";
 
 /**
@@ -21,12 +26,38 @@ function ceilClean(n: number): number {
   return Math.ceil(Number(n.toPrecision(12)) - 1e-6) + 0;
 }
 
-/**
- * Round UP to 2 decimal places (for money totals) — house rule: every
- * rounding in a quote favours the seller, never the customer.
- */
+/** Round UP to 2 decimal places — the "up" rule (see Rounding). */
 export function round2(n: number): number {
   return ceilClean(n * 100) / 100;
+}
+
+/**
+ * Ordinary rounding (half away from zero, i.e. .5 goes up), with the same
+ * float-noise snap as ceilClean — 1.005 * 100 comes out of float arithmetic as
+ * 100.49999999999999 and would otherwise round down.
+ */
+function roundClean(n: number): number {
+  const snapped = Number(n.toPrecision(12));
+  return Math.sign(snapped) * Math.round(Math.abs(snapped)) + 0;
+}
+
+/**
+ * - "nearest": ordinary rounding — Disc. Price to the nearest rupee (27 less
+ *   10% = 24.30 -> 24), GST to the nearest paisa, the grand total to the
+ *   nearest rupee with ROUND OFF shown as + or −. Everything new uses this.
+ * - "up": every rounding up — the rule from 17 to 23 Sep 2026. Used only to
+ *   fill in figures a browser still on that build saved without storing them
+ *   (see quotesRepo.ts); never for anything a rep is working on.
+ */
+export type Rounding = "nearest" | "up";
+
+function toRupee(n: number, rounding: Rounding): number {
+  return rounding === "up" ? ceilClean(n) : roundClean(n);
+}
+
+/** Paise (2 decimal places). */
+export function toPaisa(n: number, rounding: Rounding = "nearest"): number {
+  return rounding === "up" ? round2(n) : roundClean(n * 100) / 100;
 }
 
 // Metres per LENGTH for PER_METER categories, when it differs from the 6m default.
@@ -52,7 +83,7 @@ function standardLengthFor(category?: string): number {
  * hardcoded-×6 behaviour unchanged.
  */
 export function lengthFactor(
-  unit: LineItem["unit"],
+  unit: LineInputs["unit"],
   basis: PriceUnitBasis = "PER_LENGTH_6M",
   category?: string
 ): number {
@@ -72,14 +103,11 @@ export function lengthFactor(
 }
 
 /**
- * Net Basic price PER UNIT — rounded UP to the nearest whole rupee (see
- * round2's comment: every rounding in a quote favours the seller).
- * netBasic = ceil( listPrice * lengthFactor * (1 - discount/100) * (1 + markup/100) )
+ * Net Basic price PER UNIT — the Disc. Price — to a whole rupee.
+ * netBasic = round( listPrice * lengthFactor * (1 - discount/100) * (1 + markup/100) )
  * Neither percentage is printed — only the resulting price is.
  *
- * `markupPct` is a trailing optional argument, not inserted next to
- * `discountPct`, so every existing call site (none of which know about
- * markup) keeps compiling and behaving exactly as before. The two are meant
+ * Discount and markup are meant
  * to be mutually exclusive per line — enforced in quoteReducer.ts, not here —
  * but the formula composes them rather than picking one, so a line that
  * somehow had both set would still price correctly instead of silently
@@ -87,32 +115,39 @@ export function lengthFactor(
  */
 export function netBasic(
   listPrice: number,
-  unit: LineItem["unit"],
+  unit: LineInputs["unit"],
   discountPct: number,
   basis?: PriceUnitBasis,
   category?: string,
-  markupPct = 0
+  markupPct = 0,
+  rounding: Rounding = "nearest"
 ): number {
   const raw =
     listPrice *
     lengthFactor(unit, basis, category) *
     (1 - discountPct / 100) *
     (1 + markupPct / 100);
-  return ceilClean(raw);
+  return toRupee(raw, rounding);
 }
 
-/** Line amount = netBasic (rounded first) × qty. */
-export function lineAmount(item: LineItem): number {
-  return (
-    netBasic(
-      item.listPrice,
-      item.unit,
-      item.discountPct,
-      item.priceUnitBasis,
-      item.category,
-      item.markupPct
-    ) * item.qty
+/**
+ * A line's figures: Disc. Price, and Amount = Disc. Price × qty — the price is
+ * rounded first, so Amount always equals qty × the price printed beside it.
+ */
+export function lineFigures(
+  line: LineInputs,
+  rounding: Rounding = "nearest"
+): { discPrice: number; amount: number } {
+  const discPrice = netBasic(
+    line.listPrice,
+    line.unit,
+    line.discountPct,
+    line.priceUnitBasis,
+    line.category,
+    line.markupPct,
+    rounding
   );
+  return { discPrice, amount: discPrice * line.qty };
 }
 
 export type Totals = {
@@ -124,30 +159,35 @@ export type Totals = {
   afterDiscount: number;
   cgst: number;
   sgst: number;
-  /** Paise added to bring the grand total to a whole rupee. */
+  /** Paise added (positive) or taken off (negative) to reach a whole rupee. */
   roundOff: number;
   grandTotal: number;
 };
 
 /**
- * The quote's money, verified against the issued quote "Minimines Cleantech
- * Solutions 64": sub total 23,58,400 less 10% = 21,22,560, GST 1,91,030.40 each
- * side, total 25,04,620.80, rounded off by +0.20 to a flat 25,04,621.
+ * The quote's money, from its lines' stored Amounts — verified against the
+ * issued quote "Minimines Cleantech Solutions 64": sub total 23,58,400 less
+ * 10% = 21,22,560, GST 1,91,030.40 each side, total 25,04,620.80, rounded off
+ * by +0.20 to a flat 25,04,621.
  *
- * Category discounts are already baked into each line (they move with oil prices
- * and are set by hand); the additional discount is a single negotiated figure
- * applied to the whole quote after them.
+ * Only called when a line's amount or the additional discount changes; the
+ * result is stored on the quote and read from there.
  */
-export function computeTotals(items: LineItem[], additionalDiscountPct = 0): Totals {
-  const subTotal = round2(items.reduce((sum, it) => sum + lineAmount(it), 0));
+export function computeTotals(
+  lines: { amount: number }[],
+  additionalDiscountPct = 0,
+  rounding: Rounding = "nearest"
+): Totals {
+  const paisa = (n: number) => toPaisa(n, rounding);
+  const subTotal = paisa(lines.reduce((sum, l) => sum + l.amount, 0));
   const pct = clampDiscount(additionalDiscountPct);
-  const afterDiscount = round2(subTotal * (1 - pct / 100));
-  const cgst = round2(afterDiscount * CGST_RATE);
-  const sgst = round2(afterDiscount * SGST_RATE);
-  const beforeRounding = round2(afterDiscount + cgst + sgst);
-  // Quotes always go out at a whole rupee, rounded up, with the difference shown.
-  const grandTotal = ceilClean(beforeRounding);
-  const roundOff = round2(grandTotal - beforeRounding);
+  const afterDiscount = paisa(subTotal * (1 - pct / 100));
+  const cgst = paisa(afterDiscount * CGST_RATE);
+  const sgst = paisa(afterDiscount * SGST_RATE);
+  const beforeRounding = paisa(afterDiscount + cgst + sgst);
+  // Quotes always go out at a whole rupee, with the difference shown.
+  const grandTotal = toRupee(beforeRounding, rounding);
+  const roundOff = paisa(grandTotal - beforeRounding);
   return { subTotal, additionalDiscountPct: pct, afterDiscount, cgst, sgst, roundOff, grandTotal };
 }
 

@@ -9,7 +9,6 @@
 import { describe, it, expect } from "vitest";
 import { loadSeed } from "../data/sheet";
 import { makeInitialState, quoteReducer, defaultDescription } from "./quoteReducer";
-import { lineAmount } from "../lib/pricing";
 
 const { prices, config } = loadSeed();
 const hdpe = prices.find((p) => p.category === "HDPE")!;
@@ -109,7 +108,7 @@ describe("ADD_TRADING_LINE", () => {
       listPrice: 300,
       markupPct: 0,
     });
-    expect(lineAmount(state.lines[0])).toBe(600);
+    expect(state.lines[0].amount).toBe(600);
   });
 
   it("keeps a row priced 0 — a real row, not a missing one", () => {
@@ -123,7 +122,7 @@ describe("ADD_TRADING_LINE", () => {
     });
     expect(state.lines).toHaveLength(1);
     expect(state.lines[0].listPrice).toBe(0);
-    expect(lineAmount(state.lines[0])).toBe(0);
+    expect(state.lines[0].amount).toBe(0);
   });
 });
 

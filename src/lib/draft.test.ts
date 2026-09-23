@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import type { PersistedQuote } from "../state/quoteReducer";
 import { makeInitialState } from "../state/quoteReducer";
 import { loadSeed } from "../data/sheet";
+import { COMPANIES } from "./companies";
 import {
   saveDraft,
   loadDraft,
@@ -71,6 +72,20 @@ describe("draft round-trip", () => {
     expect(back?.savedQuoteId).toBe("abc-123");
     expect(back?.baseUpdatedAt).toBe("2026-07-30T11:00:00Z");
     expect(back?.quote.notes).toBe("hello");
+  });
+
+  it("keeps stored figures, totals and letterhead across a refresh", () => {
+    // The draft is the only thing that survives a refresh, so it must carry
+    // the figures exactly — a refreshed quote must not come back repriced.
+    const quote = {
+      ...blank(),
+      totals: { ...blank().totals, subTotal: 25, grandTotal: 30, roundOff: 0.5 },
+      letterhead: { ...COMPANIES.PPF, gstNo: "KEEP-ME" },
+    };
+    saveDraft({ v: 2, quote, savedQuoteId: null, baseUpdatedAt: null });
+    const back = loadDraft()!.quote;
+    expect(back.totals).toEqual(quote.totals);
+    expect(back.letterhead?.gstNo).toBe("KEEP-ME");
   });
 
   it("returns null when there is no draft", () => {

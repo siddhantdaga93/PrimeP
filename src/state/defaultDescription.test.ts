@@ -5,7 +5,7 @@
 // genuinely share the exact same bare part names.
 import { describe, it, expect } from "vitest";
 import { loadSeed } from "../data/sheet";
-import { defaultDescription } from "./quoteReducer";
+import { defaultDescription, withPrefix } from "./quoteReducer";
 import type { PriceRow } from "../data/types";
 
 const { prices } = loadSeed();
@@ -134,5 +134,68 @@ describe("defaultDescription — descriptionPrefix per category", () => {
     );
     expect(defaultDescription(findRow("HDPE", "HDPE Pipe PE100"))).toMatch(/^HDPE Pipe PE100 /);
     expect(defaultDescription(findRow("PPH_FITTING", "PPH End Cap"))).toMatch(/^PPH End Cap /);
+  });
+});
+
+describe("defaultDescription — never says a word twice", () => {
+  // Five issued quote lines read "HDPE Electrofusion Electrofusion Saddle …":
+  // the category prefix "HDPE Electrofusion" was glued onto product families
+  // that already begin with "Electrofusion".
+  it("HDPE Electrofusion Saddle and Reducer print the word once", () => {
+    const saddle = prices.find(
+      (p) => p.category === "HDPE_EF_FITTING" && /^Electrofusion Saddle/.test(p.productFamily)
+    );
+    const reducer = prices.find(
+      (p) => p.category === "HDPE_EF_FITTING" && /^Electrofusion Reducer/.test(p.productFamily)
+    );
+    expect(saddle && defaultDescription(saddle)).toMatch(/^HDPE Electrofusion Saddle/);
+    expect(reducer && defaultDescription(reducer)).toMatch(/^HDPE Electrofusion Reducer/);
+  });
+
+  it("no catalogue row repeats any word, and none has stray spacing or empty brackets", () => {
+    // Every row, not a sample — the duplicate above hid in 32 of 2,103 rows.
+    // A word ≥2 letters appearing twice anywhere in one description is
+    // flagged, not only side by side, so a repeat split by a size can't slip
+    // through either.
+    const problems: string[] = [];
+    for (const row of prices) {
+      const d = defaultDescription(row);
+      if (/\s\s|\(\)|^\s|\s$/.test(d)) problems.push(`spacing: ${d}`);
+      const seen = new Set<string>();
+      for (const word of d.toLowerCase().replace(/[()]/g, "").split(" ")) {
+        if (word.length >= 2 && seen.has(word)) problems.push(`"${word}" twice: ${d}`);
+        seen.add(word);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+describe("withPrefix", () => {
+  it("joins a prefix the family doesn't already start with", () => {
+    expect(withPrefix("PPR", "Elbow 45")).toBe("PPR Elbow 45");
+    expect(withPrefix("HDPE Electrofusion", "Coupler")).toBe("HDPE Electrofusion Coupler");
+  });
+
+  it("merges the words where prefix ends and family begins", () => {
+    expect(withPrefix("HDPE Electrofusion", "Electrofusion Saddle")).toBe(
+      "HDPE Electrofusion Saddle"
+    );
+    expect(withPrefix("HDPE Electrofusion", "electrofusion reducer")).toBe(
+      "HDPE Electrofusion reducer"
+    );
+    expect(withPrefix("PPR", "PPR Elbow")).toBe("PPR Elbow");
+    expect(withPrefix("HDPE Electrofusion", "HDPE Electrofusion Tee")).toBe(
+      "HDPE Electrofusion Tee"
+    );
+  });
+
+  it("leaves a family alone when there's no prefix", () => {
+    expect(withPrefix(undefined, "Bend 90")).toBe("Bend 90");
+    expect(withPrefix("", "Bend 90")).toBe("Bend 90");
+  });
+
+  it("only merges at the join, never a matching word elsewhere", () => {
+    expect(withPrefix("PVC", "Reducer PVC to GI")).toBe("PVC Reducer PVC to GI");
   });
 });

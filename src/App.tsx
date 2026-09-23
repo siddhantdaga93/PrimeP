@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import type { LineItem, PriceRow } from "./data/types";
 import { loadSeed } from "./data/sheet";
 import { loadCatalogue, type CatalogueResult } from "./data/catalogue";
-import { computeTotals } from "./lib/pricing";
 import {
   defaultDescription,
   makeInitialState,
@@ -59,6 +58,7 @@ import QuotesList from "./components/QuotesList";
 import AppHeader from "./components/AppHeader";
 import AccountMenu from "./components/AccountMenu";
 import RepPicker from "./components/RepPicker";
+import { COMPANIES } from "./lib/companies";
 
 type Mode = "edit" | "preview" | "enquiry" | "trading" | "quotes";
 type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
@@ -121,8 +121,10 @@ export default function App() {
     const base = makeInitialState(cfg);
     if (!restored) return base;
     return {
-      ...base,
-      ...restored.quote,
+      // Through RESTORE, not a bare spread over a fresh quote: RESTORE fills
+      // in fields a draft from an older build lacks — above all a line's
+      // stored figures, which a spread would have left undefined.
+      ...quoteReducer(base, { type: "RESTORE", payload: restored.quote }),
       config: cfg,
       // A signatory left over from a stale draft — an earlier tab, a reload,
       // a shift change on a shared computer — must not silently carry over
@@ -385,24 +387,15 @@ export default function App() {
       v: 2,
       savedQuoteId,
       baseUpdatedAt,
-      quote: {
-        customer: state.customer,
-        company: state.company,
-        quoteNumber: state.quoteNumber,
-        sections: state.sections,
-        lines: state.lines,
-        terms: state.terms,
-        signatory: state.signatory,
-        additionalDiscountPct: state.additionalDiscountPct,
-        notes: state.notes,
-      },
+      // persistedQuote rather than a hand-picked field list, so a field added
+      // to the quote (stored totals, letterhead) can't be silently left out
+      // of the draft.
+      quote: persistedQuote(state),
     });
   }, [state, savedQuoteId, baseUpdatedAt]);
 
-  const totals = useMemo(
-    () => computeTotals(state.lines, state.additionalDiscountPct),
-    [state.lines, state.additionalDiscountPct]
-  );
+  // Stored on the quote, never re-derived here — see QuoteState.totals.
+  const totals = state.totals;
   const validation = validateForGenerate(state);
   const currentSnapshot = useMemo(() => quoteSnapshot(persistedQuote(state)), [state]);
   const isGenerated = generatedSnapshot !== null && generatedSnapshot === currentSnapshot;
@@ -481,15 +474,8 @@ export default function App() {
           sourceText,
           expectedUpdatedAt: baseUpdatedAt,
           quote: {
-            customer: state.customer,
-            company: state.company,
+            ...persistedQuote(state),
             quoteNumber: state.quoteNumber || quoteNumberPlaceholder,
-            sections: state.sections,
-            lines: state.lines,
-            terms: state.terms,
-            signatory: state.signatory,
-                additionalDiscountPct: state.additionalDiscountPct,
-            notes: state.notes,
           },
         });
         setSavedQuoteId(id);
@@ -548,6 +534,10 @@ export default function App() {
     const rev = reviseQuote(state.quoteNumber, todayDDMMYYYY());
     dispatch({ type: "SET_QUOTE_NUMBER", value: rev.quoteNumber });
     dispatch({ type: "SET_CUSTOMER", field: "date", value: rev.date });
+    // Re-issued today, so on today's letterhead. Every figure stays exactly as
+    // issued unless the rep changes that line. Edit (below) keeps the stored
+    // letterhead: it's a correction of the same document.
+    dispatch({ type: "SET_LETTERHEAD", letterhead: null });
 
     if (rev.detach) {
       // Forget which record this came from, so Generate inserts a fresh one and
@@ -588,6 +578,9 @@ export default function App() {
         ...quote,
         quoteNumber: "",
         customer: { ...quote.customer, date: todayDDMMYYYY() },
+        // A new quote, so today's letterhead. Figures are copied exactly as
+        // they were; only lines the rep changes get new ones.
+        letterhead: null,
       },
     });
     setSavedQuoteId(null);
@@ -767,17 +760,7 @@ export default function App() {
     try {
       const { id, updatedAt } = await saveQuote({
         createdBy: rep,
-        quote: {
-          customer: state.customer,
-          company: state.company,
-          quoteNumber,
-          sections: state.sections,
-          lines: state.lines,
-          terms: state.terms,
-          signatory: state.signatory,
-            additionalDiscountPct: state.additionalDiscountPct,
-          notes: state.notes,
-        },
+        quote: { ...persistedQuote(state), quoteNumber },
       });
       setSavedQuoteId(id);
       setBaseUpdatedAt(updatedAt);
@@ -843,17 +826,7 @@ export default function App() {
       v: 2 as const,
       savedQuoteId,
       baseUpdatedAt,
-      quote: {
-        customer: state.customer,
-        company: state.company,
-        quoteNumber: state.quoteNumber,
-        sections: state.sections,
-        lines: state.lines,
-        terms: state.terms,
-        signatory: state.signatory,
-        additionalDiscountPct: state.additionalDiscountPct,
-        notes: state.notes,
-      },
+      quote: persistedQuote(state),
     };
   }
 
@@ -1103,7 +1076,7 @@ export default function App() {
         </div>
         <div className="preview-stage">
           <QuotationPrint
-            company={state.company}
+            letterhead={state.letterhead ?? COMPANIES[state.company]}
             customer={state.customer}
             lines={state.lines}
             totals={totals}

@@ -4,7 +4,8 @@
 // archive has to derive them from a quote that was never loaded into the
 // editor. Both go through here so a downloaded PDF can't drift from what the
 // preview prints.
-import { computeTotals, type Totals } from "./pricing";
+import type { Totals } from "./pricing";
+import { COMPANIES, type CompanyInfo } from "./companies";
 import {
   resolvedFreight,
   resolvedPayment,
@@ -14,7 +15,7 @@ import {
 import type { ResolvedTerms } from "../components/QuotationPrint";
 
 export type QuoteDocument = {
-  company: PersistedQuote["company"];
+  letterhead: CompanyInfo;
   customer: PersistedQuote["customer"];
   lines: PersistedQuote["lines"];
   totals: Totals;
@@ -26,10 +27,12 @@ export type QuoteDocument = {
 
 export function quoteDocument(q: PersistedQuote): QuoteDocument {
   return {
-    company: q.company ?? "PPF",
+    // Stored with the quote; only a quote not yet issued falls back to the
+    // company's current details.
+    letterhead: q.letterhead ?? COMPANIES[q.company ?? "PPF"],
     customer: q.customer,
     lines: q.lines,
-    totals: computeTotals(q.lines, q.additionalDiscountPct),
+    totals: q.totals,
     terms: {
       gst: q.terms.gst,
       freight: resolvedFreight(q.terms),

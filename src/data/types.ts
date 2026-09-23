@@ -56,7 +56,20 @@ export type LineItem = {
    * isn't actively setting.
    */
   markupPct: number;
+  /**
+   * The Disc. Price and Amount this line shows and prints — worked out once,
+   * at the moment a rep sets the line's price, discount, markup, unit or qty
+   * (see withFigures in quoteReducer.ts), then stored and only ever read.
+   * A saved quote is a record of what was issued: opening, printing, editing,
+   * revising or duplicating it never works these out again, so no later
+   * change to the pricing rules can alter a quote a customer already has.
+   */
+  discPrice: number;
+  amount: number;
 };
+
+/** A line before its figures are worked out. */
+export type LineInputs = Omit<LineItem, "discPrice" | "amount">;
 
 export type Section = {
   id: string;

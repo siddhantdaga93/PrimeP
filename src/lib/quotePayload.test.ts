@@ -9,6 +9,7 @@ import type { PersistedQuote } from "../state/quoteReducer";
 import { makeInitialState } from "../state/quoteReducer";
 import { loadSeed } from "../data/sheet";
 import { toQuotePayload, parseSaveResult, QuoteConflictError } from "./quotePayload";
+import { COMPANIES } from "./companies";
 
 const { config, prices } = loadSeed();
 
@@ -53,6 +54,8 @@ describe("toQuotePayload", () => {
           markupPct: 0,
           priceUnitBasis: hdpe.priceUnitBasis,
           odMM: undefined,
+          discPrice: 100,
+          amount: 300,
         },
       ],
     };
@@ -60,7 +63,9 @@ describe("toQuotePayload", () => {
     expect(lines[0].od_mm).toBeNull();
   });
 
-  it("computes the stored totals rather than trusting a caller", () => {
+  it("sends exactly the figures the quote shows — never works them out again", () => {
+    // Deliberately inconsistent figures: if the payload recomputed anything,
+    // it would "correct" these. It must send them as they are.
     const q: PersistedQuote = {
       ...blank(),
       lines: [
@@ -72,16 +77,47 @@ describe("toQuotePayload", () => {
           description: "WIDGET",
           qty: 2,
           unit: "NOS",
-          listPrice: 100,
-          discountPct: 0,
+          listPrice: 27,
+          discountPct: 10,
           markupPct: 0,
           priceUnitBasis: "PER_PIECE",
+          discPrice: 25, // "up" rule; the current rule would say 24
+          amount: 50,
         },
       ],
+      totals: {
+        subTotal: 50,
+        additionalDiscountPct: 0,
+        afterDiscount: 50,
+        cgst: 4.5,
+        sgst: 4.5,
+        roundOff: 0,
+        grandTotal: 59,
+      },
     };
     const payload = toQuotePayload(q, "LALITHA");
-    expect(payload.sub_total).toBe(200);
-    expect(Number(payload.grand_total)).toBeGreaterThan(200); // GST added
+    const lines = payload.lines as Record<string, unknown>[];
+    expect(lines[0].disc_price).toBe(25);
+    expect(lines[0].amount).toBe(50);
+    expect(payload).toMatchObject({
+      sub_total: 50,
+      after_discount: 50,
+      cgst: 4.5,
+      sgst: 4.5,
+      round_off: 0,
+      grand_total: 59,
+    });
+  });
+
+  it("stores the letterhead it's issued on", () => {
+    const fresh = toQuotePayload({ ...blank(), company: "RISHI" }, "X");
+    expect((fresh.letterhead as { name: string }).name).toMatch(/RISHI POLYMACH/);
+    // A saved quote keeps its own, whatever the company's details are today.
+    const kept = toQuotePayload(
+      { ...blank(), company: "RISHI", letterhead: { ...COMPANIES.RISHI, gstNo: "OLD-GST" } },
+      "X"
+    );
+    expect((kept.letterhead as { gstNo: string }).gstNo).toBe("OLD-GST");
   });
 
   it("preserves line order, which the database turns into sort_order", () => {
@@ -97,6 +133,8 @@ describe("toQuotePayload", () => {
       discountPct: 0,
       markupPct: 0,
       priceUnitBasis: "PER_PIECE" as const,
+      discPrice: 1,
+      amount: 1,
     });
     const q: PersistedQuote = { ...blank(), lines: [line("C"), line("A"), line("B")] };
     const lines = toQuotePayload(q, "X").lines as Record<string, unknown>[];
