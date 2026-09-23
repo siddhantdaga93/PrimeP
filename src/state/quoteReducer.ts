@@ -9,6 +9,7 @@ import {
   type Totals,
 } from "../lib/pricing";
 import { todayDDMMYYYY } from "../lib/format";
+import { printedUnit } from "../lib/units";
 import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
 import { applyCompanyTerms, type CompanyInfo, type CompanyKey } from "../lib/companies";
 import { getCategoryConfig } from "../data/categoryConfig";
@@ -214,11 +215,16 @@ const EMPTY_CONFIG: Config = {
 
 function termsFromConfig(config: Config): Terms {
   return {
-    freightChoice: config.freightOptions[0] ?? "Included",
+    // Defaults the owner set (Sep 2026): freight extra to the customer's
+    // account, 100% advance — each falling back to the first option if the
+    // settings ever stop listing it. Saved quotes keep their own terms.
+    freightChoice:
+      config.freightOptions.find((f) => /extra/i.test(f)) ??
+      config.freightOptions[0] ??
+      "Included",
     freightCustom: "",
-    // Default payment = the 50% preset if present, else first option — spec §5.5.
     paymentChoice:
-      config.paymentOptions.find((p) => /50%/i.test(p)) ??
+      config.paymentOptions.find((p) => /100%/.test(p)) ??
       config.paymentOptions.find((p) => p !== CUSTOM_TOKEN) ??
       CUSTOM_TOKEN,
     paymentCustom: "",
@@ -267,7 +273,7 @@ export function makeInitialState(config: Config = EMPTY_CONFIG): QuoteState {
 
 /** A new line, priced. */
 function withFigures(line: LineInputs): LineItem {
-  return { ...line, ...lineFigures(line) };
+  return { ...line, ...lineFigures(line), unitLabel: printedUnit(line.unit, line.qty) };
 }
 
 /** What a line's Disc. Price depends on — qty only affects its Amount. */
@@ -296,6 +302,11 @@ export type Action =
   | { type: "RESTORE"; payload: PersistedQuote }
   /** null = use the company's current letterhead (Revise, Duplicate). */
   | { type: "SET_LETTERHEAD"; letterhead: CompanyInfo | null }
+  /**
+   * Re-word every line's unit by today's rule ("1 NO"). For Revise and
+   * Duplicate — new documents; prices stay exactly as they were.
+   */
+  | { type: "RELABEL_UNITS" }
   | { type: "SET_CUSTOMER"; field: keyof Customer; value: string }
   | { type: "SET_CUSTOMER_BULK"; patch: Partial<Customer> }
   // `description` overrides the catalogue's own wording (defaultDescription
@@ -404,7 +415,8 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
       const lines = action.payload.lines.map((l) => {
         // A line from before markupPct existed has it absent, not 0 —
         // undefined/100 is NaN, which would wreck the line's price.
-        const withMarkup = { ...l, markupPct: l.markupPct ?? 0 };
+        // A line from before unit labels were stored printed its unit as-is.
+        const withMarkup = { ...l, markupPct: l.markupPct ?? 0, unitLabel: l.unitLabel ?? l.unit };
         return typeof l.discPrice === "number" && typeof l.amount === "number"
           ? withMarkup
           : { ...withMarkup, ...lineFigures(withMarkup, legacy) };
@@ -432,6 +444,12 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
 
     case "SET_LETTERHEAD":
       return { ...state, letterhead: action.letterhead };
+
+    case "RELABEL_UNITS":
+      return {
+        ...state,
+        lines: state.lines.map((l) => ({ ...l, unitLabel: printedUnit(l.unit, l.qty) })),
+      };
 
     case "SET_CUSTOMER":
       return {
@@ -551,6 +569,9 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         if (l.id !== action.id) return l;
         const before = state.lines.find((b) => b.id === l.id) ?? l;
         const next = { ...l, ...patch };
+        if (next.qty !== before.qty || next.unit !== before.unit) {
+          next.unitLabel = printedUnit(next.unit, next.qty);
+        }
         if (priceInputsChanged(before, next)) {
           moneyChanged = true;
           return { ...next, ...lineFigures(next) };

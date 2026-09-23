@@ -36,6 +36,7 @@ const issuedLine: LineItem = {
   priceUnitBasis: "PER_PIECE",
   discPrice: 25,
   amount: 50,
+  unitLabel: "NOS",
 };
 const issuedTotals: Totals = {
   subTotal: 50,

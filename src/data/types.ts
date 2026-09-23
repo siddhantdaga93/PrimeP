@@ -66,10 +66,16 @@ export type LineItem = {
    */
   discPrice: number;
   amount: number;
+  /**
+   * The unit word printed beside the qty — "NO"/"NOS" for pieces (see
+   * printedUnit in lib/units.ts). Stored for the same reason as the figures
+   * above: a quote issued as "1 NOS" keeps printing "NOS".
+   */
+  unitLabel: string;
 };
 
 /** A line before its figures are worked out. */
-export type LineInputs = Omit<LineItem, "discPrice" | "amount">;
+export type LineInputs = Omit<LineItem, "discPrice" | "amount" | "unitLabel">;
 
 export type Section = {
   id: string;

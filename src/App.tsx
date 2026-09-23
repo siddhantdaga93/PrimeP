@@ -30,7 +30,7 @@ import {
 } from "./lib/supabase";
 import { callWithTimeout } from "./lib/retry";
 import { isValidRep, signatoryAfterRepSwitch, signatoryForRestoredDraft } from "./lib/repName";
-import { canRevise, reviseQuote } from "./lib/revision";
+import { printedQuoteNumber, reviseQuote, revisionBase } from "./lib/revision";
 import { quoteSnapshot } from "./lib/quoteSnapshot";
 import { todayDDMMYYYY } from "./lib/format";
 import { cleanGst, cleanMobile, cleanPincode, dateProblem, gstProblem, mobileProblem, pincodeProblem } from "./lib/fieldFormat";
@@ -40,6 +40,7 @@ import {
   loadQuote,
   nextQuoteNumber as dbNextQuoteNumber,
   QuoteConflictError,
+  quoteNumbersStartingWith,
 } from "./lib/quotesRepo";
 import type { BrandKey } from "./data/categoryConfig";
 import CustomerBlock from "./components/CustomerBlock";
@@ -77,7 +78,7 @@ type EditIntent =
   /** Correcting a saved quote — Generate saves over the same record. */
   | { kind: "edit"; quoteNumber: string }
   /** Re-issuing on a later day — see revision.ts. */
-  | { kind: "revise"; isNew: boolean }
+  | { kind: "revise" }
   /** A copy of another quote, filed as a brand new one. */
   | { kind: "duplicate"; from: string };
 
@@ -530,27 +531,35 @@ export default function App() {
    * a rep who presses Revise and changes their mind has still altered nothing in
    * the archive. The new record appears when they press Generate.
    */
-  function startRevision() {
-    const rev = reviseQuote(state.quoteNumber, todayDDMMYYYY());
+  async function startRevision() {
+    // Every revision is a new record with a number of its own, so find the
+    // revisions this quote already has. If the archive can't be reached, the
+    // next number after this one is used — the save still refuses a duplicate.
+    let taken: string[] = [];
+    try {
+      taken = await quoteNumbersStartingWith(revisionBase(state.quoteNumber));
+    } catch {
+      taken = [];
+    }
+    const rev = reviseQuote(state.quoteNumber, todayDDMMYYYY(), taken);
     dispatch({ type: "SET_QUOTE_NUMBER", value: rev.quoteNumber });
     dispatch({ type: "SET_CUSTOMER", field: "date", value: rev.date });
     // Re-issued today, so on today's letterhead. Every figure stays exactly as
     // issued unless the rep changes that line. Edit (below) keeps the stored
     // letterhead: it's a correction of the same document.
     dispatch({ type: "SET_LETTERHEAD", letterhead: null });
+    dispatch({ type: "RELABEL_UNITS" });
 
-    if (rev.detach) {
-      // Forget which record this came from, so Generate inserts a fresh one and
-      // the quote it was revised from stays exactly as it was issued.
-      setSavedQuoteId(null);
-      setBaseUpdatedAt(null);
-    }
+    // Forget which record this came from, so Generate inserts a fresh one and
+    // the quote it was revised from stays exactly as it was issued.
+    setSavedQuoteId(null);
+    setBaseUpdatedAt(null);
 
     setConflict(null);
     setSaveState("idle");
     setSaveError("");
     setOpenedFromArchive(false);
-    setEditIntent({ kind: "revise", isNew: rev.detach });
+    setEditIntent({ kind: "revise" });
     setMode("edit");
   }
 
@@ -583,6 +592,7 @@ export default function App() {
         letterhead: null,
       },
     });
+    dispatch({ type: "RELABEL_UNITS" });
     setSavedQuoteId(null);
     setBaseUpdatedAt(null);
     setConflict(null);
@@ -999,13 +1009,9 @@ export default function App() {
                 <button className="tb-btn" onClick={startEditing}>
                   ✏️ Edit
                 </button>
-                {/* Revising means re-issuing on a later day. On the day it was
-                    quoted, changing it is just editing. */}
-                {canRevise(state.customer.date, todayDDMMYYYY()) && (
-                  <button className="tb-btn" onClick={startRevision}>
-                    Revise (dated today)
-                  </button>
-                )}
+                <button className="tb-btn" onClick={startRevision}>
+                  Revise (dated today)
+                </button>
                 <button className="tb-btn" onClick={() => startDuplicate(persistedQuote(state))}>
                   ⧉ Duplicate
                 </button>
@@ -1220,10 +1226,9 @@ export default function App() {
       )}
       {editIntent?.kind === "revise" && (
         <div className="banner info no-print" style={{ marginTop: 12 }}>
-          <strong>Revising {state.quoteNumber}.</strong> Dated today.{" "}
-          {editIntent.isNew
-            ? "Generate will file this as a new quote — the one it was revised from stays as it was issued."
-            : "This quote is already a revision, so Generate updates it and moves its date."}
+          <strong>Revising — filed as {state.quoteNumber}.</strong> Dated today. Generate
+          saves this as a new quote; every earlier version stays as it was issued. The
+          customer&apos;s copy reads {printedQuoteNumber(state.quoteNumber)}.
         </div>
       )}
       {editIntent?.kind === "duplicate" && (

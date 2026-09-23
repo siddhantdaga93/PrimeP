@@ -8,6 +8,12 @@ describe("downloadFileName", () => {
     );
   });
 
+  it("names a revision as the customer sees it — REVISED, without the archive's count", () => {
+    expect(
+      downloadFileName([{ quoteNumber: "PPF /12/2026-27 REVISED 3", customerName: "Ampar" }])
+    ).toBe("PPF-12-2026-27 REVISED Ampar");
+  });
+
   it("falls back to a plain name when the quote has neither", () => {
     expect(downloadFileName([{ quoteNumber: "", customerName: "" }])).toBe("Quotation");
   });

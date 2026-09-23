@@ -56,6 +56,7 @@ describe("toQuotePayload", () => {
           odMM: undefined,
           discPrice: 100,
           amount: 300,
+          unitLabel: "MTR",
         },
       ],
     };
@@ -83,6 +84,7 @@ describe("toQuotePayload", () => {
           priceUnitBasis: "PER_PIECE",
           discPrice: 25, // "up" rule; the current rule would say 24
           amount: 50,
+          unitLabel: "NOS",
         },
       ],
       totals: {
@@ -135,6 +137,7 @@ describe("toQuotePayload", () => {
       priceUnitBasis: "PER_PIECE" as const,
       discPrice: 1,
       amount: 1,
+      unitLabel: "NOS",
     });
     const q: PersistedQuote = { ...blank(), lines: [line("C"), line("A"), line("B")] };
     const lines = toQuotePayload(q, "X").lines as Record<string, unknown>[];

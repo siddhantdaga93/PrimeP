@@ -63,6 +63,7 @@ import { appendParsingNote, formatParsingNotes, loadParsingNotes } from "../lib/
 import { money } from "../lib/format";
 import { COMPANY_OPTIONS } from "../lib/companies";
 import { netBasic } from "../lib/pricing";
+import { printedUnit } from "../lib/units";
 
 export type Approvals = Record<string, boolean>;
 export type Decisions = Record<string, DecisionValue>;
@@ -412,7 +413,7 @@ export default function EnquiryReview({
                     )}
                   </td>
                   <td className="num review-col-qty">
-                    {planned ? `${planned.qty} ${planned.unit}` : row.qty > 0 ? row.qty : "—"}
+                    {planned ? `${planned.qty} ${printedUnit(planned.unit, planned.qty)}` : row.qty > 0 ? row.qty : "—"}
                   </td>
                   <td className="num review-col-amount">
                     {planned ? money(amountOf(planned.row, planned.unit, planned.qty)) : "—"}

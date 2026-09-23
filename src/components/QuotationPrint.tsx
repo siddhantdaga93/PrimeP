@@ -5,6 +5,8 @@ import type { Customer } from "../state/quoteReducer";
 import type { Totals } from "../lib/pricing";
 import { money, rupees } from "../lib/format";
 import type { CompanyInfo } from "../lib/companies";
+import { UNIT_OPTION_LABEL, UNIT_ORDER } from "../lib/units";
+import { printedQuoteNumber } from "../lib/revision";
 import NumberField from "./NumberField";
 
 export type ResolvedTerms = {
@@ -171,7 +173,8 @@ export default function QuotationPrint({
               </div>
               <div>
                 <span className="lbl">Q N -- P I : </span>
-                {quoteNumber}
+                {/* "REVISED 3" in the archive; the customer just sees REVISED. */}
+                {printedQuoteNumber(quoteNumber)}
               </div>
               <div>
                 <span className="lbl">GST NO : </span>
@@ -384,15 +387,16 @@ function ItemRow({
                 onUpdateLine!(row.id, { unit: e.target.value as LineItem["unit"] })
               }
             >
-              <option value="NOS">NOS</option>
-              <option value="MTR">MTR</option>
-              <option value="LENGTH">LENGTH</option>
-              <option value="LTR">LTR</option>
+              {UNIT_ORDER.map((u) => (
+                <option key={u} value={u}>
+                  {UNIT_OPTION_LABEL[u]}
+                </option>
+              ))}
             </select>
-            <span className="q-print-only">{row.unit}</span>
+            <span className="q-print-only">{row.unitLabel}</span>
           </>
         ) : (
-          row.unit
+          row.unitLabel
         )}
       </td>
       <td className="r">{money(row.discPrice)}</td>

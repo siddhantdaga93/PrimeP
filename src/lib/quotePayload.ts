@@ -80,6 +80,7 @@ export function toQuotePayload(
       od_mm: l.odMM ?? null,
       disc_price: l.discPrice,
       amount: l.amount,
+      unit_label: l.unitLabel,
     })),
   };
 }

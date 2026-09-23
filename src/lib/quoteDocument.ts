@@ -6,6 +6,7 @@
 // preview prints.
 import type { Totals } from "./pricing";
 import { COMPANIES, type CompanyInfo } from "./companies";
+import { printedQuoteNumber } from "./revision";
 import {
   resolvedFreight,
   resolvedPayment,
@@ -63,7 +64,11 @@ export function downloadFileName(
     s.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
   if (quotes.length === 1) {
     const [q] = quotes;
-    return clean([q.quoteNumber, q.customerName].filter(Boolean).join(" ")) || "Quotation";
+    // Named as printed — the customer sees the file name too.
+    return (
+      clean([printedQuoteNumber(q.quoteNumber), q.customerName].filter(Boolean).join(" ")) ||
+      "Quotation"
+    );
   }
   const date = today.toISOString().slice(0, 10);
   return `Quotations (${quotes.length}) ${date}`;

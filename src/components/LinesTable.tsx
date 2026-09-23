@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { LineItem } from "../data/types";
 import { money } from "../lib/format";
+import { UNIT_OPTION_LABEL, UNIT_ORDER } from "../lib/units";
 import NumberField from "./NumberField";
 
 type SortKey = "category" | "description" | "price";
@@ -149,13 +150,14 @@ export default function LinesTable({
                           onUpdate(row.id, { unit: e.target.value as LineItem["unit"] })
                         }
                       >
-                        <option value="NOS">NOS</option>
-                        <option value="MTR">MTR</option>
-                        <option value="LENGTH">LENGTH</option>
-                        <option value="LTR">LTR</option>
+                        {UNIT_ORDER.map((u) => (
+                          <option key={u} value={u}>
+                            {UNIT_OPTION_LABEL[u]}
+                          </option>
+                        ))}
                       </select>
                     ) : (
-                      row.unit
+                      row.unitLabel
                     )}
                   </td>
                   <td className="num">

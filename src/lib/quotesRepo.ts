@@ -211,9 +211,11 @@ export async function loadQuote(id: string): Promise<LoadedQuote> {
     // this column existed reads back with the field simply absent, not 0.
     markupPct: Number(l.markup_pct ?? 0),
     };
+    // Saved before unit labels were stored: it printed its unit as-is.
+    const unitLabel: string = l.unit_label ?? l.unit;
     return l.disc_price == null || l.amount == null
-      ? { ...inputs, ...lineFigures(inputs, "up") }
-      : { ...inputs, discPrice: Number(l.disc_price), amount: Number(l.amount) };
+      ? { ...inputs, ...lineFigures(inputs, "up"), unitLabel }
+      : { ...inputs, discPrice: Number(l.disc_price), amount: Number(l.amount), unitLabel };
   });
 
   const additionalDiscountPct = Number(q.additional_discount_pct);
@@ -292,4 +294,16 @@ export async function nextQuoteNumber(company: CompanyKey): Promise<string> {
   const { data, error } = await client.rpc("next_quote_number", { p_company: company });
   if (error) throw new Error(error.message);
   return String(data);
+}
+
+/**
+ * Every archived quote number starting with `base` — the revisions of one
+ * quote are among them (see reviseQuote, which picks the ones that match).
+ */
+export async function quoteNumbersStartingWith(base: string): Promise<string[]> {
+  const client = requireClient();
+  const pattern = base.trim().replace(/[\\%_]/g, (c) => `\\${c}`) + "%";
+  const { data, error } = await client.from("quotes").select("quote_number").ilike("quote_number", pattern);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => r.quote_number as string);
 }
