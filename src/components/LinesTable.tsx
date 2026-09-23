@@ -1,7 +1,16 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { LineItem } from "../data/types";
 import { money } from "../lib/format";
 import { UNIT_OPTION_LABEL, UNIT_ORDER } from "../lib/units";
+import { categoryLabel } from "../data/categoryConfig";
+import {
+  applyLineFilters,
+  distinctLineCategories,
+  activeLineFilterCount,
+  NO_LINE_FILTERS,
+  type LineFilters,
+} from "../lib/lineFilters";
+import CategoryFilter from "./CategoryFilter";
 import NumberField from "./NumberField";
 
 type SortKey = "category" | "description" | "price";
@@ -12,6 +21,12 @@ type Props = {
   onDelete: (id: string) => void;
   onReorder: (id: string, beforeId: string | null) => void;
   onSort: (key: SortKey) => void;
+  // Filter state is lifted to the parent (not local to this component) so it
+  // survives a trip through the Preview screen and back — LinesTable itself
+  // unmounts whenever the app switches to `mode === "preview"`, which would
+  // otherwise silently reset a rep's filter every time they check the total.
+  filters: LineFilters;
+  onFiltersChange: (filters: LineFilters) => void;
 };
 
 const END_ZONE = Symbol("end-zone");
@@ -28,6 +43,8 @@ export default function LinesTable({
   onDelete,
   onReorder,
   onSort,
+  filters,
+  onFiltersChange,
 }: Props) {
   // Native HTML5 drag-and-drop. The handle icon is what's actually draggable
   // (not the row), so grabbing an input to edit it never gets mistaken for a
@@ -36,6 +53,43 @@ export default function LinesTable({
   const [draggedId, setDraggedId] = useState<string | null>(null);
   // undefined = nothing currently hovered; END_ZONE = the "move to end" row.
   const [overId, setOverId] = useState<string | typeof END_ZONE | undefined>(undefined);
+
+  // Categories present in the quote's current lines — recomputed as lines are
+  // added or removed, so the checklist only ever offers what's actually here.
+  const categoryOptions = useMemo(() => distinctLineCategories(lines, categoryLabel), [lines]);
+
+  // A selected category can outlive its last matching line — e.g. the rep
+  // deletes the only "PP Saddle" line while that category is still ticked in
+  // the filter. Left alone, the checklist (built from categoryOptions) would
+  // quietly drop the checkbox for it while the "N categories" count and the
+  // active-filter badge kept counting it, so the rep would have no way to see
+  // — or untick — a selection that no longer does anything. Pruning it here
+  // keeps what's selected always a subset of what's actually choosable.
+  useEffect(() => {
+    if (filters.categories.length === 0) return;
+    const present = new Set(lines.map((l) => l.category));
+    const pruned = filters.categories.filter((key) => present.has(key));
+    if (pruned.length !== filters.categories.length) {
+      onFiltersChange({ ...filters, categories: pruned });
+    }
+  }, [lines, filters, onFiltersChange]);
+
+  // Filtering only changes what's rendered in this table — never state.lines
+  // itself. Totals, the printed quote, the saved payload and the draft all
+  // read the full, unfiltered line list directly (see App.tsx), so a rep
+  // narrowing this view down to "Elbow" can never hide a line from the total.
+  const visibleLines = useMemo(() => applyLineFilters(lines, filters), [lines, filters]);
+
+  // Every line's position in the FULL quote, independent of what's filtered
+  // into view — so the "#" column always matches the number that line prints
+  // under, rather than renumbering to its position within a filtered subset.
+  const lineNumber = useMemo(() => {
+    const map = new Map<string, number>();
+    lines.forEach((line, i) => map.set(line.id, i + 1));
+    return map;
+  }, [lines]);
+
+  const activeCount = activeLineFilterCount(filters);
 
   if (lines.length === 0) {
     return (
@@ -68,178 +122,247 @@ export default function LinesTable({
           ))}
         </div>
       </div>
-      <div style={{ overflowX: "auto" }}>
-        <table className="lines-table">
-          <thead>
-            <tr>
-              <th style={{ width: 22 }}></th>
-              <th style={{ width: 30 }}>#</th>
-              <th>Description</th>
-              <th className="num">Qty</th>
-              <th>Unit</th>
-              <th className="num">List (₹)</th>
-              <th className="num">Disc %</th>
-              <th className="num">Markup %</th>
-              <th className="num">Disc. Price (₹)</th>
-              <th className="num">Amount (₹)</th>
-              <th style={{ width: 30 }}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((row, i) => {
-              return (
-                <tr
-                  key={row.id}
-                  className={
-                    (draggedId === row.id ? "dragging " : "") +
-                    (overId === row.id && draggedId !== row.id ? "drag-over" : "")
-                  }
-                  onDragOver={(e) => {
-                    if (!draggedId) return;
-                    e.preventDefault();
-                    if (overId !== row.id) setOverId(row.id);
-                  }}
-                  onDragLeave={() => setOverId((cur) => (cur === row.id ? undefined : cur))}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    handleDrop(row.id);
-                  }}
-                >
-                  <td
-                    className="drag-handle"
-                    draggable
-                    title="Drag to reorder"
-                    onDragStart={(e) => {
-                      e.dataTransfer.effectAllowed = "move";
-                      setDraggedId(row.id);
+
+      {/* A quote is always long enough for this to be worth showing once it has
+          at least one line — Excel's own filter row doesn't wait for a row
+          count threshold either, and appearing/disappearing based on line
+          count would be its own source of "where did the search box go?"
+          confusion. */}
+      <div className="lines-filter-row">
+        <div className="search-wrap lines-search-wrap">
+          <span className="search-icon">🔍</span>
+          <input
+            className="lines-search"
+            type="text"
+            placeholder="Search description…"
+            value={filters.search}
+            onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
+            onKeyDown={(e) => {
+              // Escape clears the search text; a second Escape has nothing
+              // left to do here (no popover of its own to close).
+              if (e.key === "Escape" && filters.search) {
+                e.stopPropagation();
+                onFiltersChange({ ...filters, search: "" });
+              }
+            }}
+          />
+          {filters.search && (
+            <button
+              type="button"
+              className="lines-search-clear"
+              title="Clear search"
+              onClick={() => onFiltersChange({ ...filters, search: "" })}
+            >
+              ✕
+            </button>
+          )}
+        </div>
+
+        <CategoryFilter
+          options={categoryOptions}
+          selected={filters.categories}
+          onChange={(categories) => onFiltersChange({ ...filters, categories })}
+        />
+
+        {/* Only offered when something is actually hidden — otherwise it's a
+            control that visibly does nothing, same rule QuotesList follows. */}
+        {activeCount > 0 && (
+          <button className="clear-chip" onClick={() => onFiltersChange(NO_LINE_FILTERS)}>
+            ✕ Clear {activeCount}
+          </button>
+        )}
+
+        <span className="lines-filter-count">
+          {visibleLines.length === lines.length
+            ? `${lines.length} line${lines.length === 1 ? "" : "s"}`
+            : `Showing ${visibleLines.length} of ${lines.length} lines`}
+        </span>
+      </div>
+
+      {visibleLines.length === 0 ? (
+        <div className="empty-hint">
+          <div className="empty-icon">🔍</div>
+          No lines match these filters.
+          {/* The way out, offered right where the rep is looking. */}
+          <div style={{ marginTop: 10 }}>
+            <button className="clear-chip" onClick={() => onFiltersChange(NO_LINE_FILTERS)}>
+              ✕ Clear filters
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ overflowX: "auto" }}>
+          <table className="lines-table">
+            <thead>
+              <tr>
+                <th style={{ width: 22 }}></th>
+                <th style={{ width: 30 }}>#</th>
+                <th>Description</th>
+                <th className="num">Qty</th>
+                <th>Unit</th>
+                <th className="num">List (₹)</th>
+                <th className="num">Disc %</th>
+                <th className="num">Markup %</th>
+                <th className="num">Disc. Price (₹)</th>
+                <th className="num">Amount (₹)</th>
+                <th style={{ width: 30 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleLines.map((row) => {
+                // Guaranteed present — every row here came from `lines`, which is
+                // exactly what lineNumber was built from. The fallback is dead
+                // code that only fires if that invariant is ever broken, and
+                // shows an obviously-wrong 0 rather than a number that looks real.
+                const num = lineNumber.get(row.id) ?? 0;
+                return (
+                  <tr
+                    key={row.id}
+                    className={
+                      (draggedId === row.id ? "dragging " : "") +
+                      (overId === row.id && draggedId !== row.id ? "drag-over" : "")
+                    }
+                    onDragOver={(e) => {
+                      if (!draggedId) return;
+                      e.preventDefault();
+                      if (overId !== row.id) setOverId(row.id);
                     }}
-                    onDragEnd={() => {
-                      setDraggedId(null);
-                      setOverId(undefined);
+                    onDragLeave={() => setOverId((cur) => (cur === row.id ? undefined : cur))}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDrop(row.id);
                     }}
                   >
-                    ⠿
-                  </td>
-                  <td className="num">{i + 1}</td>
-                  <td className="desc-cell">
-                    {row.isCustom ? (
-                      <input
-                        value={row.description}
-                        onChange={(e) => onUpdate(row.id, { description: e.target.value })}
-                        placeholder="Item description"
-                      />
-                    ) : (
-                      row.description
-                    )}
-                  </td>
-                  <td className="num">
-                    <NumberField
-                      min={1}
-                      step={1}
-                      className="qty"
-                      value={row.qty}
-                      onCommit={(qty) => onUpdate(row.id, { qty })}
-                    />
-                  </td>
-                  <td>
-                    {row.isCustom ? (
-                      <select
-                        className="unit-select"
-                        value={row.unit}
-                        onChange={(e) =>
-                          onUpdate(row.id, { unit: e.target.value as LineItem["unit"] })
-                        }
-                      >
-                        {UNIT_ORDER.map((u) => (
-                          <option key={u} value={u}>
-                            {UNIT_OPTION_LABEL[u]}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      row.unitLabel
-                    )}
-                  </td>
-                  <td className="num">
-                    {row.isCustom ? (
-                      <NumberField
-                        min={0}
-                        step="any"
-                        className="price"
-                        value={row.listPrice}
-                        onCommit={(listPrice) => onUpdate(row.id, { listPrice })}
-                      />
-                    ) : (
-                      money(row.listPrice)
-                    )}
-                  </td>
-                  <td className="num">
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      className="disc"
-                      title="This line's own discount — set individually, never shared with other lines in its category. Setting this clears this line's markup."
-                      // 0% displays the same as untouched. The underlying
-                      // data still distinguishes "never touched" from
-                      // "explicitly set to 0" — this only changes how the
-                      // input displays it.
-                      value={row.discountPct || ""}
-                      placeholder="0"
-                      onChange={(e) =>
-                        onUpdate(row.id, { discountPct: Number(e.target.value) })
-                      }
-                    />
-                  </td>
-                  <td className="num">
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      className="markup"
-                      title="Adds to List instead of taking off it — for a line priced from someone else's cost. Setting this clears this line's own discount."
-                      // 0% displays the same as untouched — same reasoning as Disc %.
-                      value={row.markupPct || ""}
-                      placeholder="0"
-                      onChange={(e) =>
-                        onUpdate(row.id, { markupPct: Number(e.target.value) })
-                      }
-                    />
-                  </td>
-                  <td className="num">{money(row.discPrice)}</td>
-                  <td className="num">{money(row.amount)}</td>
-                  <td>
-                    <button
-                      className="danger"
-                      title="Delete line"
-                      onClick={() => onDelete(row.id)}
+                    <td
+                      className="drag-handle"
+                      draggable
+                      title="Drag to reorder"
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = "move";
+                        setDraggedId(row.id);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedId(null);
+                        setOverId(undefined);
+                      }}
                     >
-                      🗑
-                    </button>
-                  </td>
+                      ⠿
+                    </td>
+                    <td className="num">{num}</td>
+                    <td className="desc-cell">
+                      {row.isCustom ? (
+                        <input
+                          value={row.description}
+                          onChange={(e) => onUpdate(row.id, { description: e.target.value })}
+                          placeholder="Item description"
+                        />
+                      ) : (
+                        row.description
+                      )}
+                    </td>
+                    <td className="num">
+                      <NumberField
+                        min={1}
+                        step={1}
+                        className="qty"
+                        value={row.qty}
+                        onCommit={(qty) => onUpdate(row.id, { qty })}
+                      />
+                    </td>
+                    <td>
+                      {row.isCustom ? (
+                        <select
+                          className="unit-select"
+                          value={row.unit}
+                          onChange={(e) =>
+                            onUpdate(row.id, { unit: e.target.value as LineItem["unit"] })
+                          }
+                        >
+                          {UNIT_ORDER.map((u) => (
+                            <option key={u} value={u}>
+                              {UNIT_OPTION_LABEL[u]}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        row.unitLabel
+                      )}
+                    </td>
+                    <td className="num">
+                      {row.isCustom ? (
+                        <NumberField
+                          min={0}
+                          step="any"
+                          className="price"
+                          value={row.listPrice}
+                          onCommit={(listPrice) => onUpdate(row.id, { listPrice })}
+                        />
+                      ) : (
+                        money(row.listPrice)
+                      )}
+                    </td>
+                    <td className="num">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        className="disc"
+                        title="This line's own discount — set individually, never shared with other lines in its category. Setting this clears this line's markup."
+                        // 0% displays the same as untouched. The underlying
+                        // data still distinguishes "never touched" from
+                        // "explicitly set to 0" — this only changes how the
+                        // input displays it.
+                        value={row.discountPct || ""}
+                        placeholder="0"
+                        onChange={(e) => onUpdate(row.id, { discountPct: Number(e.target.value) })}
+                      />
+                    </td>
+                    <td className="num">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        className="markup"
+                        title="Adds to List instead of taking off it — for a line priced from someone else's cost. Setting this clears this line's own discount."
+                        // 0% displays the same as untouched — same reasoning as Disc %.
+                        value={row.markupPct || ""}
+                        placeholder="0"
+                        onChange={(e) => onUpdate(row.id, { markupPct: Number(e.target.value) })}
+                      />
+                    </td>
+                    <td className="num">{money(row.discPrice)}</td>
+                    <td className="num">{money(row.amount)}</td>
+                    <td>
+                      <button className="danger" title="Delete line" onClick={() => onDelete(row.id)}>
+                        🗑
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {/* A dedicated drop zone below the last row — otherwise there'd be no
+                  way to drag a line to the very end of the list. Always the end of
+                  the FULL quote, same as a null beforeId always has, regardless of
+                  what's currently filtered into view. */}
+              {draggedId && (
+                <tr
+                  className={"drop-end-row" + (overId === END_ZONE ? " drag-over" : "")}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (overId !== END_ZONE) setOverId(END_ZONE);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    handleDrop(null);
+                  }}
+                >
+                  <td colSpan={10}>Drop here to move to the end</td>
                 </tr>
-              );
-            })}
-            {/* A dedicated drop zone below the last row — otherwise there'd be no
-                way to drag a line to the very end of the list. */}
-            {draggedId && (
-              <tr
-                className={"drop-end-row" + (overId === END_ZONE ? " drag-over" : "")}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (overId !== END_ZONE) setOverId(END_ZONE);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  handleDrop(null);
-                }}
-              >
-                <td colSpan={10}>Drop here to move to the end</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

@@ -411,6 +411,156 @@ button.block {
   color: var(--ink);
   background: #f6f9fc;
 }
+
+/* Line items filter row — search + category checklist, sitting between the
+   Sort by header and the table itself. Built entirely from primitives already
+   established for the Past Quotes toolbar (.search-wrap/.filter-chip/
+   .clear-chip) so it reads as the same design language, not a new one. */
+.lines-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.lines-search-wrap {
+  width: 220px;
+}
+.lines-search {
+  width: 100%;
+  padding-left: 28px;
+  /* Room for the ✕ clear button when there's text to clear. */
+  padding-right: 26px;
+}
+.lines-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 12px;
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.lines-search-clear:hover {
+  color: var(--ink);
+  background: #eef1f5;
+}
+/* Pushed to the far right of the row — the count is a status, not a control,
+   so it reads separately from the search box and checklist beside it. */
+.lines-filter-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Category filter — a multi-select checklist opened from a chip, since a rep
+   genuinely wants several categories at once (Excel's own checkbox
+   AutoFilter is the explicit comparison this was built from). Popover
+   mechanics mirror .account-menu; the trigger itself reuses .filter-chip. */
+.category-filter-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.category-filter-trigger.is-active {
+  border-color: var(--accent-blue);
+  background: #f4f8fd;
+}
+.category-filter-summary {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+.category-filter-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 240px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  padding: 8px;
+  z-index: 60;
+}
+.category-filter-search {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.category-filter-actions {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 2px 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+.category-filter-action {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-blue);
+}
+.category-filter-action:hover:not(:disabled) {
+  text-decoration: underline;
+  box-shadow: none;
+  background: none;
+}
+.category-filter-action:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.category-filter-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.category-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.category-filter-item:hover {
+  background: #f2f5f8;
+}
+.category-filter-item input[type="checkbox"] {
+  /* Every <input> gets width:100% globally — without this override a
+     checkbox stretches to fill the row and leaves nothing for its label
+     (see .review-approve input[type="checkbox"] for the same fix). */
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-blue);
+  cursor: pointer;
+}
+.category-filter-item-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.category-filter-item-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.category-filter-empty {
+  padding: 10px 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
 .lines-table {
   width: 100%;
   border-collapse: collapse;

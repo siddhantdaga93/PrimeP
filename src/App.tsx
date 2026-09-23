@@ -35,6 +35,7 @@ import { quoteSnapshot } from "./lib/quoteSnapshot";
 import { todayDDMMYYYY } from "./lib/format";
 import { cleanGst, cleanMobile, cleanPincode, dateProblem, gstProblem, mobileProblem, pincodeProblem } from "./lib/fieldFormat";
 import { lookupPincode, isValidPincode } from "./lib/pincode";
+import { NO_LINE_FILTERS, type LineFilters } from "./lib/lineFilters";
 import {
   saveQuote,
   loadQuote,
@@ -158,6 +159,14 @@ export default function App() {
   );
   const [pendingLine, setPendingLine] = useState<PendingLine | null>(null);
   const [brand, setBrand] = useState<BrandKey>("PPF");
+  // Line items table filter — deliberately lifted up here rather than kept
+  // local to LinesTable: that component unmounts whenever mode switches to
+  // "preview", which would otherwise silently clear a rep's filter every time
+  // they flip over to check the total. Reset alongside every other
+  // per-quote UI state whenever the lines underneath it get swapped out
+  // wholesale (a new quote, or a different saved quote opened) — see
+  // resetQuote/openSavedQuote/startDuplicate.
+  const [lineFilters, setLineFilters] = useState<LineFilters>(NO_LINE_FILTERS);
   // null = still checking for an existing session; false = show the login screen.
   const [signedIn, setSignedIn] = useState<boolean | null>(
     supabaseConfigured ? null : true
@@ -674,6 +683,10 @@ export default function App() {
     setEditIntent({ kind: "duplicate", from: quote.quoteNumber });
     refreshNextNumber(quote.company);
     setMode("edit");
+    // A filter left over from the previous quote (e.g. "PVC Fitting") would
+    // otherwise silently narrow the duplicate's table before the rep has even
+    // seen everything that copied over.
+    setLineFilters(NO_LINE_FILTERS);
   }
 
   /**
@@ -698,6 +711,9 @@ export default function App() {
       setTradingSummary(null);
       // Unlocks Revise in the preview toolbar below.
       setOpenedFromArchive(true);
+      // Same reasoning as startDuplicate: this quote's lines have nothing to
+      // do with whatever was filtered a moment ago.
+      setLineFilters(NO_LINE_FILTERS);
       // Opening a past quote is for looking it over, not editing it — land on
       // the printable preview and let the rep press through to the editor
       // ("← Back to editor" in the preview toolbar) if they actually need to
@@ -769,6 +785,7 @@ export default function App() {
     setEditIntent(null);
     setGeneratedSnapshot(null);
     setTradingSummary(null);
+    setLineFilters(NO_LINE_FILTERS);
   }
 
   /**
@@ -1445,6 +1462,8 @@ export default function App() {
             onDelete={(id) => dispatch({ type: "DELETE_LINE", id })}
             onReorder={(id, beforeId) => dispatch({ type: "REORDER_LINE", id, beforeId })}
             onSort={(key) => dispatch({ type: "SORT_LINES", key })}
+            filters={lineFilters}
+            onFiltersChange={setLineFilters}
           />
         </div>
 
