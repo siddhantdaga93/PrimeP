@@ -65,6 +65,7 @@ import AddCustomerModal from "./components/AddCustomerModal";
 import { useCustomerDirectory } from "./lib/useCustomerDirectory";
 import { canAddCustomers } from "./lib/customerRecord";
 import StepIndicator from "./components/StepIndicator";
+import HeaderMenu from "./components/HeaderMenu";
 import { COMPANIES } from "./lib/companies";
 import {
   newQuoteNeedsConfirm,
@@ -1392,12 +1393,13 @@ export default function App() {
             📁 Past quotes
           </button>
         )}
-        <button className="ghost btn-sm" onClick={() => setMode("enquiry")}>
-          ✨ From enquiry
-        </button>
-        <button className="ghost btn-sm" onClick={() => setMode("trading")}>
-          📥 Trading data
-        </button>
+        <HeaderMenu
+          label="✨ Import"
+          items={[
+            { label: "✨ From enquiry", onSelect: () => setMode("enquiry") },
+            { label: "📥 Trading data", onSelect: () => setMode("trading") },
+          ]}
+        />
         <NewQuoteButton />
         <button className="primary btn-sm" onClick={goToReview}>
           Review quote →

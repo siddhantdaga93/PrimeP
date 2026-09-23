@@ -49,12 +49,21 @@ body {
   padding: 10px 24px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 18px;
   flex-wrap: wrap;
   position: sticky;
   top: 0;
   z-index: 10;
   box-shadow: var(--shadow);
+}
+/* One visual group — see AppHeader.tsx — tighter than the 18px between zones
+   (logo, steps, this group, account) so the buttons in it read as belonging
+   together rather than as more items in the same loose row. */
+.app-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .app-header h1 {
   font-size: 18px;
@@ -316,6 +325,17 @@ button.primary:hover:not(:disabled) {
 }
 button.ghost {
   background: transparent;
+}
+/* Used throughout the header row and its sub-screens (Back/Generate/Review,
+   Past quotes, the conflict banner) — one size step down from the default
+   button, which was sized for the editor body (+ Add line, Review quote's
+   own weight against the page). Applied broadly but never previously
+   defined, so every one of those was rendering at full size regardless —
+   part of why the header read as crowded. */
+button.btn-sm {
+  padding: 6px 12px;
+  font-size: 12.5px;
+  border-radius: 6px;
 }
 button.danger {
   color: var(--accent);
@@ -1363,6 +1383,52 @@ button.block {
 }
 
 /* ---------------- Account menu ---------------- */
+
+/* HeaderMenu: a "ghost btn-sm" trigger with the same dropdown mechanics
+   and look as .account-menu below, generalised for grouping a few related
+   header buttons under one — e.g. "Import" standing in for what used to be
+   two permanent buttons (From enquiry, Trading data). */
+.hdr-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.hdr-menu-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.hdr-menu-caret {
+  font-size: 9px;
+  color: var(--muted);
+}
+.hdr-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 170px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  padding: 5px;
+  z-index: 60;
+}
+.hdr-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.hdr-menu button:hover:not(:disabled) {
+  background: #f2f5f8;
+  box-shadow: none;
+}
 
 .account-wrap {
   position: relative;

@@ -29,7 +29,11 @@ export default function AppHeader({ children, lead, account }: Props) {
       {/* The lead (the 1-2-3 steps) sits centred in the room between the
           title and the buttons; without one, that room is just a spacer. */}
       <div className="app-header-lead">{lead}</div>
-      {children}
+      {/* Its own tighter gap: these buttons are one group (what to do next),
+          so they should read as closer to each other than to the logo on one
+          side or the account chip on the other — those are different zones,
+          not more buttons in the same row. */}
+      <div className="app-header-actions">{children}</div>
       {account && (
         <AccountMenu
           rep={account.rep}
