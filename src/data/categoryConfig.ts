@@ -28,7 +28,7 @@ export type ReferenceField =
 // filters the Category dropdown by this); it's independent of the issuing
 // Company on the printed quote (any company can in principle issue a traded
 // line). Defaults to "PPF" so every pre-existing category needs no change.
-export type BrandKey = "PPF" | "SPECTRA";
+export type BrandKey = "PPF" | "SPECTRA" | "PE_PP";
 
 export type CategoryConfig = {
   category: string;
@@ -65,6 +65,7 @@ export type CategoryConfig = {
 export const BRAND_OPTIONS: { key: BrandKey; label: string }[] = [
   { key: "PPF", label: "Prime" },
   { key: "SPECTRA", label: "Spectra" },
+  { key: "PE_PP", label: "PE / PP Fittings" },
 ];
 
 export const CATEGORY_CONFIGS: CategoryConfig[] = [
@@ -514,6 +515,30 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     referenceFields: ["packing"],
     descriptionPrefix: "PVC",
   },
+  // --- PE/PP compression fittings (traded, own catalogue tab) ---
+  {
+    category: "PE_PP_FITTING",
+    label: "PE/PP Fitting",
+    group: "PE/PP",
+    brand: "PE_PP",
+    // Verified against the "PE/PP Fitting PL" price list: one flat range of
+    // compression fittings for PE pipe, each row named by size AS PRINTED —
+    // "20mm x 1/2"" for the straight range (Coupler/Elbow 90/Equal Tee/End
+    // Cap, where the inch figure is just the pipe's nominal-bore equivalent,
+    // nothing is actually threaded), and the same "mm x inch" shape for the
+    // genuinely-threaded range (Male/Female Thread Adapter, Elbow/Tee with a
+    // threaded male offtake) where one mm size legitimately pairs with more
+    // than one thread size (25mm pairs with 1/2", 3/4" and 1") — same
+    // item-style pattern as PPR_THREADED. Several thread-size combinations
+    // the source prints for one item aren't offered for another at the same
+    // mm size (e.g. no 75mm x 2" Elbow-with-offtake) — those combinations
+    // are simply absent as rows, never a 0 or blank price. Reducer is its
+    // own item, sized "base x outlet" in plain mm like PPR_REDUCING ("20 x
+    // 25mm"), not a thread size.
+    dropdowns: ["productFamily", "sizeInch"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+  },
 ];
 
 const CONFIG_BY_CATEGORY = new Map(CATEGORY_CONFIGS.map((c) => [c.category, c]));
@@ -526,7 +551,7 @@ export function categoryLabel(category: string): string {
   return CONFIG_BY_CATEGORY.get(category)?.label ?? category;
 }
 
-const BRAND_NAME: Record<BrandKey, string> = { PPF: "Prime", SPECTRA: "Spectra" };
+const BRAND_NAME: Record<BrandKey, string> = { PPF: "Prime", SPECTRA: "Spectra", PE_PP: "PE/PP" };
 
 /**
  * A category's label, with its brand added when another brand has a category

@@ -37,13 +37,13 @@ describe("defaultDescription — the real collision this exists to break", () =>
 
 describe("defaultDescription — descriptionPrefix per category", () => {
   it("HDPE Electrofusion Fitting: 'HDPE Electrofusion' ahead of the part name", () => {
-    expect(defaultDescription(findRow("HDPE_EF_FITTING", "Elbow 90"))).toMatch(
-      /^HDPE Electrofusion Elbow 90 /
+    expect(defaultDescription(findRow("HDPE_EF_FITTING", "Elbow 90°"))).toMatch(
+      /^HDPE Electrofusion Elbow 90° /
     );
   });
 
   it("PPR Fitting, Threaded, Reducing and Weld Saddle: 'PPR' ahead of the part name", () => {
-    expect(defaultDescription(findRow("PPR_FITTING", "Elbow 45"))).toMatch(/^PPR Elbow 45 /);
+    expect(defaultDescription(findRow("PPR_FITTING", "Elbow 45°"))).toMatch(/^PPR Elbow 45° /);
     expect(defaultDescription(findRow("PPR_THREADED", "Female Threaded Elbow"))).toMatch(
       /^PPR Female Threaded Elbow /
     );
