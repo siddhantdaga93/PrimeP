@@ -1488,8 +1488,12 @@ export default function App() {
               <DiscountPanel
                 lines={state.lines}
                 discountByCategory={state.discountByCategory}
-                onCategoryDiscount={(category, pct) =>
-                  dispatch({ type: "SET_CATEGORY_DISCOUNT", category, pct })
+                markupByCategory={state.markupByCategory}
+                onCategoryDiscount={(group, pct) =>
+                  dispatch({ type: "SET_CATEGORY_DISCOUNT", group, pct })
+                }
+                onCategoryMarkup={(group, pct) =>
+                  dispatch({ type: "SET_CATEGORY_MARKUP", group, pct })
                 }
               />
             </div>

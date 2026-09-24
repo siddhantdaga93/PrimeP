@@ -48,6 +48,7 @@ export function toQuotePayload(
     // The "Discount by category" settings, so an edited quote shows them
     // again. Each line's own discount_pct is still what prices it.
     discount_by_category: quote.discountByCategory ?? {},
+    markup_by_category: quote.markupByCategory ?? {},
     additional_discount_pct: quote.additionalDiscountPct,
     notes: quote.notes ?? "",
     sub_total: totals.subTotal,

@@ -1,20 +1,36 @@
 import type { LineItem } from "../data/types";
 import { categoryListLabel } from "../data/categoryConfig";
-import { distinctLineCategories } from "../lib/lineFilters";
+import { discountGroupKey, distinctDiscountGroups } from "../lib/discountGroups";
 
 type Props = {
   lines: LineItem[];
   discountByCategory: Record<string, number>;
-  onCategoryDiscount: (category: string, pct: number) => void;
+  markupByCategory: Record<string, number>;
+  onCategoryDiscount: (group: string, pct: number) => void;
+  onCategoryMarkup: (group: string, pct: number) => void;
 };
 
 /**
- * One discount for a whole category: setting it here gives every line in
- * that category the same Disc %. A line's own Disc % in the table can still
+ * One discount (or markup) for a whole group: setting it gives every line in
+ * that group the same Disc % or Markup %, never both at once — same rule a
+ * single line follows. A line's own Disc %/Markup % in the table can still
  * be changed afterwards — that changes that line only, and is noted here.
+ *
+ * "Group" rather than "category": a catalogue line groups by its real
+ * category, but every custom/trading line shares one category
+ * (CUSTOM_SECTION_ID), so those group instead by the first word of their own
+ * description (see discountGroups.ts) — an "FRP ..." line and a "PPC ..."
+ * line get their own buckets instead of one shared "Custom" bucket meaning
+ * nothing.
  */
-export default function DiscountPanel({ lines, discountByCategory, onCategoryDiscount }: Props) {
-  const rows = distinctLineCategories(lines, categoryListLabel);
+export default function DiscountPanel({
+  lines,
+  discountByCategory,
+  markupByCategory,
+  onCategoryDiscount,
+  onCategoryMarkup,
+}: Props) {
+  const rows = distinctDiscountGroups(lines, categoryListLabel);
 
   return (
     <div className="card">
@@ -32,17 +48,22 @@ export default function DiscountPanel({ lines, discountByCategory, onCategoryDis
               <tr>
                 <th>Category</th>
                 <th className="num">Disc %</th>
+                <th className="num">Markup %</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => {
-                const set = discountByCategory[row.key];
-                const own =
-                  set === undefined
+                const setDiscount = discountByCategory[row.key];
+                const setMarkup = markupByCategory[row.key];
+                const own = lines.filter((l) => discountGroupKey(l) === row.key);
+                const ownDiscountChanged =
+                  setDiscount === undefined
                     ? 0
-                    : lines.filter(
-                        (l) => l.category === row.key && (l.discountPct !== set || l.markupPct > 0)
-                      ).length;
+                    : own.filter((l) => l.discountPct !== setDiscount || l.markupPct > 0).length;
+                const ownMarkupChanged =
+                  setMarkup === undefined
+                    ? 0
+                    : own.filter((l) => l.markupPct !== setMarkup || l.discountPct > 0).length;
                 return (
                   <tr key={row.key}>
                     <td>
@@ -50,7 +71,12 @@ export default function DiscountPanel({ lines, discountByCategory, onCategoryDis
                       <span className="disc-count">
                         ({row.count} {row.count === 1 ? "item" : "items"})
                       </span>
-                      {own > 0 && <div className="disc-own">{own} changed on the line</div>}
+                      {ownDiscountChanged > 0 && (
+                        <div className="disc-own">{ownDiscountChanged} changed on the line</div>
+                      )}
+                      {ownMarkupChanged > 0 && (
+                        <div className="disc-own">{ownMarkupChanged} changed on the line</div>
+                      )}
                     </td>
                     <td className="num">
                       <input
@@ -59,10 +85,22 @@ export default function DiscountPanel({ lines, discountByCategory, onCategoryDis
                         max={100}
                         className="disc"
                         // A 0% discount reads as blank, same as one never set.
-                        value={set || ""}
+                        value={setDiscount || ""}
                         placeholder="0"
                         onChange={(e) => onCategoryDiscount(row.key, Number(e.target.value))}
                         aria-label={`${row.label} discount %`}
+                      />
+                    </td>
+                    <td className="num">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        className="markup"
+                        value={setMarkup || ""}
+                        placeholder="0"
+                        onChange={(e) => onCategoryMarkup(row.key, Number(e.target.value))}
+                        aria-label={`${row.label} markup %`}
                       />
                     </td>
                   </tr>
@@ -70,7 +108,9 @@ export default function DiscountPanel({ lines, discountByCategory, onCategoryDis
               })}
             </tbody>
           </table>
-          <p className="disc-help">Applies to all lines in a category. A line&apos;s own Disc % overrides it.</p>
+          <p className="disc-help">
+            Applies to all lines in a category. A line&apos;s own Disc %/Markup % overrides it.
+          </p>
         </>
       )}
     </div>

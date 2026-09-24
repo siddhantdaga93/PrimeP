@@ -254,6 +254,7 @@ export async function loadQuote(id: string): Promise<LoadedQuote> {
     // What the "Discount by category" card showed. Display and new lines
     // only — each line's own discount_pct (above) is what prices it.
     discountByCategory: (q.discount_by_category as Record<string, number> | null) ?? {},
+    markupByCategory: (q.markup_by_category as Record<string, number> | null) ?? {},
     additionalDiscountPct,
     notes: q.notes ?? "",
     totals,

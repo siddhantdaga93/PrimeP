@@ -13,6 +13,7 @@ import { printedUnit } from "../lib/units";
 import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
 import { applyCompanyTerms, type CompanyInfo, type CompanyKey } from "../lib/companies";
 import { getCategoryConfig } from "../data/categoryConfig";
+import { discountGroupKey } from "../lib/discountGroups";
 
 export type Customer = {
   name: string;
@@ -54,13 +55,19 @@ export type QuoteState = {
   terms: Terms;
   signatory: Signatory;
   /**
-   * Discount % set for a whole category from the "Discount by category" card
-   * (CUSTOM_SECTION_ID for custom lines). Setting one applies it to every line
-   * in the category, and new lines added to it start with it; a line's own
-   * Disc % can still be changed afterwards, for that line alone. A key is only
-   * present once set.
+   * Discount % set for a whole group from the "Discount by category" card.
+   * Keyed by discountGroupKey() — a real category for a catalogue line, or
+   * "CUSTOM:<WORD>" (see discountGroups.ts) for a custom/trading line, since
+   * every one of those shares the one CUSTOM_SECTION_ID category and needs
+   * its own bucket to mean anything. Setting one applies it to every current
+   * line in the group, and new lines added to it start with it; a line's own
+   * Disc % can still be changed afterwards, for that line alone. A key is
+   * only present once set.
    */
   discountByCategory: Record<string, number>;
+  /** Same as discountByCategory, for Markup % instead — see SET_CATEGORY_MARKUP.
+   * A group has one or the other, never both, same rule as a single line. */
+  markupByCategory: Record<string, number>;
   /**
    * A negotiated discount on the whole quote, applied after the per-category ones
    * (those track oil prices and are set by hand). Printed as its own line, e.g.
@@ -277,6 +284,7 @@ export function makeInitialState(config: Config = EMPTY_CONFIG): QuoteState {
     terms: termsFromConfig(config),
     signatory: { choice: "", custom: "" }, // no default — spec §5.6
     discountByCategory: {},
+    markupByCategory: {},
     additionalDiscountPct: 0,
     notes: "",
     totals: computeTotals([], 0),
@@ -369,7 +377,8 @@ export type Action =
     }
   | { type: "UPDATE_LINE"; id: string; patch: Partial<LineItem> }
   | { type: "DELETE_LINE"; id: string }
-  | { type: "SET_CATEGORY_DISCOUNT"; category: string; pct: number }
+  | { type: "SET_CATEGORY_DISCOUNT"; group: string; pct: number }
+  | { type: "SET_CATEGORY_MARKUP"; group: string; pct: number }
   | { type: "SET_ADDITIONAL_DISCOUNT"; pct: number }
   | { type: "SET_NOTES"; value: string }
   // Free-form drag reorder: moves `id` to just before `beforeId` (to the end
@@ -400,6 +409,15 @@ function ensureSection(sections: Section[], id: string): Section[] {
 function pruneSections(sections: Section[], lines: LineItem[]): Section[] {
   const usedIds = new Set(lines.map((l) => l.sectionId));
   return sections.filter((s) => usedIds.has(s.id));
+}
+
+/** A copy of `record` with `key` removed — used to clear a group's markup
+ * when its discount is set, and vice versa (a group is one or the other). */
+function omitKey(record: Record<string, number>, key: string): Record<string, number> {
+  if (!(key in record)) return record;
+  const { [key]: _omit, ...rest } = record;
+  void _omit;
+  return rest;
 }
 
 // The customer block prints in capitals like the rest of the quotation, so its
@@ -474,6 +492,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
           computeTotals(lines, action.payload.additionalDiscountPct ?? 0, legacy),
         letterhead: action.payload.letterhead ?? null,
         discountByCategory: action.payload.discountByCategory ?? {},
+        markupByCategory: action.payload.markupByCategory ?? {},
         terms: {
           ...action.payload.terms,
           validity: action.payload.terms.validity ?? "",
@@ -521,15 +540,25 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         listPrice: row.listPricePerUnit,
         priceUnitBasis: row.priceUnitBasis,
         odMM: row.odMM,
-        // Starts with its category's discount, if one has been set.
+        // Starts with its category's discount/markup, if one has been set.
         discountPct: state.discountByCategory[row.category] ?? 0,
-        markupPct: 0,
+        markupPct: state.markupByCategory[row.category] ?? 0,
       });
       return withLines({ ...state, sections }, [...state.lines, line]);
     }
 
     case "ADD_CUSTOM_LINE": {
       const sections = ensureSection(state.sections, CUSTOM_SECTION_ID);
+      // Grouped by whatever description this line is arriving with — blank
+      // for the "+ Add custom line" button (the shared "Other custom items"
+      // bucket), but a real one already when this comes from a parsed
+      // enquiry (see applyEnquiry in App.tsx), so it can pick up a discount
+      // or markup already set for that word.
+      const group = discountGroupKey({
+        category: CUSTOM_SECTION_ID,
+        description: action.patch?.description ?? "",
+        isCustom: true,
+      });
       const line = withFigures({
         description: "",
         qty: 1,
@@ -538,8 +567,8 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         // Legacy default: if the rep manually switches this to LENGTH, it behaves
         // like the original hardcoded ×6 (custom lines have no catalogue basis).
         priceUnitBasis: "PER_LENGTH_6M",
-        discountPct: state.discountByCategory[CUSTOM_SECTION_ID] ?? 0,
-        markupPct: 0,
+        discountPct: state.discountByCategory[group] ?? 0,
+        markupPct: state.markupByCategory[group] ?? 0,
         ...action.patch,
         // Identity and placement stay ours, whatever the patch asks for.
         id: nextId("custom"),
@@ -637,18 +666,45 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
     }
 
     case "SET_CATEGORY_DISCOUNT": {
-      // The bulk path: every line in the category takes this discount (and
+      // The bulk path: every line in the group takes this discount (and
       // loses any markup — a line is discounted or marked up, never both),
       // including one that had been given its own. Lines already at exactly
-      // this keep their stored figures untouched.
+      // this keep their stored figures untouched. "Group" rather than
+      // "category" because a custom/trading line's real category is always
+      // CUSTOM_SECTION_ID — discountGroupKey (discountGroups.ts) is what
+      // actually tells two custom lines apart, by the first word of their
+      // description.
       const pct = clampDiscount(action.pct);
       const lines = state.lines.map((l) => {
-        if (l.category !== action.category) return l;
+        if (discountGroupKey(l) !== action.group) return l;
         const next = { ...l, discountPct: pct, markupPct: 0 };
         return priceInputsChanged(l, next) ? { ...next, ...lineFigures(next) } : l;
       });
       return withLines(
-        { ...state, discountByCategory: { ...state.discountByCategory, [action.category]: pct } },
+        {
+          ...state,
+          discountByCategory: { ...state.discountByCategory, [action.group]: pct },
+          markupByCategory: omitKey(state.markupByCategory, action.group),
+        },
+        lines
+      );
+    }
+
+    case "SET_CATEGORY_MARKUP": {
+      // Mirrors SET_CATEGORY_DISCOUNT exactly, for Markup % instead — a group
+      // is discounted or marked up, never both, same as a single line.
+      const pct = clampDiscount(action.pct);
+      const lines = state.lines.map((l) => {
+        if (discountGroupKey(l) !== action.group) return l;
+        const next = { ...l, markupPct: pct, discountPct: 0 };
+        return priceInputsChanged(l, next) ? { ...next, ...lineFigures(next) } : l;
+      });
+      return withLines(
+        {
+          ...state,
+          markupByCategory: { ...state.markupByCategory, [action.group]: pct },
+          discountByCategory: omitKey(state.discountByCategory, action.group),
+        },
         lines
       );
     }
