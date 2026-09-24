@@ -285,9 +285,12 @@ export default function QuotationPrint({
         <tbody>
           <tr>
             <td style={{ width: "48%" }}>
-              <div>{info.footerCompanyLine}</div>
+              {/* Bold, same as "BANK DETAILS" opposite — both are the header
+                  of their own column, so they read as a matched pair rather
+                  than one being emphasised and the other plain. */}
+              <div className="lbl">{info.footerCompanyLine}</div>
               <div className="q-sign-name">{signatoryName}</div>
-              <div>AUTHORISED SIGNATORY</div>
+              <div className="lbl">AUTHORISED SIGNATORY</div>
             </td>
             <td>
               <div className="lbl">BANK DETAILS</div>

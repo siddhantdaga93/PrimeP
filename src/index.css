@@ -2481,7 +2481,10 @@ button.block {
      the browser stays exactly as reliable as it was. */
   font-family: "Helvetica Neue", Helvetica, Arial, "Segoe UI", sans-serif;
   font-size: 10.5px;
-  line-height: 1.25;
+  /* Slightly looser than the previous 1.25 — same reason as the letter-spacing
+     added throughout this block below: a touch more air per line without
+     pushing the quote onto a second printed page. */
+  line-height: 1.3;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
 }
 .q-table {
@@ -2503,7 +2506,10 @@ button.block {
   font-weight: bold;
   font-size: 17px;
   text-align: center;
-  letter-spacing: 0.3px;
+  /* Same 0.02em used on every other bold/caps label on this page (title,
+     table headers, field labels) — expressed in em, not the old fixed 0.3px,
+     so it scales consistently across the different sizes below. */
+  letter-spacing: 0.02em;
   /* Previously touched the address block directly below with no separation. */
   margin-bottom: 4px;
 }
@@ -2517,6 +2523,7 @@ button.block {
   font-weight: bold;
   text-align: center;
   font-size: 12px;
+  letter-spacing: 0.02em;
   padding: 3px 0;
 }
 .q-logo {
@@ -2542,6 +2549,7 @@ button.block {
 }
 .q-meta .lbl {
   font-weight: bold;
+  letter-spacing: 0.02em;
 }
 
 /* Fixed layout so DESCRIPTION gets a guaranteed, deterministic share of the
@@ -2557,6 +2565,7 @@ button.block {
   font-weight: bold;
   text-align: center;
   font-size: 10px;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 /* A long description (a category like PVC-U UGD or DWC Electrical Pipe
@@ -2634,6 +2643,7 @@ button.block {
 .q-totals td {
   font-weight: bold;
   text-align: right;
+  letter-spacing: 0.02em;
 }
 /* The note cell's own border wraps its full rowSpan height automatically —
    this only strips the horizontal rule between one totals row and the next,
@@ -2662,6 +2672,7 @@ td.q-note-cell {
 }
 .q-note-cell .lbl {
   font-weight: bold;
+  letter-spacing: 0.02em;
 }
 /* Italic marks it as a caveat/aside rather than a normal line item, without the
    heavier bold weight — bold is reserved for the "NOTE:" label itself, so the
@@ -2671,6 +2682,7 @@ td.q-note-cell {
 }
 .q-terms .lbl {
   font-weight: bold;
+  letter-spacing: 0.02em;
   width: 90px;
   white-space: nowrap;
 }
@@ -2680,6 +2692,7 @@ td.q-note-cell {
 }
 .q-foot .lbl {
   font-weight: bold;
+  letter-spacing: 0.02em;
 }
 .q-sign-name {
   font-style: italic;
