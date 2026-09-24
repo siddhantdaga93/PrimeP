@@ -98,24 +98,33 @@ export function sizeNumbers(value: string): number[] {
 export function sizeNumbersInOrder(value: string): number[] {
   const s = value.toLowerCase().replace(/[""''"]/g, "");
   const nums: number[] = [];
-  let rest = s;
-  while (rest.length > 0) {
-    const mixedFraction = rest.match(/^(\d+)[\s-](\d+)\/(\d+)/);
-    if (mixedFraction) {
-      nums.push(Number(mixedFraction[1]) + Number(mixedFraction[2]) / Number(mixedFraction[3]));
-      rest = rest.slice(mixedFraction[0].length);
-      continue;
+  // A single scan across the whole string, trying mixed-fraction then bare-
+  // fraction then plain-number at every position (in that priority order) —
+  // NOT chunk-by-chunk from an anchored start. An earlier, anchored version
+  // of this (`^` against a shrinking `rest`) only ever looked for a fraction
+  // at the very front of what was left to parse, so a fraction anywhere
+  // after a non-numeric prefix — "20mm x 1/2"" (PPR_THREADED, PE_PP_FITTING'S
+  // thread sizes, MDPE_SADDLE) — never reached the fraction check at all:
+  // once "20" was consumed, "mm x 1/2" doesn't itself START with a digit, so
+  // the bare-fraction regex (anchored to the start of THAT remainder) never
+  // matched even though "1/2" sat right there in the middle of it, and the
+  // plain-number fallback split it into 1 and 2. A global regex has no such
+  // blind spot: it tries every alternative at every position as it scans.
+  const pattern = /(\d+)[\s-](\d+)\/(\d+)|(\d+)\/(\d+)|(\d+(?:\.\d+)?)/g;
+  for (const m of s.matchAll(pattern)) {
+    if (m[1] !== undefined) {
+      nums.push(Number(m[1]) + Number(m[2]) / Number(m[3]));
+    } else if (m[4] !== undefined) {
+      const n = Number(m[4]);
+      const d = Number(m[5]);
+      // Guards a not-yet-split combined size ("20/25/32mm") from being read
+      // in reverse — n >= d is never a real fraction here, so fall back to
+      // the two plain numbers, same as if no "/" joined them at all.
+      if (n < d) nums.push(n / d);
+      else nums.push(n, d);
+    } else {
+      nums.push(Number(m[6]));
     }
-    const bareFraction = rest.match(/^(\d+)\/(\d+)(?!\d)/);
-    if (bareFraction && Number(bareFraction[1]) < Number(bareFraction[2])) {
-      nums.push(Number(bareFraction[1]) / Number(bareFraction[2]));
-      rest = rest.slice(bareFraction[0].length);
-      continue;
-    }
-    const plain = rest.match(/\d+(?:\.\d+)?/);
-    if (!plain || plain.index === undefined) break;
-    nums.push(Number(plain[0]));
-    rest = rest.slice(plain.index + plain[0].length);
   }
   return nums;
 }

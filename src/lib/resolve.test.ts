@@ -9,6 +9,7 @@ import {
   summarise,
   norm,
   sizeNumbers,
+  sizeNumbersInOrder,
   firstSizeNumber,
   compareSizesInOrder,
   compareLabelsNaturally,
@@ -63,6 +64,27 @@ describe("normalisation helpers", () => {
     expect(compareSizesInOrder("40mm", "40 x 20mm")).toBeLessThan(0);
     expect(compareSizesInOrder("40 x 20mm", "40mm")).toBeGreaterThan(0);
     expect(compareSizesInOrder("40mm", "40mm")).toBe(0);
+  });
+
+  it("sizeNumbersInOrder finds a fraction after a non-numeric prefix, not just at the very start", () => {
+    // Regression: an earlier version anchored the fraction check to the
+    // start of what was left to parse, so once "20" was consumed, "mm x
+    // 1/2\"" no longer itself started with a digit and the fraction was
+    // never recognised — it split into the two bare numbers 1 and 2 instead
+    // of 0.5. This is the exact "mm x inch" shape used by PPR_THREADED,
+    // PE_PP_FITTING and MDPE_SADDLE.
+    expect(sizeNumbersInOrder('20mm x 1/2"')).toEqual([20, 0.5]);
+    expect(sizeNumbersInOrder('25mm x 3/4"')).toEqual([25, 0.75]);
+    expect(sizeNumbersInOrder('40mm x 1-1/4"')).toEqual([40, 1.25]);
+  });
+
+  it("compareSizesInOrder sorts mm-x-inch sizes by the fraction's value, not its digits", () => {
+    const sizes = ['25mm x 1"', '25mm x 1/2"', '25mm x 3/4"'];
+    expect([...sizes].sort(compareSizesInOrder)).toEqual([
+      '25mm x 1/2"',
+      '25mm x 3/4"',
+      '25mm x 1"',
+    ]);
   });
 
   it("compareLabelsNaturally sorts embedded numbers by value, not by character", () => {
