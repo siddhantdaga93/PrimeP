@@ -428,7 +428,7 @@ export default function QuotesList({
                     />
                   </td>
                   <td className="quote-no">{row.quoteNumber || "—"}</td>
-                  <td>{formatDate(row.createdAt)}</td>
+                  <td className="nowrap">{formatDate(row.createdAt)}</td>
                   <td>
                     {row.customerName || <span className="muted">—</span>}
                     {row.customerCity && <div className="parse-reason">{row.customerCity}</div>}

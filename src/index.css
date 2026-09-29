@@ -1164,8 +1164,12 @@ button.block {
   gap: 7px;
 }
 /* Rep pills keep their own row and get real buttons (not chips) — it's the
-   filter almost every rep touches, so it earns the extra visual weight. */
-.toolbar-row button {
+   filter almost every rep touches, so it earns the extra visual weight.
+   Direct children only: a FilterSelect chip is a <button> too, one level
+   down, and a plain `.toolbar-row button` out-ranked `.filter-chip` — its
+   13px right padding replaced the chip's 28px, so the value ran under the
+   arrow ("All" read as "Al∨l"), worse still in Windows' wider fonts. */
+.toolbar-row > button {
   padding: 6px 13px;
   font-size: 12.5px;
   border-radius: 999px;
@@ -2641,9 +2645,171 @@ button.block {
 .customer-notes-mark {
   cursor: help;
 }
+
+/* One fact per column, one line per row where it can be: only the name (and
+   the Kind Attn line under it) wraps. The table scrolls sideways inside the
+   card on a narrower screen rather than squeezing columns into stacks. */
+.customers-table-wrap {
+  overflow-x: auto;
+}
+.customers-table th {
+  white-space: nowrap;
+}
+/* Twelve columns: a little less padding each keeps them all inside the card
+   on a laptop screen, instead of the last ones scrolling off. */
+.customers-table th,
+.customers-table td {
+  padding-left: 7px;
+  padding-right: 7px;
+}
+.customers-table td.nowrap,
+.quotes-table td.nowrap {
+  white-space: nowrap;
+}
+.customers-table .customer-no {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  width: 1%;
+}
+.customers-table .customer-name-cell {
+  min-width: 180px;
+}
+/* The name opens the customer, but reads as the name, not as a button. */
+.customer-name-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  border-radius: 0;
+}
+.customer-name-link:hover:not(:disabled) {
+  background: none;
+  box-shadow: none;
+  color: var(--accent-blue);
+  text-decoration: underline;
+}
+.customers-table .customer-email {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A GSTIN is always 15 characters — room for all of them on one line. */
 .customers-table .customer-gst {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  min-width: 140px;
+}
+/* A just-saved row — distinct from a ticked one's pink. */
+.customers-table tr.is-highlighted td {
+  background: #eaf6ef;
+}
+
+/* The action bar for ticked rows, just above the table. Quiet until
+   something is ticked, then tinted so it's clear the buttons now apply. */
+.selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+.selection-bar.has-selection {
+  background: #fdf3f3;
+  border-color: #f0cccc;
+}
+.selection-count {
+  color: var(--muted);
+  font-weight: 600;
+}
+.selection-bar.has-selection .selection-count {
+  color: var(--ink);
+}
+.selection-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.selection-actions .selection-remove:not(:disabled) {
+  color: var(--accent);
+}
+
+/* ---------------- Phones ---------------- */
+
+/* Small, targeted adjustments rather than a separate phone layout. The
+   header was the real problem: logo, "Quotation Generator", the 1-2-3 steps,
+   the buttons and the rep chip all in one wrapping row, so the steps ran off
+   the right edge and the whole page scrolled sideways. On a phone: logo and
+   rep chip on the first line, the steps centred on their own line, then the
+   buttons. */
+@media (max-width: 620px) {
+  .app-header {
+    padding: 8px 12px;
+    gap: 8px 10px;
+  }
+  .app-header .app-logo {
+    height: 42px;
+  }
+  /* The logo already says who this is; the title only pushed the steps off
+     the edge. */
+  .app-header .sub {
+    display: none;
+  }
+  .app-header .account-wrap {
+    order: 1;
+    margin-left: auto;
+  }
+  .app-header-lead {
+    order: 2;
+    flex: 1 1 100%;
+  }
+  .app-header-lead:empty {
+    display: none;
+  }
+  .app-header-actions {
+    order: 3;
+    flex: 1 1 100%;
+  }
+
+  .page-stage {
+    padding: 14px 10px 60px;
+  }
+  .card {
+    padding: 14px;
+  }
+  /* Search takes the full width; the buttons beside it wrap below. */
+  .quotes-filters {
+    width: 100%;
+  }
+  .quotes-filters .search-wrap {
+    flex: 1 1 100%;
+  }
+  .quotes-search {
+    width: 100%;
+  }
+  .quotes-toolbar {
+    padding: 8px 10px;
+  }
+
+  .modal-overlay {
+    padding: 10px;
+    align-items: flex-start;
+  }
+  .modal {
+    padding: 18px 16px;
+  }
+  .modal.modal-wide {
+    max-height: calc(100vh - 20px);
+  }
 }
 
 /* ================= PRINT / A4 QUOTATION ================= */

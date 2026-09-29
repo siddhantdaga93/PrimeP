@@ -19,6 +19,16 @@ alter table public.customers
   add column removed_at timestamptz,
   add column removed_by text not null default '';
 
+-- A permanent customer number, for keeping track ("customer 42"). Assigned
+-- by the database in the order customers are added — existing rows are
+-- numbered as this runs — and never reused: a removed customer keeps its
+-- number, and one purged after six months leaves a gap rather than handing
+-- its number to someone new.
+alter table public.customers
+  add column customer_no bigint generated always as identity;
+alter table public.customers
+  add constraint customers_customer_no_key unique (customer_no);
+
 -- Nothing is mandatory any more, not even the name (owner's decision — a rep
 -- may only have a mobile number to begin with). The app still refuses a
 -- completely empty entry.

@@ -7,6 +7,7 @@ import { compactName } from "./customerSearch";
 
 /** The subset of a customer these filters read — any row with these fields works. */
 export type FilterableCustomer = {
+  customerNo: number | null;
   name: string;
   kindAttnName: string;
   address: string;
@@ -21,7 +22,7 @@ export type FilterableCustomer = {
   removedAt: string | null;
 };
 
-export type CustomerSortKey = "name" | "newest" | "edited";
+export type CustomerSortKey = "name" | "number" | "newest" | "edited";
 
 /** "" means "not filtering on this" for every string field. */
 export type CustomerFilters = {
@@ -45,6 +46,7 @@ export const NO_CUSTOMER_FILTERS: CustomerFilters = {
 
 export const CUSTOMER_SORT_OPTIONS: { value: CustomerSortKey; label: string }[] = [
   { value: "name", label: "Name A–Z" },
+  { value: "number", label: "Customer no." },
   { value: "newest", label: "Newest added" },
   { value: "edited", label: "Recently edited" },
 ];
@@ -75,12 +77,15 @@ export const distinctAddedBy = (rows: FilterableCustomer[]) => distinct(rows.map
 /**
  * Does the search text match this customer? Case-insensitive, anywhere in
  * name, contact, address, city, state, mobile, GST or email. The name also
- * matches ignoring punctuation ("abc" finds "A.B.C. TRADERS"), and a search
- * that's all digits matches a mobile however it was spaced.
+ * matches ignoring punctuation ("abc" finds "A.B.C. TRADERS"), a search
+ * that's all digits matches a mobile however it was spaced, and "42" or "#42"
+ * finds customer number 42.
  */
 export function matchesSearch(c: FilterableCustomer, search: string): boolean {
   const q = search.trim().toLowerCase();
   if (!q) return true;
+  const asNumber = q.replace(/^#/, "");
+  if (c.customerNo !== null && /^\d+$/.test(asNumber) && Number(asNumber) === c.customerNo) return true;
   const haystack = [c.name, c.kindAttnName, c.address, c.city, c.state, c.mobile, c.gst, c.email]
     .join("\n")
     .toLowerCase();
@@ -102,6 +107,13 @@ function compare(a: FilterableCustomer, b: FilterableCustomer, sort: CustomerSor
       return time(b.createdAt) - time(a.createdAt);
     case "edited":
       return time(b.updatedAt) - time(a.updatedAt);
+    case "number":
+      // Unnumbered last. Not `?? Infinity`: two of those would be
+      // Infinity - Infinity = NaN, which leaves the sort order undefined.
+      if (a.customerNo === null || b.customerNo === null) {
+        return (a.customerNo === null ? 1 : 0) - (b.customerNo === null ? 1 : 0);
+      }
+      return a.customerNo - b.customerNo;
     default: {
       // Nameless customers go last rather than first — an empty string would
       // otherwise sort ahead of every real name.

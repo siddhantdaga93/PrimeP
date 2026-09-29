@@ -19,6 +19,8 @@ export type CustomerRecord = SavedCustomer & { email: string; notes: string };
 /** A customer from the directory — the record plus its id and who/when. */
 export type DirectoryCustomer = CustomerRecord & {
   id: string;
+  /** Permanent, assigned by the database in the order customers are added. */
+  customerNo: number | null;
   createdBy: string;
   createdAt: string;
   /** Blank until someone edits or restores it — "added" isn't an edit. */
@@ -32,6 +34,7 @@ export type DirectoryCustomer = CustomerRecord & {
 /** How a row comes back from PostgREST. */
 export type CustomerRow = {
   id: string;
+  customer_no: number | null;
   name: string | null;
   kind_attn_title: string | null;
   kind_attn_name: string | null;
@@ -52,12 +55,13 @@ export type CustomerRow = {
 };
 
 export const CUSTOMER_COLUMNS =
-  "id,name,kind_attn_title,kind_attn_name,address,city,state,pincode,mobile,gst,email,notes," +
+  "id,customer_no,name,kind_attn_title,kind_attn_name,address,city,state,pincode,mobile,gst,email,notes," +
   "created_by,created_at,updated_by,updated_at,removed_at,removed_by";
 
 export function fromRow(r: CustomerRow): DirectoryCustomer {
   return {
     id: r.id,
+    customerNo: r.customer_no ?? null,
     name: r.name ?? "",
     kindAttnTitle: canonicalTitle(r.kind_attn_title ?? ""),
     kindAttnName: r.kind_attn_name ?? "",
@@ -434,6 +438,45 @@ export function describeHistoryEntry(e: CustomerHistoryEntry): string {
       return `${HISTORY_LABELS[col] ?? col}: ${historyValue(ch.from)} → ${historyValue(ch.to)}`;
     });
   return parts.length ? parts.join("; ") : "Edited";
+}
+
+// --- acting on several at once ---------------------------------------------
+
+export type BulkAction = "remove" | "restore";
+
+/**
+ * What to tell the rep after removing or restoring several customers. Each
+ * one is its own write, so some can succeed while others fail (someone else
+ * changed one, the connection dropped halfway): the ones done are said to be
+ * done, and the ones that weren't are named, with the first reason.
+ */
+export function bulkOutcome(
+  action: BulkAction,
+  done: string[],
+  failed: { name: string; message: string }[]
+): { notice: string; error: string } {
+  const verb = action === "remove" ? "removed" : "restored";
+  let notice = "";
+  if (done.length === 1 && failed.length === 0) {
+    notice =
+      action === "remove"
+        ? `✓ ${done[0]} removed. It can be restored from Show removed for 6 months.`
+        : `✓ ${done[0]} restored — back in the list and in Customer Name suggestions.`;
+  } else if (done.length > 0) {
+    notice =
+      action === "remove"
+        ? `✓ ${done.length} customer${done.length === 1 ? "" : "s"} removed. ` +
+          "They can be restored from Show removed for 6 months."
+        : `✓ ${done.length} customer${done.length === 1 ? "" : "s"} restored.`;
+  }
+  if (failed.length === 0) return { notice, error: "" };
+  const names = failed.map((f) => f.name).join(", ");
+  const lead = done.length > 0 ? `${done.length} ${verb}, but ` : "";
+  const what = failed.length === 1 ? names : `${failed.length} customers (${names})`;
+  return {
+    notice: "",
+    error: `${lead}${what} couldn't be ${verb}: ${failed[0].message}`,
+  };
 }
 
 // --- errors ----------------------------------------------------------------

@@ -1,6 +1,10 @@
 // The shared customer list: search, filter, add, edit, remove, restore — laid
 // out like Past quotes so it reads as the same app. Everyone can do everything.
 //
+// Actions work on ticked rows from a bar above the table, like Past quotes'
+// Download — so several customers can be removed or restored at once. Edit
+// and New quote need exactly one; clicking a customer's name opens it too.
+//
 // The list itself lives in useCustomerDirectory (App.tsx), shared with the
 // editor's Customer Name suggestions, so a change here shows up there at once.
 import { useEffect, useMemo, useState } from "react";
@@ -21,7 +25,14 @@ import {
   type CustomerFilters,
   type CustomerSortKey,
 } from "../lib/customerFilters";
-import { NO_NAME, displayName, isRemoved, type DirectoryCustomer } from "../lib/customerRecord";
+import {
+  NO_NAME,
+  bulkOutcome,
+  displayName,
+  isRemoved,
+  type BulkAction,
+  type DirectoryCustomer,
+} from "../lib/customerRecord";
 import { CustomerConflictError, removeCustomer, restoreCustomer } from "../lib/customersRepo";
 import type { DirectoryStatus } from "../lib/useCustomerDirectory";
 
@@ -40,13 +51,18 @@ type Props = {
 /** How long a just-saved row stays highlighted. */
 const HIGHLIGHT_MS = 4000;
 
+/** A blank cell reads as a dash, not as a missing column. */
+const dash = <span className="muted">—</span>;
+
 export default function CustomersList({ customers, status, rep, onRefresh, onUpsert, onNewQuote }: Props) {
   const [filters, setFilters] = useState<CustomerFilters>(NO_CUSTOMER_FILTERS);
   const [page, setPage] = useState(1);
   /** The customer open in the form: a record to edit, "new" to add, null for none. */
   const [editing, setEditing] = useState<DirectoryCustomer | "new" | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState<DirectoryCustomer | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  /** Ticked rows, by id. Survive paging; only what's visible is acted on. */
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [confirmRemove, setConfirmRemove] = useState<DirectoryCustomer[] | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -60,6 +76,9 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
   function setFilter<K extends keyof CustomerFilters>(key: K, value: CustomerFilters[K]) {
     setFilters((prev) => ({ ...prev, [key]: value }));
     setPage(1);
+    // Switching between the list and Show removed changes which actions make
+    // sense — a tick carried across would act on rows no longer on screen.
+    if (key === "showRemoved") setSelected(new Set());
   }
 
   /** Clear every filter but the sort and which view is showing. */
@@ -74,8 +93,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
     () => customers.filter((c) => isRemoved(c) === filters.showRemoved),
     [customers, filters.showRemoved]
   );
-  const activeTotal = useMemo(() => customers.filter((c) => !isRemoved(c)).length, [customers]);
-  const removedTotal = customers.length - activeTotal;
+  const removedTotal = useMemo(() => customers.filter((c) => isRemoved(c)).length, [customers]);
   const cities = useMemo(() => distinctCities(inView), [inView]);
   const states = useMemo(() => distinctStates(inView), [inView]);
   const addedBy = useMemo(() => distinctAddedBy(inView), [inView]);
@@ -87,6 +105,14 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
   const safePage = clampPage(page, visible.length, PAGE_SIZE);
   const pageRows = useMemo(() => pageSlice(visible, safePage, PAGE_SIZE), [visible, safePage]);
 
+  // What the action bar acts on: ticked AND visible — a tick hidden by a
+  // filter would otherwise be removed without the rep seeing it's selected.
+  const chosen = useMemo(() => visible.filter((c) => selected.has(c.id)), [visible, selected]);
+  const pageChosen = pageRows.filter((c) => selected.has(c.id));
+  const allPageChosen = pageRows.length > 0 && pageChosen.length === pageRows.length;
+  const chosenOffPage = chosen.length - pageChosen.length;
+  const one = chosen.length === 1 ? chosen[0] : null;
+
   // A just-saved customer may sort onto another page (a nameless one goes
   // last) — go to it, so the highlighted row is actually on screen.
   useEffect(() => {
@@ -96,6 +122,26 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
     // Only when a new row is highlighted — not on every later filter change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlightId]);
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllOnPage() {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const c of pageRows) {
+        if (allPageChosen) next.delete(c.id);
+        else next.add(c.id);
+      }
+      return next;
+    });
+  }
 
   function showSaved(c: DirectoryCustomer, text: string) {
     onUpsert(c);
@@ -112,41 +158,43 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
     await onRefresh();
   }
 
-  async function remove(c: DirectoryCustomer) {
-    setBusyId(c.id);
+  /**
+   * Remove or restore every chosen customer. Each is its own guarded write,
+   * so one that someone else has just changed fails on its own without
+   * blocking the rest — the message names it (see bulkOutcome).
+   */
+  async function runBulk(action: BulkAction, targets: DirectoryCustomer[]) {
+    setBusy(true);
     setError("");
     // Clear the last success too, or clearing the error would flash it back up.
     setNotice("");
-    try {
-      const stored = await removeCustomer(c, rep);
+    const done: string[] = [];
+    const failed: { name: string; message: string }[] = [];
+    let conflict = false;
+    for (const c of targets) {
+      try {
+        const stored = action === "remove" ? await removeCustomer(c, rep) : await restoreCustomer(c, rep);
+        onUpsert(stored);
+        done.push(displayName(stored));
+      } catch (err) {
+        if (err instanceof CustomerConflictError) conflict = true;
+        failed.push({ name: displayName(c), message: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    const outcome = bulkOutcome(action, done, failed);
+    setNotice(outcome.notice);
+    setError(outcome.error);
+    setBusy(false);
+    // Done — or failed for a reason worth a second try from a fresh list.
+    if (done.length > 0 || conflict) {
       setConfirmRemove(null);
-      showSaved(stored, `✓ ${displayName(stored)} removed. It can be restored from Show removed for 6 months.`);
-    } catch (err) {
-      if (err instanceof CustomerConflictError) return void handleConflict(err.message);
-      // Leave the confirm up so a network blip doesn't lose the rep's place.
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusyId(null);
+      setSelected(new Set());
     }
-  }
-
-  async function restore(c: DirectoryCustomer) {
-    setBusyId(c.id);
-    setError("");
-    // Clear the last success too, or clearing the error would flash it back up.
-    setNotice("");
-    try {
-      const stored = await restoreCustomer(c, rep);
-      showSaved(stored, `✓ ${displayName(stored)} restored — back in the list and in Customer Name suggestions.`);
-    } catch (err) {
-      if (err instanceof CustomerConflictError) return void handleConflict(err.message);
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusyId(null);
-    }
+    if (conflict) await onRefresh();
   }
 
   const loading = customers.length === 0 && (status === "idle" || status === "loading");
+  const n = chosen.length;
 
   return (
     <div className="card quotes-card customers-card">
@@ -170,15 +218,17 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
             <span className="search-icon">⌕</span>
             <input
               className="quotes-search"
-              placeholder="Search name, city, mobile, GST…"
+              placeholder="Search name, no., city, mobile, GST…"
               value={filters.search}
               onChange={(e) => setFilter("search", e.target.value)}
               aria-label="Search customers"
             />
           </div>
-          <button className="primary" onClick={() => setEditing("new")}>
-            + Add customer
-          </button>
+          {!filters.showRemoved && (
+            <button className="primary" onClick={() => setEditing("new")}>
+              + Add customer
+            </button>
+          )}
         </div>
       </div>
 
@@ -233,6 +283,59 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
         </div>
       </div>
 
+      {/* What to do with the ticked rows. Always shown, so the actions are
+          discoverable before anything is ticked. */}
+      {!loading && inView.length > 0 && (
+        <div className={n > 0 ? "selection-bar has-selection" : "selection-bar"}>
+          <span className="selection-count">
+            {n === 0
+              ? "Tick customers to act on them"
+              : n === 1
+                ? `1 selected: ${displayName(chosen[0])}`
+                : `${n} selected`}
+            {chosenOffPage > 0 && ` (${chosenOffPage} on other pages)`}
+          </span>
+          <div className="selection-actions">
+            {filters.showRemoved ? (
+              <button className="btn-sm" disabled={n === 0 || busy} onClick={() => void runBulk("restore", chosen)}>
+                {busy ? "Restoring…" : n > 1 ? `Restore ${n}` : "Restore"}
+              </button>
+            ) : (
+              <>
+                <button
+                  className="btn-sm"
+                  disabled={!one || busy}
+                  onClick={() => one && onNewQuote(one)}
+                  title={one ? "Start a new quote with this customer's details filled in" : "Tick one customer"}
+                >
+                  New quote
+                </button>
+                <button
+                  className="btn-sm"
+                  disabled={!one || busy}
+                  onClick={() => one && setEditing(one)}
+                  title={one ? undefined : "Tick one customer"}
+                >
+                  ✏️ Edit
+                </button>
+                <button
+                  className="btn-sm selection-remove"
+                  disabled={n === 0 || busy}
+                  onClick={() => setConfirmRemove(chosen)}
+                >
+                  🗑 {n > 1 ? `Remove ${n}` : "Remove"}
+                </button>
+              </>
+            )}
+            {n > 0 && (
+              <button className="link-btn" onClick={() => setSelected(new Set())} disabled={busy}>
+                Clear selection
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {status === "unavailable" && (
         <div className="banner warn" style={{ marginBottom: 12 }}>
           The customer list can't be reached right now.{" "}
@@ -277,103 +380,93 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
           )}
         </div>
       ) : (
-        <div style={{ overflowX: "auto" }}>
+        <div className="customers-table-wrap">
           <table className="lines-table quotes-table customers-table">
             <thead>
               <tr>
+                <th className="quote-pick">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all customers on this page"
+                    checked={allPageChosen}
+                    ref={(el) => {
+                      if (el) el.indeterminate = pageChosen.length > 0 && !allPageChosen;
+                    }}
+                    onChange={toggleAllOnPage}
+                  />
+                </th>
+                <th className="num">No.</th>
                 <th>Customer</th>
-                <th>City / State</th>
-                <th>Mobile / Email</th>
+                <th>City</th>
+                <th>State</th>
+                <th>Mobile</th>
+                <th>Email</th>
                 <th>GST</th>
-                <th>{filters.showRemoved ? "Removed" : "Added"}</th>
-                <th className="quote-actions" aria-label="Actions"></th>
+                <th>Added by</th>
+                <th>Added on</th>
+                <th>{filters.showRemoved ? "Removed by" : "Edited by"}</th>
+                <th>{filters.showRemoved ? "Removed on" : "Edited on"}</th>
               </tr>
             </thead>
             <tbody>
-              {pageRows.map((c) => (
-                <tr key={c.id} className={c.id === highlightId ? "is-selected" : undefined}>
-                  <td>
-                    {c.name ? c.name : <span className="muted">{NO_NAME}</span>}
-                    {c.notes && (
-                      <span className="customer-notes-mark" title={c.notes} aria-label="Has notes">
-                        {" "}
-                        📝
-                      </span>
-                    )}
-                    {(c.kindAttnTitle || c.kindAttnName) && (
-                      <div className="parse-reason">
-                        Kind Attn: {[c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" ")}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    {c.city || <span className="muted">—</span>}
-                    {c.state && <div className="parse-reason">{c.state}</div>}
-                  </td>
-                  <td>
-                    {c.mobile || <span className="muted">—</span>}
-                    {c.email && <div className="parse-reason">{c.email}</div>}
-                  </td>
-                  <td className="customer-gst">{c.gst || <span className="muted">—</span>}</td>
-                  <td>
-                    {filters.showRemoved ? (
-                      <>
-                        {c.removedBy || <span className="muted">—</span>}
-                        <div className="parse-reason">{formatDate(c.removedAt ?? "")}</div>
-                      </>
-                    ) : (
-                      <>
-                        {c.createdBy || <span className="muted">—</span>}
-                        <div className="parse-reason">{formatDate(c.createdAt)}</div>
-                        {c.updatedBy && (
-                          <div className="parse-reason">
-                            edited by {c.updatedBy}, {formatDate(c.updatedAt)}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </td>
-                  <td className="quote-actions">
-                    <div className="quote-actions-inner">
+              {pageRows.map((c) => {
+                const byWhom = filters.showRemoved ? c.removedBy : c.updatedBy;
+                const onWhen = filters.showRemoved ? (c.removedAt ?? "") : c.updatedBy ? c.updatedAt : "";
+                const rowClass = [
+                  selected.has(c.id) ? "is-selected" : "",
+                  c.id === highlightId ? "is-highlighted" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+                return (
+                  <tr key={c.id} className={rowClass || undefined}>
+                    <td className="quote-pick">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${displayName(c)}`}
+                        checked={selected.has(c.id)}
+                        onChange={() => toggle(c.id)}
+                      />
+                    </td>
+                    <td className="num customer-no">{c.customerNo ?? dash}</td>
+                    <td className="customer-name-cell">
                       {filters.showRemoved ? (
-                        <button
-                          className="quote-open"
-                          onClick={() => void restore(c)}
-                          disabled={busyId !== null}
-                        >
-                          {busyId === c.id ? "Restoring…" : "Restore"}
-                        </button>
+                        c.name || <span className="muted">{NO_NAME}</span>
                       ) : (
-                        <>
-                          <button
-                            className="quote-open"
-                            onClick={() => onNewQuote(c)}
-                            title="Start a new quote with this customer's details filled in"
-                          >
-                            New quote
-                          </button>
-                          <button
-                            className="quote-delete"
-                            title="Edit customer"
-                            aria-label={`Edit ${displayName(c)}`}
-                            onClick={() => setEditing(c)}
-                          >
-                            ✏️
-                          </button>
-                          <button
-                            className="quote-delete"
-                            title="Remove customer"
-                            aria-label={`Remove ${displayName(c)}`}
-                            onClick={() => setConfirmRemove(c)}
-                          >
-                            🗑
-                          </button>
-                        </>
+                        <button
+                          className="customer-name-link"
+                          onClick={() => setEditing(c)}
+                          title="Open to view or edit"
+                        >
+                          {c.name || <span className="muted">{NO_NAME}</span>}
+                        </button>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                      {c.notes && (
+                        <span className="customer-notes-mark" title={c.notes} aria-label="Has notes">
+                          {" "}
+                          📝
+                        </span>
+                      )}
+                      {(c.kindAttnTitle || c.kindAttnName) && (
+                        <div className="parse-reason">
+                          Kind Attn: {[c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" ")}
+                        </div>
+                      )}
+                    </td>
+                    <td>{c.city || dash}</td>
+                    <td>{c.state || dash}</td>
+                    <td className="nowrap">{c.mobile || dash}</td>
+                    <td className="customer-email" title={c.email || undefined}>
+                      {c.email || dash}
+                    </td>
+                    <td className="customer-gst">{c.gst || dash}</td>
+                    <td>{c.createdBy || dash}</td>
+                    <td className="nowrap">{formatDate(c.createdAt) || dash}</td>
+                    <td>{byWhom || dash}</td>
+                    <td className="nowrap">{formatDate(onWhen) || dash}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           <Pager page={safePage} totalPages={totalPages} onPage={setPage} />
@@ -388,6 +481,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
           directoryStatus={status}
           onSaved={(c, how) => {
             setEditing(null);
+            setSelected(new Set());
             showSaved(c, `✓ ${displayName(c)} ${how}.`);
           }}
           onConflict={(message) => void handleConflict(message)}
@@ -397,20 +491,33 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
 
       {confirmRemove && (
         <ConfirmModal
-          title={`Remove ${displayName(confirmRemove)}?`}
-          message={
-            "It disappears from this list and from Customer Name suggestions. " +
-            "Past quotes aren't affected. You can restore it from Show removed for 6 months, " +
-            "after which it's deleted for good."
+          title={
+            confirmRemove.length === 1
+              ? `Remove ${displayName(confirmRemove[0])}?`
+              : `Remove ${confirmRemove.length} customers?`
           }
-          confirmLabel="Remove"
+          message={
+            (confirmRemove.length > 1 ? `${namesList(confirmRemove)}. ` : "") +
+            (confirmRemove.length === 1 ? "It disappears" : "They disappear") +
+            " from this list and from Customer Name suggestions. Past quotes aren't affected. " +
+            "Restore from Show removed within 6 months; after that it's deleted for good."
+          }
+          confirmLabel={confirmRemove.length === 1 ? "Remove" : `Remove ${confirmRemove.length}`}
           cancelLabel="Cancel"
-          busy={busyId === confirmRemove.id}
+          busy={busy}
           busyLabel="Removing…"
-          onConfirm={() => void remove(confirmRemove)}
+          onConfirm={() => void runBulk("remove", confirmRemove)}
           onCancel={() => setConfirmRemove(null)}
         />
       )}
     </div>
   );
+}
+
+/** "A, B, C and 4 more" — enough to recognise what's about to go. */
+function namesList(list: DirectoryCustomer[]): string {
+  const SHOWN = 5;
+  const names = list.slice(0, SHOWN).map(displayName);
+  const rest = list.length - names.length;
+  return rest > 0 ? `${names.join(", ")} and ${rest} more` : names.join(", ");
 }

@@ -161,6 +161,7 @@ export default function CustomerFormModal({
           <h3 id="customer-form-title">{customer ? `Edit ${displayName(customer)}` : "Add customer"}</h3>
           {customer ? (
             <p className="add-customer-lead customer-meta">
+              {customer.customerNo !== null && `Customer no. ${customer.customerNo} · `}
               Added
               {customer.createdBy ? ` by ${customer.createdBy}` : ""}
               {customer.createdAt ? ` on ${formatDate(customer.createdAt)}` : ""}

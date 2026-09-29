@@ -13,6 +13,7 @@ import {
 
 function c(patch: Partial<FilterableCustomer> = {}): FilterableCustomer {
   return {
+    customerNo: null,
     name: "SHARMA TRADERS",
     kindAttnName: "",
     address: "",
@@ -47,6 +48,12 @@ describe("matchesSearch", () => {
     expect(matchesSearch(c({ mobile: "9876543210" }), "98-765")).toBe(true);
   });
 
+  it("finds a customer by number, with or without #", () => {
+    expect(matchesSearch(c({ customerNo: 42 }), "42")).toBe(true);
+    expect(matchesSearch(c({ customerNo: 42 }), "#42")).toBe(true);
+    expect(matchesSearch(c({ customerNo: 42 }), "4")).toBe(false);
+  });
+
   it("an empty search matches everything", () => {
     expect(matchesSearch(c(), "   ")).toBe(true);
   });
@@ -67,6 +74,11 @@ describe("applyCustomerFilters", () => {
 
   it("sorts by name with nameless customers last", () => {
     expect(applyCustomerFilters(rows, f()).map((r) => r.name)).toEqual(["ALPHA TRADERS", "ZETA PIPES", ""]);
+  });
+
+  it("sorts by customer number, unnumbered last", () => {
+    const nums = [c({ name: "B", customerNo: 7 }), c({ name: "A", customerNo: null }), c({ name: "C", customerNo: 2 })];
+    expect(applyCustomerFilters(nums, f({ sort: "number" })).map((r) => r.name)).toEqual(["C", "B", "A"]);
   });
 
   it("sorts by newest added and by recently edited", () => {

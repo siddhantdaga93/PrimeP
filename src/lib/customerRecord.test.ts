@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import {
   EMPTY_CUSTOMER,
+  bulkOutcome,
   canonicalTitle,
   changedFields,
   customerErrorMessage,
@@ -39,6 +40,7 @@ function dir(patch: Partial<DirectoryCustomer> = {}): DirectoryCustomer {
   return {
     ...rec(),
     id: `id-${nextId}`,
+    customerNo: nextId,
     createdBy: "VIKAS",
     createdAt: "2026-09-30T10:00:00+00:00",
     updatedBy: "",
@@ -201,6 +203,7 @@ describe("sameNameAndCity / sameNameElsewhere", () => {
 describe("rows", () => {
   const row: CustomerRow = {
     id: "abc",
+    customer_no: 42,
     name: "SHARMA TRADERS",
     kind_attn_title: "MR",
     kind_attn_name: "RAVI",
@@ -222,6 +225,7 @@ describe("rows", () => {
 
   it("reads every column, tidying the title", () => {
     const c = fromRow(row);
+    expect(c.customerNo).toBe(42);
     expect(c.kindAttnTitle).toBe("Mr");
     expect(c.email).toBe("ravi@sharma.in");
     expect(c.notes).toBe("Prefers Blue");
@@ -236,6 +240,7 @@ describe("rows", () => {
     expect(c.email).toBe("");
     expect(c.createdBy).toBe("");
     expect(c.removedAt).toBeNull();
+    expect(c.customerNo).toBeNull();
   });
 
   it("a new row records who added it, but not as an edit", () => {
@@ -358,5 +363,35 @@ describe("mergeWrittenHere", () => {
     const mine = dir({ id: "a", updatedAt: "2026-10-01T10:00:00+00:00", city: "PUNE" });
     const theirs = { ...mine, city: "AGRA", updatedAt: "2026-10-01T11:00:00+00:00" };
     expect(mergeWrittenHere([theirs], new Map([["a", mine]]))[0].city).toBe("AGRA");
+  });
+});
+
+describe("bulkOutcome", () => {
+  it("names a single customer, and says how to undo a removal", () => {
+    expect(bulkOutcome("remove", ["ABC"], [])).toEqual({
+      notice: "✓ ABC removed. It can be restored from Show removed for 6 months.",
+      error: "",
+    });
+    expect(bulkOutcome("restore", ["ABC"], []).notice).toMatch(/^✓ ABC restored/);
+  });
+
+  it("counts several", () => {
+    expect(bulkOutcome("remove", ["A", "B", "C"], []).notice).toBe(
+      "✓ 3 customers removed. They can be restored from Show removed for 6 months."
+    );
+    expect(bulkOutcome("restore", ["A", "B"], []).notice).toBe("✓ 2 customers restored.");
+  });
+
+  it("says which ones failed, and why, alongside what was done", () => {
+    expect(bulkOutcome("remove", ["A", "B"], [{ name: "C", message: "Couldn't reach the database." }])).toEqual({
+      notice: "",
+      error: "2 removed, but C couldn't be removed: Couldn't reach the database.",
+    });
+    expect(
+      bulkOutcome("restore", [], [
+        { name: "A", message: "already in the list" },
+        { name: "B", message: "other" },
+      ]).error
+    ).toBe("2 customers (A, B) couldn't be restored: already in the list");
   });
 });
