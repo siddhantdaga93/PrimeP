@@ -61,9 +61,9 @@ import QuotesList from "./components/QuotesList";
 import AppHeader from "./components/AppHeader";
 import AccountMenu from "./components/AccountMenu";
 import RepPicker from "./components/RepPicker";
-import AddCustomerModal from "./components/AddCustomerModal";
+import CustomersList from "./components/CustomersList";
 import { useCustomerDirectory } from "./lib/useCustomerDirectory";
-import { canAddCustomers } from "./lib/customerRecord";
+import { customerFields } from "./lib/customerRecord";
 import StepIndicator from "./components/StepIndicator";
 import HeaderMenu from "./components/HeaderMenu";
 import { COMPANIES } from "./lib/companies";
@@ -74,7 +74,7 @@ import {
   type SaveState,
 } from "./lib/quoteFlow";
 
-type Mode = "edit" | "preview" | "enquiry" | "trading" | "quotes";
+type Mode = "edit" | "preview" | "enquiry" | "trading" | "quotes" | "customers";
 type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
 
 /** What the "Can't generate yet" banner says for each thing validateForGenerate reports. */
@@ -240,7 +240,6 @@ export default function App() {
   // each call site, so the header updates the moment it changes.
   const [rep, setRep] = useState(() => getRepName());
   const [repPickerOpen, setRepPickerOpen] = useState(false);
-  const [addCustomerOpen, setAddCustomerOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   /** True while a sign-out attempt is in flight — see doSignOut. */
   const [signOutBusy, setSignOutBusy] = useState(false);
@@ -748,8 +747,11 @@ export default function App() {
    */
   function startNewQuote() {
     const company = state.company;
+    const forCustomer = newQuoteCustomer.current;
+    newQuoteCustomer.current = null;
     resetQuote();
     if (company !== "PPF") dispatch({ type: "SET_COMPANY", company });
+    if (forCustomer) autofillCustomer(forCustomer);
     refreshNextNumber(company);
     setConflict(null);
     setConfirmNewQuote(false);
@@ -758,8 +760,17 @@ export default function App() {
     window.setTimeout(() => document.getElementById("customer-name")?.focus(), 0);
   }
 
+  /**
+   * The customer "New quote" on the Customers screen fills in. Held here
+   * rather than applied straight away, so it survives the "Start a new
+   * quote?" confirm when there's unsaved work in the editor.
+   */
+  const newQuoteCustomer = useRef<SavedCustomer | null>(null);
+
   /** Straight away if nothing would be lost; otherwise ask first. */
-  function requestNewQuote() {
+  function requestNewQuote(forCustomer: SavedCustomer | null = null) {
+    // Only the Customer card's fields — email and notes stay on the record.
+    newQuoteCustomer.current = forCustomer && customerFields(forCustomer);
     if (newQuoteNeedsConfirm({ untouched: isUntouched(), isGenerated, saveState })) {
       setConfirmNewQuote(true);
     } else {
@@ -1023,8 +1034,7 @@ export default function App() {
         rep,
         signingOut: signOutBusy,
         onSwitchRep: () => setRepPickerOpen(true),
-        // Only VIKAS and MUKESH get "Add customer…" (CUSTOMER_EDITORS).
-        onAddCustomer: canAddCustomers(rep) ? () => setAddCustomerOpen(true) : undefined,
+        onCustomers: () => setMode("customers"),
         onSignOut: () => {
           if (draftHasContent(currentDraft(), makeInitialState(state.config))) {
             setConfirmSignOut(true);
@@ -1060,7 +1070,7 @@ export default function App() {
 
   function NewQuoteButton() {
     return (
-      <button className="ghost btn-sm" onClick={requestNewQuote}>
+      <button className="ghost btn-sm" onClick={() => requestNewQuote()}>
         + New quote
       </button>
     );
@@ -1100,17 +1110,6 @@ export default function App() {
           onCancel={mustPickRep ? undefined : () => setRepPickerOpen(false)}
         />
       )}
-      {/* Re-checks the rep, not just the flag: switching to a rep who may not
-          add customers closes it rather than leaving it open for them. */}
-      {addCustomerOpen && canAddCustomers(rep) && (
-        <AddCustomerModal
-          rep={rep}
-          existing={directory.customers}
-          directoryStatus={directory.status}
-          onAdded={directory.addLocal}
-          onClose={() => setAddCustomerOpen(false)}
-        />
-      )}
       {confirmSignOut && (
         <ConfirmModal
           title="Sign out?"
@@ -1134,7 +1133,10 @@ export default function App() {
           confirmLabel="Discard and start new"
           cancelLabel="Keep working on this one"
           onConfirm={startNewQuote}
-          onCancel={() => setConfirmNewQuote(false)}
+          onCancel={() => {
+            newQuoteCustomer.current = null;
+            setConfirmNewQuote(false);
+          }}
         />
       )}
       {confirmDiscardMine && (
@@ -1171,6 +1173,33 @@ export default function App() {
             openingId={opening}
             signatories={state.config.signatories}
             currentRep={rep}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === "customers") {
+    return (
+      <div>
+        {modals}
+        <AppHeader account={accountProps}>
+          <button className="ghost btn-sm" onClick={() => setMode("edit")}>
+            ← Back to editor
+          </button>
+          <button className="ghost btn-sm" onClick={() => setMode("quotes")}>
+            📁 Past quotes
+          </button>
+          <NewQuoteButton />
+        </AppHeader>
+        <div className="page-stage">
+          <CustomersList
+            customers={directory.all}
+            status={directory.status}
+            rep={rep}
+            onRefresh={directory.refresh}
+            onUpsert={directory.upsertLocal}
+            onNewQuote={(c) => requestNewQuote(c)}
           />
         </div>
       </div>
@@ -1262,7 +1291,7 @@ export default function App() {
               <span className="tb-hint">Changed since it was saved — use Edit</span>
             )}
             {screen !== "review" && (
-              <button className="tb-btn tb-new" onClick={requestNewQuote}>
+              <button className="tb-btn tb-new" onClick={() => requestNewQuote()}>
                 + New quote
               </button>
             )}
@@ -1272,7 +1301,7 @@ export default function App() {
                 onSwitchRep={accountProps.onSwitchRep}
                 onSignOut={accountProps.onSignOut}
                 signingOut={accountProps.signingOut}
-                onAddCustomer={accountProps.onAddCustomer}
+                onCustomers={accountProps.onCustomers}
               />
             )}
           </div>
@@ -1469,7 +1498,7 @@ export default function App() {
               }
               onAutofill={autofillCustomer}
               history={history}
-              directory={directory.customers}
+              directory={directory.active}
               quoteNumber={state.quoteNumber}
               quoteNumberPlaceholder={quoteNumberPlaceholder}
               onQuoteNumber={(value) => dispatch({ type: "SET_QUOTE_NUMBER", value })}

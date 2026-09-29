@@ -33,6 +33,7 @@ describe("restorableMode", () => {
     expect(restorableMode("edit")).toBe("edit");
     expect(restorableMode("preview")).toBe("preview");
     expect(restorableMode("quotes")).toBe("quotes");
+    expect(restorableMode("customers")).toBe("customers");
   });
 
   it("sends the enquiry and trading screens (unsaved input) back to the editor", () => {

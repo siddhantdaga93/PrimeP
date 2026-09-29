@@ -1,6 +1,7 @@
 // The shared customer directory (public.customers) as the app sees it: the
-// record shape, tidying a new entry before it's written, spotting duplicates,
-// and turning database errors into sentences a rep can act on.
+// record shape, tidying an entry before it's written, spotting duplicates,
+// describing changes, and turning database errors into sentences a rep can
+// act on.
 //
 // Pure on purpose — no Supabase client in here — so all of it is tested
 // directly; customersRepo.ts only moves rows over the wire.
@@ -9,22 +10,24 @@ import { cleanGst, cleanMobile, cleanPincode, gstProblem, mobileProblem, pincode
 import { MS_PREFIX, compactName } from "./customerSearch";
 
 /**
- * Reps who may add customers to the shared directory. Everyone else still
- * picks from it; only these names see "Add customer…" in the account menu.
- *
- * Checked in the app, not the database: the whole team signs in with one
- * account, so the database can't tell reps apart (see the customers migration).
- * Compared case-insensitively against the rep chosen at sign-in.
+ * What a rep fills in for a customer: the quote's Customer card fields, plus
+ * Email and Notes. Those two are the team's own record — customerFields()
+ * leaves them out, so they never reach a quote.
  */
-export const CUSTOMER_EDITORS: readonly string[] = ["VIKAS", "MUKESH"];
+export type CustomerRecord = SavedCustomer & { email: string; notes: string };
 
-export function canAddCustomers(rep: string): boolean {
-  const r = rep.trim().toUpperCase();
-  return r !== "" && CUSTOMER_EDITORS.some((name) => name.trim().toUpperCase() === r);
-}
-
-/** A customer from the directory — the Customer card's fields plus its row id. */
-export type DirectoryCustomer = SavedCustomer & { id: string; createdBy: string };
+/** A customer from the directory — the record plus its id and who/when. */
+export type DirectoryCustomer = CustomerRecord & {
+  id: string;
+  createdBy: string;
+  createdAt: string;
+  /** Blank until someone edits or restores it — "added" isn't an edit. */
+  updatedBy: string;
+  updatedAt: string;
+  /** Set while it's removed (restorable for six months), otherwise null. */
+  removedAt: string | null;
+  removedBy: string;
+};
 
 /** How a row comes back from PostgREST. */
 export type CustomerRow = {
@@ -38,11 +41,19 @@ export type CustomerRow = {
   pincode: string | null;
   mobile: string | null;
   gst: string | null;
+  email: string | null;
+  notes: string | null;
   created_by: string | null;
+  created_at: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
+  removed_at: string | null;
+  removed_by: string | null;
 };
 
 export const CUSTOMER_COLUMNS =
-  "id,name,kind_attn_title,kind_attn_name,address,city,state,pincode,mobile,gst,created_by";
+  "id,name,kind_attn_title,kind_attn_name,address,city,state,pincode,mobile,gst,email,notes," +
+  "created_by,created_at,updated_by,updated_at,removed_at,removed_by";
 
 export function fromRow(r: CustomerRow): DirectoryCustomer {
   return {
@@ -56,11 +67,19 @@ export function fromRow(r: CustomerRow): DirectoryCustomer {
     pincode: r.pincode ?? "",
     mobile: r.mobile ?? "",
     gst: r.gst ?? "",
+    email: r.email ?? "",
+    notes: r.notes ?? "",
     createdBy: r.created_by ?? "",
+    createdAt: r.created_at ?? "",
+    updatedBy: r.updated_by ?? "",
+    updatedAt: r.updated_at ?? "",
+    removedAt: r.removed_at ?? null,
+    removedBy: r.removed_by ?? "",
   };
 }
 
-export function toRow(c: SavedCustomer, createdBy: string): Omit<CustomerRow, "id"> {
+/** The record's own columns — what an add or an edit writes. */
+export function recordColumns(c: CustomerRecord) {
   return {
     name: c.name,
     kind_attn_title: c.kindAttnTitle,
@@ -71,14 +90,20 @@ export function toRow(c: SavedCustomer, createdBy: string): Omit<CustomerRow, "i
     pincode: c.pincode,
     mobile: c.mobile,
     gst: c.gst,
-    created_by: createdBy.trim(),
+    email: c.email,
+    notes: c.notes,
   };
 }
 
+/** A new row. updated_by stays blank: being added isn't being edited. */
+export function toInsertRow(c: CustomerRecord, rep: string) {
+  return { ...recordColumns(c), created_by: rep.trim() };
+}
+
 /**
- * Only the Customer card's own fields. A directory record also carries its id
- * and who added it; spread straight into the quote's customer, those would ride
- * along into the draft and the saved quote.
+ * Only the Customer card's own fields. A directory record also carries its id,
+ * email, notes and who/when; spread straight into the quote's customer, those
+ * would ride along into the draft and the saved quote.
  */
 export function customerFields(c: SavedCustomer): SavedCustomer {
   return {
@@ -94,7 +119,12 @@ export function customerFields(c: SavedCustomer): SavedCustomer {
   };
 }
 
-export const EMPTY_NEW_CUSTOMER: SavedCustomer = {
+/** The record part of a directory customer — what the edit form starts from. */
+export function recordOf(c: CustomerRecord): CustomerRecord {
+  return { ...customerFields(c), email: c.email, notes: c.notes };
+}
+
+export const EMPTY_CUSTOMER: CustomerRecord = {
   name: "",
   kindAttnTitle: "",
   kindAttnName: "",
@@ -104,9 +134,46 @@ export const EMPTY_NEW_CUSTOMER: SavedCustomer = {
   pincode: "",
   mobile: "",
   gst: "",
+  email: "",
+  notes: "",
 };
 
-// --- tidying a new entry ---------------------------------------------------
+export const NO_NAME = "(no name)";
+
+/** What a customer is called on screen — nothing is mandatory, so possibly nothing. */
+export function displayName(c: SavedCustomer): string {
+  return c.name.trim() || NO_NAME;
+}
+
+export function isRemoved(c: DirectoryCustomer): boolean {
+  return c.removedAt !== null;
+}
+
+const time = (iso: string) => {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? 0 : t;
+};
+
+/**
+ * A reload merged with what this tab has written since. A reload already on
+ * its way when a customer was added or edited here would otherwise come back
+ * with the older version and make the change the rep was just told about
+ * vanish — so whichever copy is newer wins.
+ */
+export function mergeWrittenHere(
+  list: DirectoryCustomer[],
+  writtenHere: ReadonlyMap<string, DirectoryCustomer>
+): DirectoryCustomer[] {
+  const ids = new Set(list.map((c) => c.id));
+  const merged = list.map((c) => {
+    const mine = writtenHere.get(c.id);
+    return mine && time(mine.updatedAt) > time(c.updatedAt) ? mine : c;
+  });
+  for (const c of writtenHere.values()) if (!ids.has(c.id)) merged.push(c);
+  return merged;
+}
+
+// --- tidying ---------------------------------------------------------------
 
 /**
  * The Kind Attn title as the editor's select spells it — "Mr", "Mrs", "Ms" or
@@ -129,13 +196,15 @@ export function stripMsPrefix(name: string): string {
 const tidyText = (v: string) => v.replace(/\s+/g, " ").trim().toUpperCase();
 
 /**
- * What actually gets written: capitals throughout (the quotation prints that
- * way), runs of spaces collapsed — the database's one-per-name-and-city rule
- * compares the text as written, so "SHARMA  TRADERS" with two spaces would
- * otherwise count as a different customer — and pincode/mobile/GST in the same
- * clean form the editor's own boxes produce.
+ * What actually gets written: the quote's fields in capitals (the quotation
+ * prints that way) with runs of spaces collapsed — the database's
+ * one-per-name-and-city rule compares the text as written, so "SHARMA  TRADERS"
+ * with two spaces would otherwise count as a different customer — and
+ * pincode/mobile/GST in the same clean form the editor's own boxes produce.
+ * Email goes in lower case; Notes keep the rep's own case and line breaks,
+ * since they're read by the team, never printed.
  */
-export function normalizeNewCustomer(c: SavedCustomer): SavedCustomer {
+export function normalizeCustomer(c: CustomerRecord): CustomerRecord {
   return {
     name: tidyText(stripMsPrefix(c.name)),
     kindAttnTitle: canonicalTitle(c.kindAttnTitle),
@@ -151,31 +220,71 @@ export function normalizeNewCustomer(c: SavedCustomer): SavedCustomer {
     pincode: cleanPincode(c.pincode),
     mobile: cleanMobile(c.mobile),
     gst: cleanGst(c.gst),
+    email: c.email.replace(/\s+/g, "").toLowerCase(),
+    notes: c.notes
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .map((line) => line.trimEnd())
+      .join("\n")
+      .trim(),
   };
+}
+
+/** Nothing filled in anywhere. The one entry that can't be saved. */
+export function isBlankRecord(c: CustomerRecord): boolean {
+  return Object.values(normalizeCustomer(c)).every((v) => v === "");
 }
 
 // --- checks before saving --------------------------------------------------
 
-export type NewCustomerProblems = Partial<Record<"name" | "pincode" | "mobile" | "gst", string>>;
+export type CustomerProblems = Partial<
+  Record<"form" | "name" | "pincode" | "mobile" | "gst" | "email", string>
+>;
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function emailProblem(email: string): string | null {
+  const e = email.trim();
+  if (!e) return null;
+  return EMAIL.test(e) ? null : "Email doesn't look right";
+}
 
 /**
- * Anything that stops the entry going in as it stands. Blank optional fields
- * are fine; half-written ones aren't — a directory entry is copied into every
- * quote made for that customer, so a bad mobile would spread.
+ * Anything that stops the entry going in as it stands. Nothing is required —
+ * not even the name — but the form can't be completely empty, half-written
+ * pincode/mobile/GST/email aren't let through (copied into a quote, they'd
+ * only block Generate there), and a name already in the list for the same
+ * city is refused.
+ *
+ * `selfId` is the customer being edited, so it doesn't clash with itself.
  */
-export function newCustomerProblems(
-  c: SavedCustomer,
-  existing: readonly SavedCustomer[]
-): NewCustomerProblems {
-  const out: NewCustomerProblems = {};
-  if (!compactName(c.name)) out.name = "Customer name is required";
-  else {
-    const clash = sameNameAndCity(existing, c);
-    if (clash) {
-      out.name =
-        `Already in the database — ${clash.name}${clash.city ? `, ${clash.city}` : " (no city)"}. ` +
-        "Pick it in Customer Name instead.";
-    }
+export function customerProblems(
+  c: CustomerRecord,
+  existing: readonly DirectoryCustomer[],
+  selfId?: string
+): CustomerProblems {
+  const out: CustomerProblems = {};
+  if (isBlankRecord(c)) {
+    out.form = "Fill in at least one detail — an empty customer couldn't be found again.";
+    return out;
+  }
+  const others = existing.filter((e) => e.id !== selfId);
+  const active = sameNameAndCity(
+    others.filter((e) => !isRemoved(e)),
+    c
+  );
+  const removed = active
+    ? undefined
+    : sameNameAndCity(
+        others.filter((e) => isRemoved(e)),
+        c
+      );
+  if (active) {
+    out.name = `Already in the list — ${active.name}${active.city ? `, ${active.city}` : " (no city)"}.`;
+  } else if (removed) {
+    out.name =
+      `${removed.name}${removed.city ? `, ${removed.city}` : " (no city)"} was removed earlier — ` +
+      "restore it from Show removed instead of adding it again.";
   }
   const pin = pincodeProblem(c.pincode);
   if (pin) out.pincode = pin;
@@ -183,7 +292,13 @@ export function newCustomerProblems(
   if (mob) out.mobile = mob;
   const gst = gstProblem(c.gst);
   if (gst) out.gst = gst;
+  const email = emailProblem(c.email);
+  if (email) out.email = email;
   return out;
+}
+
+export function hasProblems(p: CustomerProblems): boolean {
+  return Object.values(p).some(Boolean);
 }
 
 const sameCity = (a: string, b: string) => compactName(a) === compactName(b);
@@ -192,7 +307,8 @@ const sameCity = (a: string, b: string) => compactName(a) === compactName(b);
  * An existing entry for the same customer: same name and same city, ignoring
  * capitals, spacing and punctuation ("A.B.C. TRADERS" is "ABC TRADERS").
  * Slightly looser than the database's own rule, deliberately — those really
- * are the same firm, and the database would happily take both.
+ * are the same firm, and the database would happily take both. A nameless
+ * customer never matches anything.
  */
 export function sameNameAndCity<T extends SavedCustomer>(
   existing: readonly T[],
@@ -213,6 +329,113 @@ export function sameNameElsewhere<T extends SavedCustomer>(
   return existing.filter((e) => compactName(e.name) === name && !sameCity(e.city, c.city));
 }
 
+// --- showing a record ------------------------------------------------------
+
+/** The record as the confirm modal and change list show it, one row per line. */
+export const CUSTOMER_ROWS: readonly { key: string; label: string; value: (c: CustomerRecord) => string }[] = [
+  { key: "name", label: "Customer Name", value: (c) => c.name },
+  {
+    key: "kindAttn",
+    label: "Kind Attn",
+    value: (c) => [c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" "),
+  },
+  { key: "address", label: "Address", value: (c) => c.address },
+  { key: "city", label: "City", value: (c) => c.city },
+  { key: "state", label: "State", value: (c) => c.state },
+  { key: "pincode", label: "Pincode", value: (c) => c.pincode },
+  { key: "mobile", label: "Mobile", value: (c) => c.mobile },
+  { key: "gst", label: "GST", value: (c) => c.gst },
+  { key: "email", label: "Email", value: (c) => c.email },
+  { key: "notes", label: "Notes", value: (c) => c.notes },
+];
+
+export type ChangedField = { key: string; label: string; from: string; to: string };
+
+/** What an edit changes, in the order the form shows it. Empty = nothing to save. */
+export function changedFields(before: CustomerRecord, after: CustomerRecord): ChangedField[] {
+  const a = normalizeCustomer(before);
+  const b = normalizeCustomer(after);
+  return CUSTOMER_ROWS.filter((r) => r.value(a) !== r.value(b)).map((r) => ({
+    key: r.key,
+    label: r.label,
+    from: r.value(a),
+    to: r.value(b),
+  }));
+}
+
+// --- history ---------------------------------------------------------------
+
+export type HistoryAction = "added" | "edited" | "removed" | "restored";
+
+export type CustomerHistoryEntry = {
+  id: string;
+  action: HistoryAction;
+  changedBy: string;
+  changedAt: string;
+  /** Edits only: each changed column, before and after. */
+  changes: Record<string, { from: string | null; to: string | null }>;
+};
+
+export type CustomerHistoryRow = {
+  id: number | string;
+  action: string;
+  changed_by: string | null;
+  changed_at: string;
+  changes: Record<string, { from: string | null; to: string | null }> | null;
+};
+
+export const HISTORY_COLUMNS = "id,action,changed_by,changed_at,changes";
+
+export function fromHistoryRow(r: CustomerHistoryRow): CustomerHistoryEntry {
+  const action: HistoryAction =
+    r.action === "added" || r.action === "removed" || r.action === "restored" ? r.action : "edited";
+  return {
+    id: String(r.id),
+    action,
+    changedBy: r.changed_by ?? "",
+    changedAt: r.changed_at,
+    changes: r.changes ?? {},
+  };
+}
+
+// The database logs columns; people read labels. Same order as the form.
+const HISTORY_LABELS: Record<string, string> = {
+  name: "Name",
+  kind_attn_title: "Kind Attn title",
+  kind_attn_name: "Kind Attn",
+  address: "Address",
+  city: "City",
+  state: "State",
+  pincode: "Pincode",
+  mobile: "Mobile",
+  gst: "GST",
+  email: "Email",
+  notes: "Notes",
+};
+
+const HISTORY_VALUE_MAX = 40;
+
+function historyValue(v: string | null): string {
+  const s = (v ?? "").replace(/\s+/g, " ").trim();
+  if (!s) return "(blank)";
+  return s.length > HISTORY_VALUE_MAX ? `${s.slice(0, HISTORY_VALUE_MAX - 1)}…` : s;
+}
+
+/** One history line's "what happened", e.g. "GST: (blank) → 29ABCDE1234F1Z5". */
+export function describeHistoryEntry(e: CustomerHistoryEntry): string {
+  if (e.action === "added") return "Added the customer";
+  if (e.action === "removed") return "Removed the customer";
+  if (e.action === "restored") return "Restored the customer";
+  const order = Object.keys(HISTORY_LABELS);
+  const parts = Object.keys(e.changes)
+    .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+    .map((col) => {
+      const ch = e.changes[col];
+      return `${HISTORY_LABELS[col] ?? col}: ${historyValue(ch.from)} → ${historyValue(ch.to)}`;
+    });
+  return parts.length ? parts.join("; ") : "Edited";
+}
+
 // --- errors ----------------------------------------------------------------
 
 type DbError = { code?: string; message?: string } | null | undefined;
@@ -226,22 +449,39 @@ export function isMissingTable(err: DbError): boolean {
   return /customers/i.test(err.message ?? "") && /does not exist|schema cache/i.test(err.message ?? "");
 }
 
+/** True when a column this screen needs (email, notes, removed_at…) isn't there yet. */
+export function isMissingColumn(err: DbError): boolean {
+  if (!err) return false;
+  if (err.code === "42703" || err.code === "PGRST204") return true;
+  return /column/i.test(err.message ?? "") && /does not exist|schema cache/i.test(err.message ?? "");
+}
+
 function isNetworkError(err: DbError): boolean {
   return /failed to fetch|networkerror|load failed|network request failed/i.test(err?.message ?? "");
 }
 
-/** The sentence shown when adding a customer fails. Always says nothing was saved. */
-export function addCustomerErrorMessage(err: DbError, c: SavedCustomer): string {
+export type CustomerAction = "add" | "save" | "remove" | "restore";
+
+const VERB: Record<CustomerAction, string> = {
+  add: "add the customer",
+  save: "save the changes",
+  remove: "remove the customer",
+  restore: "restore the customer",
+};
+
+/** The sentence shown when writing a customer fails. Always says nothing was saved. */
+export function customerErrorMessage(err: DbError, c: SavedCustomer, action: CustomerAction): string {
   if (err?.code === "23505") {
+    const name = displayName(c);
     return c.city
-      ? `A customer named ${c.name} in ${c.city} is already in the database.`
-      : `A customer named ${c.name} with no city is already in the database.`;
+      ? `A customer named ${name} in ${c.city} is already in the list. Nothing was saved.`
+      : `A customer named ${name} with no city is already in the list. Nothing was saved.`;
   }
-  if (isMissingTable(err)) {
-    return "The customer database hasn't been set up yet, so nothing was saved. Ask the owner to apply the customers update.";
+  if (isMissingTable(err) || isMissingColumn(err)) {
+    return "The customer database needs an update before this works, so nothing was saved. Ask the owner to apply the customers update.";
   }
   if (isNetworkError(err)) {
     return "Couldn't reach the database — check the internet connection and try again. Nothing was saved.";
   }
-  return `Couldn't add the customer, nothing was saved: ${err?.message || "unknown error"}`;
+  return `Couldn't ${VERB[action]}, nothing was saved: ${err?.message || "unknown error"}`;
 }

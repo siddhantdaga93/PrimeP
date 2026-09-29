@@ -1,61 +1,58 @@
-// The customer directory's record rules: who may add, how an entry is tidied
-// before it's written, what blocks it, and what the rep is told when the
-// database says no.
+// The customer list's record rules: how an entry is tidied before it's
+// written, what blocks it, how a change is described, and what the rep is told
+// when the database says no.
 import { describe, it, expect } from "vitest";
-import type { SavedCustomer } from "./customerHistory";
 import {
-  CUSTOMER_EDITORS,
-  addCustomerErrorMessage,
-  canAddCustomers,
+  EMPTY_CUSTOMER,
   canonicalTitle,
+  changedFields,
+  customerErrorMessage,
   customerFields,
+  customerProblems,
+  describeHistoryEntry,
+  displayName,
+  emailProblem,
+  fromHistoryRow,
   fromRow,
+  isBlankRecord,
+  isMissingColumn,
   isMissingTable,
-  newCustomerProblems,
-  normalizeNewCustomer,
+  mergeWrittenHere,
+  normalizeCustomer,
+  recordOf,
   sameNameAndCity,
   sameNameElsewhere,
   stripMsPrefix,
-  toRow,
+  toInsertRow,
+  type CustomerRecord,
+  type CustomerRow,
+  type DirectoryCustomer,
 } from "./customerRecord";
 
-function saved(patch: Partial<SavedCustomer> = {}): SavedCustomer {
+function rec(patch: Partial<CustomerRecord> = {}): CustomerRecord {
+  return { ...EMPTY_CUSTOMER, name: "SHARMA TRADERS", city: "PUNE", ...patch };
+}
+
+let nextId = 0;
+function dir(patch: Partial<DirectoryCustomer> = {}): DirectoryCustomer {
+  nextId += 1;
   return {
-    name: "SHARMA TRADERS",
-    kindAttnTitle: "",
-    kindAttnName: "",
-    address: "",
-    city: "PUNE",
-    state: "",
-    pincode: "",
-    mobile: "",
-    gst: "",
+    ...rec(),
+    id: `id-${nextId}`,
+    createdBy: "VIKAS",
+    createdAt: "2026-09-30T10:00:00+00:00",
+    updatedBy: "",
+    updatedAt: "2026-09-30T10:00:00+00:00",
+    removedAt: null,
+    removedBy: "",
     ...patch,
   };
 }
 
-describe("canAddCustomers", () => {
-  it("allows VIKAS and MUKESH", () => {
-    expect(CUSTOMER_EDITORS).toEqual(["VIKAS", "MUKESH"]);
-    expect(canAddCustomers("VIKAS")).toBe(true);
-    expect(canAddCustomers("MUKESH")).toBe(true);
-  });
-
-  it("ignores case and stray spaces", () => {
-    expect(canAddCustomers(" vikas ")).toBe(true);
-  });
-
-  it("refuses everyone else, and no rep at all", () => {
-    expect(canAddCustomers("RIYA")).toBe(false);
-    expect(canAddCustomers("")).toBe(false);
-    expect(canAddCustomers("VIKASH")).toBe(false);
-  });
-});
-
-describe("normalizeNewCustomer", () => {
+describe("normalizeCustomer", () => {
   it("capitalises, collapses spaces and strips M/S", () => {
-    const out = normalizeNewCustomer(
-      saved({ name: " m/s  sharma   traders ", city: " pune ", state: "maharashtra", kindAttnName: "ravi  kumar" })
+    const out = normalizeCustomer(
+      rec({ name: " m/s  sharma   traders ", city: " pune ", state: "maharashtra", kindAttnName: "ravi  kumar" })
     );
     expect(out.name).toBe("SHARMA TRADERS");
     expect(out.city).toBe("PUNE");
@@ -64,20 +61,30 @@ describe("normalizeNewCustomer", () => {
   });
 
   it("keeps an address's line breaks but drops blank lines", () => {
-    expect(normalizeNewCustomer(saved({ address: "12, mg road\n\n  near  bus stand " })).address).toBe(
+    expect(normalizeCustomer(rec({ address: "12, mg road\n\n  near  bus stand " })).address).toBe(
       "12, MG ROAD\nNEAR BUS STAND"
     );
   });
 
   it("cleans pincode, mobile and GST like the editor does", () => {
-    const out = normalizeNewCustomer(saved({ pincode: "411 001", mobile: "+91 98765 43210", gst: "27abcde1234f1z5" }));
+    const out = normalizeCustomer(rec({ pincode: "411 001", mobile: "+91 98765 43210", gst: "27abcde1234f1z5" }));
     expect(out.pincode).toBe("411001");
     expect(out.mobile).toBe("9876543210");
     expect(out.gst).toBe("27ABCDE1234F1Z5");
   });
 
   it("keeps the title in the editor's spelling", () => {
-    expect(normalizeNewCustomer(saved({ kindAttnTitle: "MR." })).kindAttnTitle).toBe("Mr");
+    expect(normalizeCustomer(rec({ kindAttnTitle: "MR." })).kindAttnTitle).toBe("Mr");
+  });
+
+  it("puts email in lower case with no spaces", () => {
+    expect(normalizeCustomer(rec({ email: " Purchase@ABC.com " })).email).toBe("purchase@abc.com");
+  });
+
+  it("keeps notes as the rep wrote them — case and line breaks — only trimming the ends", () => {
+    expect(normalizeCustomer(rec({ notes: "  Prefers Blue PPR.  \r\nAsk for Ravi.\n\n" })).notes).toBe(
+      "Prefers Blue PPR.\nAsk for Ravi."
+    );
   });
 });
 
@@ -104,113 +111,252 @@ describe("stripMsPrefix", () => {
   });
 });
 
-describe("newCustomerProblems", () => {
-  it("requires a name", () => {
-    expect(newCustomerProblems(saved({ name: "  " }), []).name).toBe("Customer name is required");
-    expect(newCustomerProblems(saved({ name: "M/S" }), []).name).toBe("Customer name is required");
+describe("customerProblems", () => {
+  it("requires nothing — a customer with only a mobile is fine", () => {
+    expect(customerProblems(rec({ name: "", city: "", mobile: "9876543210" }), [])).toEqual({});
   });
 
-  it("is happy with a name and nothing else", () => {
-    expect(newCustomerProblems(saved({ city: "" }), [])).toEqual({});
+  it("refuses a completely empty form, and nothing else when it does", () => {
+    const p = customerProblems({ ...EMPTY_CUSTOMER }, []);
+    expect(p.form).toMatch(/at least one detail/);
+    expect(Object.keys(p)).toEqual(["form"]);
+    // "M/S" on its own is still nothing once it's tidied.
+    expect(customerProblems({ ...EMPTY_CUSTOMER, name: " m/s " }, []).form).toBeDefined();
   });
 
-  it("flags half-written pincode, mobile and GST", () => {
-    const p = newCustomerProblems(saved({ pincode: "4110", mobile: "98765", gst: "27ABC" }), []);
+  it("flags half-written pincode, mobile, GST and email", () => {
+    const p = customerProblems(rec({ pincode: "4110", mobile: "98765", gst: "27ABC", email: "ravi@" }), []);
     expect(p.pincode).toBe("Pincode must be 6 digits");
     expect(p.mobile).toBe("Mobile must be 10 digits");
     expect(p.gst).toBe("GST number must be 15 characters");
+    expect(p.email).toBe("Email doesn't look right");
   });
 
   it("blocks the same name in the same city, punctuation and case aside", () => {
-    const existing = [saved({ name: "A.B.C. TRADERS", city: "PUNE" })];
-    expect(newCustomerProblems(saved({ name: "abc traders", city: "Pune" }), existing).name).toBe(
-      "Already in the database — A.B.C. TRADERS, PUNE. Pick it in Customer Name instead."
+    const existing = [dir({ name: "A.B.C. TRADERS", city: "PUNE" })];
+    expect(customerProblems(rec({ name: "abc traders", city: "Pune" }), existing).name).toBe(
+      "Already in the list — A.B.C. TRADERS, PUNE."
     );
   });
 
   it("says so when the existing one has no city", () => {
-    const existing = [saved({ city: "" })];
-    expect(newCustomerProblems(saved({ city: "" }), existing).name).toBe(
-      "Already in the database — SHARMA TRADERS (no city). Pick it in Customer Name instead."
+    expect(customerProblems(rec({ city: "" }), [dir({ city: "" })]).name).toBe(
+      "Already in the list — SHARMA TRADERS (no city)."
     );
   });
 
   it("allows the same name in another city", () => {
-    expect(newCustomerProblems(saved({ city: "AGRA" }), [saved({ city: "PUNE" })])).toEqual({});
+    expect(customerProblems(rec({ city: "AGRA" }), [dir({ city: "PUNE" })])).toEqual({});
+  });
+
+  it("doesn't clash with itself when editing", () => {
+    const self = dir();
+    expect(customerProblems(rec({ mobile: "9876543210" }), [self], self.id)).toEqual({});
+  });
+
+  it("points a removed duplicate at Restore instead of adding it again", () => {
+    const existing = [dir({ removedAt: "2026-09-30T11:00:00+00:00", removedBy: "MUKESH" })];
+    expect(customerProblems(rec(), existing).name).toMatch(/was removed earlier — restore it from Show removed/);
+  });
+
+  it("prefers the live duplicate when there's a removed one too", () => {
+    const existing = [dir({ removedAt: "2026-09-30T11:00:00+00:00" }), dir()];
+    expect(customerProblems(rec(), existing).name).toMatch(/^Already in the list/);
+  });
+
+  it("never treats two nameless customers as the same", () => {
+    const existing = [dir({ name: "", city: "PUNE", mobile: "9876543210" })];
+    expect(customerProblems(rec({ name: "", mobile: "9123456789" }), existing)).toEqual({});
+  });
+});
+
+describe("emailProblem / isBlankRecord", () => {
+  it("accepts blank or plausible email, rejects the rest", () => {
+    expect(emailProblem("")).toBeNull();
+    expect(emailProblem("a@b.in")).toBeNull();
+    expect(emailProblem("a@b")).not.toBeNull();
+    expect(emailProblem("a b@c.in")).not.toBeNull();
+  });
+
+  it("counts only whitespace as blank", () => {
+    expect(isBlankRecord({ ...EMPTY_CUSTOMER, address: " \n ", notes: "  " })).toBe(true);
+    expect(isBlankRecord({ ...EMPTY_CUSTOMER, notes: "x" })).toBe(false);
   });
 });
 
 describe("sameNameAndCity / sameNameElsewhere", () => {
-  const existing = [saved({ city: "PUNE" }), saved({ city: "AGRA" }), saved({ name: "OTHER", city: "AGRA" })];
+  const existing = [rec({ city: "PUNE" }), rec({ city: "AGRA" }), rec({ name: "OTHER", city: "AGRA" })];
 
   it("finds the entry in the same city", () => {
-    expect(sameNameAndCity(existing, saved({ city: "agra" }))?.city).toBe("AGRA");
-    expect(sameNameAndCity(existing, saved({ city: "DELHI" }))).toBeUndefined();
+    expect(sameNameAndCity(existing, rec({ city: "agra" }))?.city).toBe("AGRA");
+    expect(sameNameAndCity(existing, rec({ city: "DELHI" }))).toBeUndefined();
   });
 
   it("lists the same name in other cities", () => {
-    expect(sameNameElsewhere(existing, saved({ city: "DELHI" })).map((c) => c.city)).toEqual(["PUNE", "AGRA"]);
-    expect(sameNameElsewhere(existing, saved({ city: "PUNE" })).map((c) => c.city)).toEqual(["AGRA"]);
+    expect(sameNameElsewhere(existing, rec({ city: "DELHI" })).map((c) => c.city)).toEqual(["PUNE", "AGRA"]);
+    expect(sameNameElsewhere(existing, rec({ city: "PUNE" })).map((c) => c.city)).toEqual(["AGRA"]);
   });
 });
 
 describe("rows", () => {
-  it("round-trips through the database shape", () => {
-    const c = saved({ kindAttnTitle: "Mr", kindAttnName: "RAVI", mobile: "9876543210" });
-    const row = { id: "abc", ...toRow(c, " VIKAS ") };
-    expect(row.created_by).toBe("VIKAS");
-    expect(fromRow(row)).toEqual({ ...c, id: "abc", createdBy: "VIKAS" });
+  const row: CustomerRow = {
+    id: "abc",
+    name: "SHARMA TRADERS",
+    kind_attn_title: "MR",
+    kind_attn_name: "RAVI",
+    address: "",
+    city: "PUNE",
+    state: "",
+    pincode: "",
+    mobile: "9876543210",
+    gst: "",
+    email: "ravi@sharma.in",
+    notes: "Prefers Blue",
+    created_by: "VIKAS",
+    created_at: "2026-09-30T10:00:00+00:00",
+    updated_by: "MUKESH",
+    updated_at: "2026-10-02T10:45:00+00:00",
+    removed_at: null,
+    removed_by: "",
+  };
+
+  it("reads every column, tidying the title", () => {
+    const c = fromRow(row);
+    expect(c.kindAttnTitle).toBe("Mr");
+    expect(c.email).toBe("ravi@sharma.in");
+    expect(c.notes).toBe("Prefers Blue");
+    expect(c.updatedBy).toBe("MUKESH");
+    expect(c.removedAt).toBeNull();
   });
 
   it("treats nulls as blanks", () => {
-    const r = fromRow({
-      id: "x",
-      name: "A",
-      kind_attn_title: null,
-      kind_attn_name: null,
-      address: null,
-      city: null,
-      state: null,
-      pincode: null,
-      mobile: null,
-      gst: null,
-      created_by: null,
-    });
-    expect(r.city).toBe("");
-    expect(r.createdBy).toBe("");
+    const nulls = Object.fromEntries(Object.keys(row).map((k) => [k, null])) as unknown as CustomerRow;
+    const c = fromRow({ ...nulls, id: "x" });
+    expect(c.name).toBe("");
+    expect(c.email).toBe("");
+    expect(c.createdBy).toBe("");
+    expect(c.removedAt).toBeNull();
   });
 
-  it("customerFields keeps only the Customer card's fields", () => {
-    const withExtras = { ...saved(), id: "1", createdBy: "VIKAS" };
-    expect(Object.keys(customerFields(withExtras)).sort()).toEqual(Object.keys(saved()).sort());
+  it("a new row records who added it, but not as an edit", () => {
+    const insert = toInsertRow(rec({ email: "a@b.in" }), " VIKAS ");
+    expect(insert.created_by).toBe("VIKAS");
+    expect(insert.email).toBe("a@b.in");
+    expect("updated_by" in insert).toBe(false);
+  });
+
+  it("customerFields keeps only the Customer card's fields — email and notes never reach a quote", () => {
+    const fields = customerFields(fromRow(row));
+    expect(Object.keys(fields).sort()).toEqual(
+      ["address", "city", "gst", "kindAttnName", "kindAttnTitle", "mobile", "name", "pincode", "state"]
+    );
+  });
+
+  it("recordOf keeps the record, email and notes included, and drops the rest", () => {
+    const r = recordOf(fromRow(row));
+    expect(r.notes).toBe("Prefers Blue");
+    expect("id" in r).toBe(false);
+    expect("createdBy" in r).toBe(false);
   });
 });
 
-describe("addCustomerErrorMessage", () => {
-  it("explains a duplicate", () => {
-    expect(addCustomerErrorMessage({ code: "23505", message: "duplicate key" }, saved())).toBe(
-      "A customer named SHARMA TRADERS in PUNE is already in the database."
+describe("displayName", () => {
+  it("falls back when there's no name", () => {
+    expect(displayName(rec())).toBe("SHARMA TRADERS");
+    expect(displayName(rec({ name: "  " }))).toBe("(no name)");
+  });
+});
+
+describe("changedFields", () => {
+  it("finds nothing when only spacing or case differs", () => {
+    expect(changedFields(rec(), rec({ name: " sharma  traders ", city: "pune" }))).toEqual([]);
+  });
+
+  it("lists each changed field in the form's order, before and after", () => {
+    const out = changedFields(rec({ mobile: "" }), rec({ mobile: "9876543210", gst: "27ABCDE1234F1Z5", city: "AGRA" }));
+    expect(out.map((c) => c.label)).toEqual(["City", "Mobile", "GST"]);
+    expect(out[1]).toEqual({ key: "mobile", label: "Mobile", from: "", to: "9876543210" });
+  });
+
+  it("shows Kind Attn as one line, title and name together", () => {
+    const out = changedFields(rec({ kindAttnTitle: "Mr", kindAttnName: "RAVI" }), rec({ kindAttnTitle: "Ms", kindAttnName: "RAVI" }));
+    expect(out).toEqual([{ key: "kindAttn", label: "Kind Attn", from: "Mr RAVI", to: "Ms RAVI" }]);
+  });
+});
+
+describe("describeHistoryEntry", () => {
+  const entry = (action: string, changes: Record<string, { from: string | null; to: string | null }> = {}) =>
+    fromHistoryRow({ id: 1, action, changed_by: "MUKESH", changed_at: "2026-10-02T10:45:00+00:00", changes });
+
+  it("says what happened for add, remove and restore", () => {
+    expect(describeHistoryEntry(entry("added"))).toBe("Added the customer");
+    expect(describeHistoryEntry(entry("removed"))).toBe("Removed the customer");
+    expect(describeHistoryEntry(entry("restored"))).toBe("Restored the customer");
+  });
+
+  it("lists an edit's fields in the form's order, blanks spelled out", () => {
+    const text = describeHistoryEntry(
+      entry("edited", { mobile: { from: "9876543210", to: "9123456789" }, gst: { from: "", to: "27ABCDE1234F1Z5" } })
     );
-    expect(addCustomerErrorMessage({ code: "23505" }, saved({ city: "" }))).toBe(
-      "A customer named SHARMA TRADERS with no city is already in the database."
+    expect(text).toBe("Mobile: 9876543210 → 9123456789; GST: (blank) → 27ABCDE1234F1Z5");
+  });
+
+  it("shortens a long value", () => {
+    const long = "Prefers Blue PPR and always asks for a fresh quote before every single order";
+    const text = describeHistoryEntry(entry("edited", { notes: { from: null, to: long } }));
+    expect(text.startsWith("Notes: (blank) → Prefers Blue PPR")).toBe(true);
+    expect(text.endsWith("…")).toBe(true);
+    expect(text.length).toBeLessThan(long.length + 20);
+  });
+});
+
+describe("customerErrorMessage", () => {
+  it("explains a duplicate", () => {
+    expect(customerErrorMessage({ code: "23505", message: "duplicate key" }, rec(), "add")).toBe(
+      "A customer named SHARMA TRADERS in PUNE is already in the list. Nothing was saved."
+    );
+    expect(customerErrorMessage({ code: "23505" }, rec({ city: "" }), "restore")).toBe(
+      "A customer named SHARMA TRADERS with no city is already in the list. Nothing was saved."
     );
   });
 
-  it("explains a missing table", () => {
-    const err = { code: "PGRST205", message: "Could not find the table 'public.customers' in the schema cache" };
-    expect(isMissingTable(err)).toBe(true);
+  it("explains a database that hasn't been updated for this screen yet", () => {
+    const table = { code: "PGRST205", message: "Could not find the table 'public.customers' in the schema cache" };
+    const column = { code: "PGRST204", message: "Could not find the 'email' column of 'customers' in the schema cache" };
+    expect(isMissingTable(table)).toBe(true);
     expect(isMissingTable({ code: "42P01" })).toBe(true);
-    expect(addCustomerErrorMessage(err, saved())).toMatch(/hasn't been set up yet/);
+    expect(isMissingColumn(column)).toBe(true);
+    expect(customerErrorMessage(table, rec(), "add")).toMatch(/needs an update/);
+    expect(customerErrorMessage(column, rec(), "save")).toMatch(/needs an update/);
   });
 
   it("explains a lost connection", () => {
-    expect(addCustomerErrorMessage({ message: "TypeError: Failed to fetch" }, saved())).toMatch(
+    expect(customerErrorMessage({ message: "TypeError: Failed to fetch" }, rec(), "save")).toMatch(
       /Couldn't reach the database/
     );
   });
 
-  it("always says nothing was saved", () => {
-    expect(addCustomerErrorMessage({ message: "boom" }, saved())).toMatch(/nothing was saved: boom/);
-    expect(addCustomerErrorMessage(null, saved())).toMatch(/nothing was saved/);
+  it("always says nothing was saved, naming what was being done", () => {
+    expect(customerErrorMessage({ message: "boom" }, rec(), "remove")).toBe(
+      "Couldn't remove the customer, nothing was saved: boom"
+    );
+    expect(customerErrorMessage(null, rec(), "add")).toMatch(/nothing was saved/);
+  });
+});
+
+describe("mergeWrittenHere", () => {
+  it("keeps this tab's newer copy over an older reload, and adds what the reload missed", () => {
+    const a = dir({ id: "a", updatedAt: "2026-10-01T10:00:00+00:00", mobile: "" });
+    const aMine = { ...a, mobile: "9876543210", updatedAt: "2026-10-01T10:05:00+00:00" };
+    const bMine = dir({ id: "b" });
+    const out = mergeWrittenHere([a], new Map([["a", aMine], ["b", bMine]]));
+    expect(out.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(out[0].mobile).toBe("9876543210");
+  });
+
+  it("takes the reload when it's newer — someone else changed it since", () => {
+    const mine = dir({ id: "a", updatedAt: "2026-10-01T10:00:00+00:00", city: "PUNE" });
+    const theirs = { ...mine, city: "AGRA", updatedAt: "2026-10-01T11:00:00+00:00" };
+    expect(mergeWrittenHere([theirs], new Map([["a", mine]]))[0].city).toBe("AGRA");
   });
 });

@@ -2541,6 +2541,111 @@ button.block {
   }
 }
 
+/* ---------------- Customers ---------------- */
+
+/* The check on Save sits over the customer form, so it has to stack above it
+   — and dims the form further so it's clearly the thing to deal with now. */
+.modal-overlay.modal-overlay-top {
+  z-index: 110;
+  background: rgba(20, 28, 36, 0.35);
+}
+.modal.customer-confirm {
+  max-width: 460px;
+}
+/* A changed field in the check: tinted, with the old value struck through
+   ahead of the new one. */
+.confirm-row.is-changed,
+.confirm-row.is-changed:nth-child(even) {
+  background: #fff8d6;
+}
+.confirm-was {
+  color: var(--muted);
+  font-weight: 400;
+  margin-right: 4px;
+}
+.confirm-error {
+  margin-top: 14px !important;
+}
+
+.add-customer .customer-meta {
+  margin-top: -2px;
+}
+/* Email and Notes: the team's own record, set apart from the fields that
+   print on a quote. */
+.customer-private {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-strong);
+}
+.customer-private-cap {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.add-customer .customer-edit-note {
+  margin: 14px 0 0;
+}
+
+.customer-history {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.customer-history summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--muted);
+}
+.customer-history ol {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.customer-history li {
+  display: grid;
+  gap: 2px;
+}
+.customer-history-who {
+  font-weight: 600;
+  color: var(--ink);
+}
+.customer-history-what {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* "Show removed" is a plain button styled as a chip — no dropdown behind it,
+   so no chevron, and even padding either side. */
+.filter-chip.removed-toggle {
+  padding: 0 13px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+.filter-chip.removed-toggle::after {
+  display: none;
+}
+.filter-chip.removed-toggle.is-on {
+  border-color: var(--accent-blue);
+  background: #eef3fb;
+  color: var(--accent-blue);
+  font-weight: 600;
+}
+
+.customer-notes-mark {
+  cursor: help;
+}
+.customers-table .customer-gst {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* ================= PRINT / A4 QUOTATION ================= */
 
 /* On-screen the quotation is shown on a white A4 sheet. */

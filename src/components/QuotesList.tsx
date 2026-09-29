@@ -13,19 +13,12 @@ import {
 } from "../lib/quotesRepo";
 import { COMPANY_OPTIONS } from "../lib/companies";
 import FilterSelect from "./FilterSelect";
-import { money } from "../lib/format";
+import { formatDate, money } from "../lib/format";
 import { quoteDocument, downloadFileName, type QuoteDocument } from "../lib/quoteDocument";
 import QuotePrintBatch from "./QuotePrintBatch";
 import ConfirmModal from "./ConfirmModal";
-import {
-  PAGE_SIZE,
-  GAP,
-  clampPage,
-  pageCount,
-  pageSlice,
-  pageRangeLabel,
-  pageNumbers,
-} from "../lib/paginate";
+import Pager from "./Pager";
+import { PAGE_SIZE, clampPage, pageCount, pageSlice, pageRangeLabel } from "../lib/paginate";
 import {
   applyQuoteFilters,
   activeFilterCount,
@@ -51,74 +44,8 @@ type Props = {
 // Lifecycle order, not alphabetical — this is the order the dropdown offers.
 const STATUSES: QuoteStatus[] = ["draft", "sent", "bidding", "won", "lost"];
 
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-}
-
 function companyLabel(key: string): string {
   return COMPANY_OPTIONS.find((c) => c.key === key)?.label ?? key;
-}
-
-/**
- * Prev / page numbers / Next.
- *
- * Numbered rather than "load more": a rep looking for a quote from two months
- * ago wants to jump, and — unlike an infinite scroll — the list stays a fixed
- * height, so the row under the cursor doesn't move while it loads.
- */
-function Pager({
-  page,
-  totalPages,
-  onPage,
-}: {
-  page: number;
-  totalPages: number;
-  onPage: (page: number) => void;
-}) {
-  if (totalPages <= 1) return null;
-  return (
-    <nav className="pager no-print" aria-label="Pages">
-      <button
-        className="pager-btn"
-        onClick={() => onPage(page - 1)}
-        disabled={page === 1}
-        aria-label="Previous page"
-      >
-        ‹<span className="pager-word"> Prev</span>
-      </button>
-      <div className="pager-nums">
-        {pageNumbers(page, totalPages).map((token, i) =>
-          token === GAP ? (
-            // Decorative: the pages it stands for are reachable through the
-            // numbers either side, so there's nothing here to announce.
-            <span key={`gap-${i}`} className="pager-gap" aria-hidden="true">
-              …
-            </span>
-          ) : (
-            <button
-              key={token}
-              className={token === page ? "pager-btn is-current" : "pager-btn"}
-              onClick={() => onPage(token)}
-              aria-label={`Page ${token}`}
-              aria-current={token === page ? "page" : undefined}
-            >
-              {token}
-            </button>
-          )
-        )}
-      </div>
-      <button
-        className="pager-btn"
-        onClick={() => onPage(page + 1)}
-        disabled={page === totalPages}
-        aria-label="Next page"
-      >
-        <span className="pager-word">Next </span>›
-      </button>
-    </nav>
-  );
 }
 
 export default function QuotesList({

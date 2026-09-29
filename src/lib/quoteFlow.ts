@@ -39,8 +39,8 @@ export function newQuoteNeedsConfirm(args: {
 
 /** Screens a refresh may put the rep back on. The enquiry and trading screens
  * hold input that isn't saved anywhere, so a refresh there lands on the editor. */
-export type RestorableMode = "edit" | "preview" | "quotes";
+export type RestorableMode = "edit" | "preview" | "quotes" | "customers";
 
 export function restorableMode(mode: string | undefined): RestorableMode {
-  return mode === "preview" || mode === "quotes" ? mode : "edit";
+  return mode === "preview" || mode === "quotes" || mode === "customers" ? mode : "edit";
 }
