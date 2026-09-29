@@ -208,6 +208,22 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     referenceFields: [],
     descriptionPrefix: "PPR",
   },
+  {
+    category: "PPR_BALL_VALVE",
+    label: "PPR Ball Valve",
+    group: "PPR",
+    // Never in the catalogue before — added from a photographed PPR Ball
+    // Valve price sheet (20/25/32/40/50/63mm, Rs 197-1565/piece). The
+    // sheet's own size column reads 20/25/32/40/50/"53" — every other PPR
+    // size list in this catalogue runs 20/25/32/40/50/63, so 53 was treated
+    // as a misread of 63 (confirmed with the owner). No Colour split, unlike
+    // the rest of PPR — the sheet has no colour column, same as how the
+    // Spectra ranges' own plain "Ball Valve" items carry no colour either.
+    dropdowns: ["sizeMM"],
+    unitOptions: ["NOS"],
+    referenceFields: [],
+    descriptionPrefix: "PPR",
+  },
 
   // --- Schema v2 new categories ---
   {
