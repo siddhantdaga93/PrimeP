@@ -1192,7 +1192,7 @@ export default function App() {
           </button>
           <NewQuoteButton />
         </AppHeader>
-        <div className="page-stage">
+        <div className="page-stage page-stage-wide">
           <CustomersList
             customers={directory.all}
             status={directory.status}

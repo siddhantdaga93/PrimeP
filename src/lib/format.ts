@@ -16,19 +16,27 @@ export function rupees(n: number): string {
   return "₹" + money(n);
 }
 
-/** A stored timestamp as "30 Sep 2026"; blank if it can't be read. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * A stored timestamp as "30 Sep 2026"; blank if it can't be read. Built by
+ * hand rather than with toLocaleDateString: browsers disagree on the Indian
+ * short month — Chrome writes "Sept", Safari "Sep" — so the same date read
+ * differently on a laptop and a phone.
+ */
 export function formatDate(iso: string): string {
   const d = new Date(iso);
   if (!iso || Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return `${String(d.getDate()).padStart(2, "0")} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /** A stored timestamp as "30 Sep 2026, 4:15 pm"; blank if it can't be read. */
 export function formatDateTime(iso: string): string {
   const d = new Date(iso);
   if (!iso || Number.isNaN(d.getTime())) return "";
-  const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
-  return `${formatDate(iso)}, ${time.toLowerCase()}`;
+  const h = d.getHours() % 12 || 12;
+  const m = String(d.getMinutes()).padStart(2, "0");
+  return `${formatDate(iso)}, ${h}:${m} ${d.getHours() < 12 ? "am" : "pm"}`;
 }
 
 /** Today's date as dd.mm.yyyy. */

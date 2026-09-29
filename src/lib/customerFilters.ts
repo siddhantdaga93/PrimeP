@@ -24,12 +24,12 @@ export type FilterableCustomer = {
 
 export type CustomerSortKey = "name" | "number" | "newest" | "edited";
 
-/** "" means "not filtering on this" for every string field. */
+/** City, State and Added by each take several values; an empty list means "any". */
 export type CustomerFilters = {
   search: string;
-  city: string;
-  state: string;
-  addedBy: string;
+  city: string[];
+  state: string[];
+  addedBy: string[];
   /** A separate view rather than a filter: removed customers, and only those. */
   showRemoved: boolean;
   sort: CustomerSortKey;
@@ -37,9 +37,9 @@ export type CustomerFilters = {
 
 export const NO_CUSTOMER_FILTERS: CustomerFilters = {
   search: "",
-  city: "",
-  state: "",
-  addedBy: "",
+  city: [],
+  state: [],
+  addedBy: [],
   showRemoved: false,
   sort: "name",
 };
@@ -58,9 +58,9 @@ export const CUSTOMER_SORT_OPTIONS: { value: CustomerSortKey; label: string }[] 
 export function activeCustomerFilterCount(f: CustomerFilters): number {
   let n = 0;
   if (f.search.trim()) n += 1;
-  if (f.city) n += 1;
-  if (f.state) n += 1;
-  if (f.addedBy) n += 1;
+  if (f.city.length) n += 1;
+  if (f.state.length) n += 1;
+  if (f.addedBy.length) n += 1;
   return n;
 }
 
@@ -129,9 +129,9 @@ function compare(a: FilterableCustomer, b: FilterableCustomer, sort: CustomerSor
 export function applyCustomerFilters<T extends FilterableCustomer>(rows: T[], f: CustomerFilters): T[] {
   const out = rows.filter((r) => {
     if ((r.removedAt !== null) !== f.showRemoved) return false;
-    if (f.city && r.city.trim() !== f.city) return false;
-    if (f.state && r.state.trim() !== f.state) return false;
-    if (f.addedBy && r.createdBy.trim() !== f.addedBy) return false;
+    if (f.city.length && !f.city.includes(r.city.trim())) return false;
+    if (f.state.length && !f.state.includes(r.state.trim())) return false;
+    if (f.addedBy.length && !f.addedBy.includes(r.createdBy.trim())) return false;
     return matchesSearch(r, f.search);
   });
   return out.sort((a, b) => compare(a, b, f.sort));

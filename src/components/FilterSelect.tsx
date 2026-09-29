@@ -16,6 +16,7 @@
 // (same click-outside/Escape mechanics as AccountMenu.tsx/HeaderMenu.tsx),
 // so it looks identical everywhere.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMenuFlip } from "../lib/useMenuFlip";
 
 export type FilterSelectOption = { value: string; label: string };
 
@@ -49,6 +50,8 @@ export default function FilterSelect({
   const [search, setSearch] = useState("");
   const wrapRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const flip = useMenuFlip(open, menuRef);
 
   useEffect(() => {
     if (!open) return;
@@ -93,7 +96,12 @@ export default function FilterSelect({
       </button>
 
       {open && (
-        <div className="filter-select-menu" role="listbox" aria-label={ariaLabel}>
+        <div
+          ref={menuRef}
+          className={flip ? "filter-select-menu is-flipped" : "filter-select-menu"}
+          role="listbox"
+          aria-label={ariaLabel}
+        >
           {searchable && (
             <input
               ref={searchRef}

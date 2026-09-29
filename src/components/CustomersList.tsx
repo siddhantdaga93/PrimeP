@@ -9,6 +9,7 @@
 // editor's Customer Name suggestions, so a change here shows up there at once.
 import { useEffect, useMemo, useState } from "react";
 import FilterSelect from "./FilterSelect";
+import MultiSelectFilter from "./MultiSelectFilter";
 import ConfirmModal from "./ConfirmModal";
 import Pager from "./Pager";
 import CustomerFormModal from "./CustomerFormModal";
@@ -234,31 +235,28 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
 
       <div className="quotes-toolbar">
         <div className="toolbar-row toolbar-row-chips">
-          <FilterSelect
+          <MultiSelectFilter
             label="City"
             ariaLabel="Filter by city"
-            value={filters.city}
+            values={filters.city}
             onChange={(v) => setFilter("city", v)}
-            options={[{ value: "", label: "All" }, ...cities.map((c) => ({ value: c, label: c }))]}
-            triggerClassName="filter-chip"
+            options={cities.map((c) => ({ value: c, label: c }))}
             searchable
             searchPlaceholder="Search cities…"
           />
-          <FilterSelect
+          <MultiSelectFilter
             label="State"
             ariaLabel="Filter by state"
-            value={filters.state}
+            values={filters.state}
             onChange={(v) => setFilter("state", v)}
-            options={[{ value: "", label: "All" }, ...states.map((s) => ({ value: s, label: s }))]}
-            triggerClassName="filter-chip"
+            options={states.map((s) => ({ value: s, label: s }))}
           />
-          <FilterSelect
+          <MultiSelectFilter
             label="Added by"
             ariaLabel="Filter by who added"
-            value={filters.addedBy}
+            values={filters.addedBy}
             onChange={(v) => setFilter("addedBy", v)}
-            options={[{ value: "", label: "Anyone" }, ...addedBy.map((a) => ({ value: a, label: a }))]}
-            triggerClassName="filter-chip"
+            options={addedBy.map((a) => ({ value: a, label: a }))}
           />
           <FilterSelect
             label="Sort"
@@ -277,7 +275,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
           </button>
           {filterCount > 0 && (
             <button className="clear-chip" onClick={clearFilters}>
-              ✕ Clear {filterCount}
+              ✕ Clear ({filterCount})
             </button>
           )}
         </div>
@@ -292,13 +290,13 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
               ? "Tick customers to act on them"
               : n === 1
                 ? `1 selected: ${displayName(chosen[0])}`
-                : `${n} selected`}
-            {chosenOffPage > 0 && ` (${chosenOffPage} on other pages)`}
+                : `(${n}) selected`}
+            {chosenOffPage > 0 && `, ${chosenOffPage} on other pages`}
           </span>
           <div className="selection-actions">
             {filters.showRemoved ? (
               <button className="btn-sm" disabled={n === 0 || busy} onClick={() => void runBulk("restore", chosen)}>
-                {busy ? "Restoring…" : n > 1 ? `Restore ${n}` : "Restore"}
+                {busy ? "Restoring…" : n > 1 ? `Restore (${n})` : "Restore"}
               </button>
             ) : (
               <>
@@ -323,7 +321,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
                   disabled={n === 0 || busy}
                   onClick={() => setConfirmRemove(chosen)}
                 >
-                  🗑 {n > 1 ? `Remove ${n}` : "Remove"}
+                  🗑 {n > 1 ? `Remove (${n})` : "Remove"}
                 </button>
               </>
             )}
@@ -384,7 +382,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
           <table className="lines-table quotes-table customers-table">
             <thead>
               <tr>
-                <th className="quote-pick">
+                <th className="quote-pick col-pick">
                   <input
                     type="checkbox"
                     aria-label="Select all customers on this page"
@@ -395,17 +393,17 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
                     onChange={toggleAllOnPage}
                   />
                 </th>
-                <th className="num">No.</th>
-                <th>Customer</th>
-                <th>City</th>
-                <th>State</th>
-                <th>Mobile</th>
-                <th>Email</th>
-                <th>GST</th>
-                <th>Added by</th>
-                <th>Added on</th>
-                <th>{filters.showRemoved ? "Removed by" : "Edited by"}</th>
-                <th>{filters.showRemoved ? "Removed on" : "Edited on"}</th>
+                <th className="num col-no">No.</th>
+                <th className="col-name">Customer</th>
+                <th className="col-city">City</th>
+                <th className="col-state">State</th>
+                <th className="col-mobile">Mobile</th>
+                <th className="col-email">Email</th>
+                <th className="col-gst">GST</th>
+                <th className="col-person">Added by</th>
+                <th className="col-date">Added on</th>
+                <th className="col-person">{filters.showRemoved ? "Removed by" : "Edited by"}</th>
+                <th className="col-date">{filters.showRemoved ? "Removed on" : "Edited on"}</th>
               </tr>
             </thead>
             <tbody>
@@ -420,7 +418,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
                   .join(" ");
                 return (
                   <tr key={c.id} className={rowClass || undefined}>
-                    <td className="quote-pick">
+                    <td className="quote-pick col-pick">
                       <input
                         type="checkbox"
                         aria-label={`Select ${displayName(c)}`}
@@ -428,8 +426,8 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
                         onChange={() => toggle(c.id)}
                       />
                     </td>
-                    <td className="num customer-no">{c.customerNo ?? dash}</td>
-                    <td className="customer-name-cell">
+                    <td className="num col-no">{c.customerNo ?? dash}</td>
+                    <td className="col-name">
                       {filters.showRemoved ? (
                         c.name || <span className="muted">{NO_NAME}</span>
                       ) : (
@@ -448,22 +446,20 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
                         </span>
                       )}
                       {(c.kindAttnTitle || c.kindAttnName) && (
-                        <div className="parse-reason">
+                        <div className="customer-attn">
                           Kind Attn: {[c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" ")}
                         </div>
                       )}
                     </td>
-                    <td>{c.city || dash}</td>
-                    <td>{c.state || dash}</td>
-                    <td className="nowrap">{c.mobile || dash}</td>
-                    <td className="customer-email" title={c.email || undefined}>
-                      {c.email || dash}
-                    </td>
-                    <td className="customer-gst">{c.gst || dash}</td>
-                    <td>{c.createdBy || dash}</td>
-                    <td className="nowrap">{formatDate(c.createdAt) || dash}</td>
-                    <td>{byWhom || dash}</td>
-                    <td className="nowrap">{formatDate(onWhen) || dash}</td>
+                    <td className="col-city">{c.city || dash}</td>
+                    <td className="col-state">{c.state || dash}</td>
+                    <td className="col-mobile">{c.mobile || dash}</td>
+                    <td className="col-email">{c.email ? <BreakableEmail email={c.email} /> : dash}</td>
+                    <td className="col-gst">{c.gst || dash}</td>
+                    <td className="col-person">{c.createdBy || dash}</td>
+                    <td className="col-date">{formatDate(c.createdAt) || dash}</td>
+                    <td className="col-person">{byWhom || dash}</td>
+                    <td className="col-date">{formatDate(onWhen) || dash}</td>
                   </tr>
                 );
               })}
@@ -502,7 +498,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
             " from this list and from Customer Name suggestions. Past quotes aren't affected. " +
             "Restore from Show removed within 6 months; after that it's deleted for good."
           }
-          confirmLabel={confirmRemove.length === 1 ? "Remove" : `Remove ${confirmRemove.length}`}
+          confirmLabel={confirmRemove.length === 1 ? "Remove" : `Remove (${confirmRemove.length})`}
           cancelLabel="Cancel"
           busy={busy}
           busyLabel="Removing…"
@@ -520,4 +516,25 @@ function namesList(list: DirectoryCustomer[]): string {
   const names = list.slice(0, SHOWN).map(displayName);
   const rest = list.length - names.length;
   return rest > 0 ? `${names.join(", ")} and ${rest} more` : names.join(", ");
+}
+
+/**
+ * An email that wraps at its natural joins — after the @ and each dot — so a
+ * long one reads "purchase.department16@ / arunachalashiva… .co.in" rather
+ * than breaking at whatever letter the column edge happens to fall on.
+ */
+function BreakableEmail({ email }: { email: string }) {
+  // Not split(/(?<=[@.])/): a lookbehind is a syntax error on iPhones before
+  // iOS 16.4, and would take the whole app down there, not just this cell.
+  const parts = email.replace(/([@.])/g, "$1\n").split("\n");
+  return (
+    <>
+      {parts.map((part, i) => (
+        <span key={i}>
+          {part}
+          {i < parts.length - 1 && <wbr />}
+        </span>
+      ))}
+    </>
+  );
 }

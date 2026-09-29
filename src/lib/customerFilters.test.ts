@@ -87,12 +87,16 @@ describe("applyCustomerFilters", () => {
   });
 
   it("narrows by city, state and who added, together with search", () => {
-    expect(applyCustomerFilters(rows, f({ city: "AGRA" })).map((r) => r.name)).toEqual(["ZETA PIPES"]);
-    expect(applyCustomerFilters(rows, f({ state: "MAHARASHTRA" }))).toHaveLength(2);
-    expect(applyCustomerFilters(rows, f({ addedBy: "MUKESH" })).map((r) => r.name)).toEqual(["ZETA PIPES"]);
-    expect(applyCustomerFilters(rows, f({ state: "MAHARASHTRA", search: "alpha" })).map((r) => r.name)).toEqual([
+    expect(applyCustomerFilters(rows, f({ city: ["AGRA"] })).map((r) => r.name)).toEqual(["ZETA PIPES"]);
+    expect(applyCustomerFilters(rows, f({ state: ["MAHARASHTRA"] }))).toHaveLength(2);
+    expect(applyCustomerFilters(rows, f({ addedBy: ["MUKESH"] })).map((r) => r.name)).toEqual(["ZETA PIPES"]);
+    expect(applyCustomerFilters(rows, f({ state: ["MAHARASHTRA"], search: "alpha" })).map((r) => r.name)).toEqual([
       "ALPHA TRADERS",
     ]);
+  });
+
+  it("keeps a customer in any of several picked cities", () => {
+    expect(applyCustomerFilters(rows, f({ city: ["AGRA", "PUNE"] }))).toHaveLength(3);
   });
 
   it("never reorders the caller's array", () => {
@@ -106,7 +110,7 @@ describe("filter chips", () => {
   it("counts what narrows the list — not sort, not the removed view", () => {
     expect(activeCustomerFilterCount(f())).toBe(0);
     expect(activeCustomerFilterCount(f({ sort: "newest", showRemoved: true }))).toBe(0);
-    expect(activeCustomerFilterCount(f({ search: "x", city: "PUNE", addedBy: "VIKAS" }))).toBe(3);
+    expect(activeCustomerFilterCount(f({ search: "x", city: ["PUNE"], addedBy: ["VIKAS"] }))).toBe(3);
     expect(activeCustomerFilterCount(f({ search: "   " }))).toBe(0);
   });
 

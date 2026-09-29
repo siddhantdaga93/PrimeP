@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import {
   applyQuoteFilters,
+  customerKey,
   activeFilterCount,
   distinctCustomers,
   financialYearStart,
@@ -53,29 +54,29 @@ describe("each filter narrows on its own field", () => {
   ];
 
   it("filters by company", () => {
-    const out = applyQuoteFilters(rows, { ...NO_FILTERS, company: "RISHI" }, NOW);
+    const out = applyQuoteFilters(rows, { ...NO_FILTERS, company: ["RISHI"] }, NOW);
     expect(out.map((r) => r.company)).toEqual(["RISHI"]);
   });
 
   it("filters by customer", () => {
-    const out = applyQuoteFilters(rows, { ...NO_FILTERS, customer: "ABC Traders" }, NOW);
+    const out = applyQuoteFilters(rows, { ...NO_FILTERS, customer: ["ABC TRADERS"] }, NOW);
     expect(out.map((r) => r.customerName)).toEqual(["ABC Traders"]);
   });
 
   it("filters by rep", () => {
-    const out = applyQuoteFilters(rows, { ...NO_FILTERS, rep: "VIKAS" }, NOW);
+    const out = applyQuoteFilters(rows, { ...NO_FILTERS, rep: ["VIKAS"] }, NOW);
     expect(out.map((r) => r.createdBy)).toEqual(["VIKAS"]);
   });
 
   it("filters by status", () => {
-    const out = applyQuoteFilters(rows, { ...NO_FILTERS, status: "won" }, NOW);
+    const out = applyQuoteFilters(rows, { ...NO_FILTERS, status: ["won"] }, NOW);
     expect(out.map((r) => r.status)).toEqual(["won"]);
   });
 
   it("combines filters rather than replacing them", () => {
     const out = applyQuoteFilters(
       rows,
-      { ...NO_FILTERS, company: "PPF", rep: "VIKAS" },
+      { ...NO_FILTERS, company: ["PPF"], rep: ["VIKAS"] },
       NOW
     );
     expect(out).toHaveLength(0);
@@ -83,7 +84,7 @@ describe("each filter narrows on its own field", () => {
 
   it("matches a customer whose stored name has stray whitespace", () => {
     const padded = [q({ customerName: "  ABC Traders  " })];
-    const out = applyQuoteFilters(padded, { ...NO_FILTERS, customer: "ABC Traders" }, NOW);
+    const out = applyQuoteFilters(padded, { ...NO_FILTERS, customer: ["ABC TRADERS"] }, NOW);
     expect(out).toHaveLength(1);
   });
 });
@@ -161,7 +162,7 @@ describe("sorting", () => {
 describe("supporting the controls", () => {
   it("counts only filters that hide rows, not the sort order", () => {
     expect(activeFilterCount({ ...NO_FILTERS, sort: "value-desc" })).toBe(0);
-    expect(activeFilterCount({ ...NO_FILTERS, company: "PPF", status: "won" })).toBe(2);
+    expect(activeFilterCount({ ...NO_FILTERS, company: ["PPF"], status: ["won"] })).toBe(2);
     expect(activeFilterCount({ ...NO_FILTERS, period: "30d" })).toBe(1);
   });
 
@@ -172,6 +173,31 @@ describe("supporting the controls", () => {
       q({ customerName: "ABC Traders" }),
       q({ customerName: "   " }),
     ];
-    expect(distinctCustomers(rows)).toEqual(["ABC Traders", "Zenith"]);
+    expect(distinctCustomers(rows)).toEqual(["ABC TRADERS", "ZENITH"]);
+  });
+});
+
+describe("several values in one filter", () => {
+  const rows = [
+    q({ company: "PPF", status: "won", createdBy: "RIYA", customerName: "Amar Fibro" }),
+    q({ company: "RISHI", status: "bidding", createdBy: "VIKAS", customerName: "AMAR  FIBRO" }),
+    q({ company: "PTEL", status: "lost", createdBy: "MUKESH", customerName: "Zenith" }),
+  ];
+
+  it("keeps a row matching any of the picked values", () => {
+    expect(applyQuoteFilters(rows, { ...NO_FILTERS, status: ["won", "bidding"] }, NOW)).toHaveLength(2);
+    expect(applyQuoteFilters(rows, { ...NO_FILTERS, rep: ["RIYA", "MUKESH"] }, NOW)).toHaveLength(2);
+    expect(applyQuoteFilters(rows, { ...NO_FILTERS, company: ["PPF", "RISHI", "PTEL"] }, NOW)).toHaveLength(3);
+  });
+
+  it("still requires every filter to match (and between filters, or within one)", () => {
+    const out = applyQuoteFilters(rows, { ...NO_FILTERS, status: ["won", "lost"], rep: ["MUKESH"] }, NOW);
+    expect(out.map((r) => r.createdBy)).toEqual(["MUKESH"]);
+  });
+
+  it("treats a customer's name the same whatever its case or spacing", () => {
+    expect(customerKey("  amar   fibro ")).toBe("AMAR FIBRO");
+    expect(distinctCustomers(rows)).toEqual(["AMAR FIBRO", "ZENITH"]);
+    expect(applyQuoteFilters(rows, { ...NO_FILTERS, customer: ["AMAR FIBRO"] }, NOW)).toHaveLength(2);
   });
 });

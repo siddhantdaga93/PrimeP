@@ -13,6 +13,7 @@ import {
 } from "../lib/quotesRepo";
 import { COMPANY_OPTIONS } from "../lib/companies";
 import FilterSelect from "./FilterSelect";
+import MultiSelectFilter from "./MultiSelectFilter";
 import { formatDate, money } from "../lib/format";
 import { quoteDocument, downloadFileName, type QuoteDocument } from "../lib/quoteDocument";
 import QuotePrintBatch from "./QuotePrintBatch";
@@ -61,7 +62,7 @@ export default function QuotesList({
   // more than a handful; a rep almost always wants their own first.
   const [filters, setFilters] = useState<QuoteFilters>(() => ({
     ...NO_FILTERS,
-    rep: signatories.includes(currentRep) ? currentRep : "",
+    rep: signatories.includes(currentRep) ? [currentRep] : [],
   }));
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -255,7 +256,7 @@ export default function QuotesList({
               ? "Preparing…"
               : chosen.length === 0
                 ? "⬇ Download"
-                : `⬇ Download ${chosen.length}`}
+                : `⬇ Download (${chosen.length})`}
           </button>
         </div>
       </div>
@@ -268,57 +269,58 @@ export default function QuotesList({
           between them. */}
       <div className="quotes-toolbar">
         <div className="toolbar-row">
+          {/* Each rep toggles on its own, so two or three can be looked at
+              together; All clears them. */}
           <button
-            className={filters.rep === "" ? "primary" : "ghost"}
-            onClick={() => setFilter("rep", "")}
+            className={filters.rep.length === 0 ? "primary" : "ghost"}
+            onClick={() => setFilter("rep", [])}
+            aria-pressed={filters.rep.length === 0}
           >
             All
           </button>
-          {signatories.map((name) => (
-            <button
-              key={name}
-              className={filters.rep === name ? "primary" : "ghost"}
-              onClick={() => setFilter("rep", name)}
-            >
-              {name}
-            </button>
-          ))}
+          {signatories.map((name) => {
+            const on = filters.rep.includes(name);
+            return (
+              <button
+                key={name}
+                className={on ? "primary" : "ghost"}
+                aria-pressed={on}
+                onClick={() =>
+                  setFilter("rep", on ? filters.rep.filter((r) => r !== name) : [...filters.rep, name])
+                }
+              >
+                {name}
+              </button>
+            );
+          })}
         </div>
 
         <div className="toolbar-row toolbar-row-chips">
-          <FilterSelect
+          <MultiSelectFilter
             label="Company"
             ariaLabel="Filter by company"
-            value={filters.company}
+            values={filters.company}
             onChange={(v) => setFilter("company", v)}
-            options={[{ value: "", label: "All" }, ...COMPANY_OPTIONS.map((c) => ({ value: c.key, label: c.label }))]}
-            triggerClassName="filter-chip"
+            options={COMPANY_OPTIONS.map((c) => ({ value: c.key, label: c.label }))}
           />
 
-          <FilterSelect
+          <MultiSelectFilter
             label="Customer"
             ariaLabel="Filter by customer"
-            value={filters.customer}
+            values={filters.customer}
             onChange={(v) => setFilter("customer", v)}
-            options={[
-              { value: "", label: `All (${customers.length})` },
-              ...customers.map((name) => ({ value: name, label: name })),
-            ]}
-            triggerClassName="filter-chip"
+            options={customers.map((name) => ({ value: name, label: name }))}
+            allLabel={`All (${customers.length})`}
             searchable
             searchPlaceholder="Search customers…"
           />
 
-          <FilterSelect
+          <MultiSelectFilter
             label="Status"
             ariaLabel="Filter by status"
-            value={filters.status}
+            values={filters.status}
             onChange={(v) => setFilter("status", v)}
-            options={[
-              { value: "", label: "All" },
-              ...STATUSES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })),
-            ]}
-            triggerClassName="filter-chip"
+            options={STATUSES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))}
           />
 
           <FilterSelect
@@ -343,7 +345,7 @@ export default function QuotesList({
               control that visibly does nothing. */}
           {activeCount > 0 && (
             <button className="clear-chip" onClick={clearFilters}>
-              ✕ Clear {activeCount}
+              ✕ Clear ({activeCount})
             </button>
           )}
         </div>

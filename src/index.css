@@ -1113,6 +1113,11 @@ button.block {
 .quotes-card {
   margin: 0 auto;
 }
+/* The Customers table has twelve columns: on a wide monitor, use the room
+   rather than scrolling them inside a 1280px column. */
+.page-stage.page-stage-wide {
+  max-width: 1760px;
+}
 .quotes-count {
   font-size: 12px;
   color: var(--muted);
@@ -1179,6 +1184,11 @@ button.block {
 .toolbar-row-chips {
   padding-top: 8px;
   border-top: 1px solid var(--border);
+}
+/* No rep row above it (the Customers screen) — nothing to separate from. */
+.quotes-toolbar > .toolbar-row-chips:first-child {
+  padding-top: 0;
+  border-top: none;
 }
 
 /* A filter chip reads as one pill — a muted label fused to its current value —
@@ -1312,6 +1322,65 @@ button.block {
   padding: 10px 9px;
   font-size: 12.5px;
   color: var(--muted);
+}
+/* Near the right edge of the screen the menu opens leftwards instead (see
+   useMenuFlip) rather than running off it. */
+.filter-select-menu.is-flipped {
+  left: auto;
+  right: 0;
+}
+/* MultiSelectFilter: one tick box per option, same row size as a single-
+   choice option so the two menus read as the same control. */
+.filter-select-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.filter-select-check:hover {
+  background: #f2f5f8;
+}
+.filter-select-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent-blue);
+  cursor: pointer;
+  flex: none;
+}
+.filter-select-check span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.filter-select-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 7px 9px 3px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+.filter-select-foot .link-btn {
+  color: var(--accent-blue);
+  text-decoration: none;
+}
+/* A chip that's actually narrowing the list — so it's obvious at a glance
+   which filters are on. */
+.filter-chip.is-active {
+  border-color: var(--accent-blue);
+  background: #f2f6fc;
+}
+.filter-chip.is-active .filter-select-value {
+  color: var(--accent-blue);
 }
 
 .clear-chip {
@@ -2646,34 +2715,119 @@ button.block {
   cursor: help;
 }
 
-/* One fact per column, one line per row where it can be: only the name (and
-   the Kind Attn line under it) wraps. The table scrolls sideways inside the
-   card on a narrower screen rather than squeezing columns into stacks. */
+/* The customer table. Twelve columns, so rather than squeezing them into the
+   card it's given room: generous padding, every short fact on one line, and
+   the long ones (name, email) wrapping onto a second line instead of being
+   cut off. When the screen is narrower than the table it scrolls sideways
+   inside the card, with the tick box, number and name pinned on the left so
+   a row never loses track of whose it is. */
 .customers-table-wrap {
   overflow-x: auto;
+  /* Room below the last row for the scrollbar, so it doesn't sit on it. */
+  padding-bottom: 2px;
 }
-.customers-table th {
-  white-space: nowrap;
+.customers-table {
+  font-size: 13px;
+  border-collapse: separate;
+  border-spacing: 0;
 }
-/* Twelve columns: a little less padding each keeps them all inside the card
-   on a laptop screen, instead of the last ones scrolling off. */
 .customers-table th,
 .customers-table td {
-  padding-left: 7px;
-  padding-right: 7px;
+  padding: 12px 16px;
+  white-space: nowrap;
+  vertical-align: middle;
 }
-.customers-table td.nowrap,
+.customers-table th {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
 .quotes-table td.nowrap {
   white-space: nowrap;
 }
-.customers-table .customer-no {
+
+/* Pinned columns: an opaque background of their own, or the columns
+   scrolling underneath would show through. Every row state that tints a row
+   has to tint these cells too. */
+.customers-table .col-pick,
+.customers-table .col-no,
+.customers-table .col-name {
+  position: sticky;
+  background: var(--panel);
+  z-index: 1;
+}
+.customers-table th.col-pick,
+.customers-table th.col-no,
+.customers-table th.col-name {
+  z-index: 2;
+}
+.customers-table .col-pick {
+  left: 0;
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  padding-left: 14px;
+  padding-right: 0;
+}
+.customers-table .col-no {
+  left: 44px;
+  width: 60px;
+  min-width: 60px;
+  max-width: 60px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  width: 1%;
 }
-.customers-table .customer-name-cell {
-  min-width: 180px;
+.customers-table .col-name {
+  left: 104px;
+  /* Wide enough that even a long "... CONSTRUCTIONS PRIVATE LIMITED"
+     takes two lines, not three. */
+  min-width: 320px;
+  max-width: 360px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  /* The edge between the pinned columns and the scrolling ones. */
+  box-shadow: inset -1px 0 0 var(--border);
 }
+.customers-table tbody tr:hover td {
+  background: #f6f9fc;
+}
+.customers-table tbody tr.is-selected td {
+  background: #fdf3f3;
+}
+/* A just-saved row — distinct from a ticked one's pink. */
+.customers-table tbody tr.is-highlighted td {
+  background: #eaf6ef;
+}
+
+.customers-table .col-city {
+  min-width: 110px;
+}
+.customers-table .col-state {
+  min-width: 140px;
+}
+.customers-table .col-mobile,
+.customers-table .col-gst {
+  font-variant-numeric: tabular-nums;
+}
+/* A GSTIN is always 15 characters — room for all of them on one line. */
+.customers-table .col-gst {
+  min-width: 160px;
+}
+/* Shown in full, never cut off: a long address wraps at a sensible width. */
+.customers-table td.col-email {
+  min-width: 240px;
+  max-width: 300px;
+  white-space: normal;
+  /* Breaks at the <wbr>s BreakableEmail puts after the @ and dots; only a
+     single piece too long for the column is split mid-word. */
+  overflow-wrap: break-word;
+}
+.customers-table .col-person {
+  min-width: 96px;
+}
+.customers-table .col-date {
+  min-width: 108px;
+}
+
 /* The name opens the customer, but reads as the name, not as a button. */
 .customer-name-link {
   border: none;
@@ -2684,6 +2838,7 @@ button.block {
   color: var(--ink);
   text-align: left;
   border-radius: 0;
+  overflow-wrap: anywhere;
 }
 .customer-name-link:hover:not(:disabled) {
   background: none;
@@ -2691,21 +2846,13 @@ button.block {
   color: var(--accent-blue);
   text-decoration: underline;
 }
-.customers-table .customer-email {
-  max-width: 170px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* A GSTIN is always 15 characters — room for all of them on one line. */
-.customers-table .customer-gst {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  min-width: 140px;
-}
-/* A just-saved row — distinct from a ticked one's pink. */
-.customers-table tr.is-highlighted td {
-  background: #eaf6ef;
+/* Same small caps-and-muted line Past quotes puts a city in under a name. */
+.customer-attn {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 /* The action bar for ticked rows, just above the table. Quiet until
@@ -2809,6 +2956,22 @@ button.block {
   }
   .modal.modal-wide {
     max-height: calc(100vh - 20px);
+  }
+
+  /* Pinned columns would take most of a phone's width; let everything
+     scroll together instead. */
+  .customers-table .col-pick,
+  .customers-table .col-no,
+  .customers-table .col-name {
+    position: static;
+    box-shadow: none;
+  }
+  .customers-table .col-name {
+    min-width: 190px;
+  }
+  .customers-table th,
+  .customers-table td {
+    padding: 10px 12px;
   }
 }
 

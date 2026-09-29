@@ -25,21 +25,25 @@ export type FilterableQuote = {
 export type DatePeriod = "all" | "7d" | "30d" | "90d" | "fy";
 export type SortKey = "newest" | "oldest" | "value-desc" | "value-asc";
 
-/** "" means "not filtering on this" for every string field. */
+/**
+ * Every "pick" filter takes several values at once — RIYA *and* VIKAS, won
+ * *or* bidding — and an empty list means "not filtering on this". Date and
+ * sort stay single: a period is one range, and a list sorts one way.
+ */
 export type QuoteFilters = {
-  rep: string;
-  company: string;
-  customer: string;
-  status: string;
+  rep: string[];
+  company: string[];
+  customer: string[];
+  status: string[];
   period: DatePeriod;
   sort: SortKey;
 };
 
 export const NO_FILTERS: QuoteFilters = {
-  rep: "",
-  company: "",
-  customer: "",
-  status: "",
+  rep: [],
+  company: [],
+  customer: [],
+  status: [],
   period: "all",
   sort: "newest",
 };
@@ -92,19 +96,30 @@ export function periodCutoff(period: DatePeriod, now: Date): Date | null {
 /** How many filters are narrowing the list — drives the "Clear" affordance. */
 export function activeFilterCount(f: QuoteFilters): number {
   let n = 0;
-  if (f.rep) n += 1;
-  if (f.company) n += 1;
-  if (f.customer) n += 1;
-  if (f.status) n += 1;
+  if (f.rep.length) n += 1;
+  if (f.company.length) n += 1;
+  if (f.customer.length) n += 1;
+  if (f.status.length) n += 1;
   if (f.period !== "all") n += 1;
   return n; // sort deliberately excluded: ordering hides nothing
 }
 
-/** Customer names present in the loaded rows, deduped and sorted for a dropdown. */
+/**
+ * A customer name as the filter compares it: capitals, single spaces. Older
+ * quotes were saved before names were forced to capitals, so the same firm
+ * turns up as "Amar Fibro" and "AMAR FIBRO" — without this they were two
+ * separate entries in the dropdown, each finding only half the quotes. The
+ * printed quote shows names in capitals anyway.
+ */
+export function customerKey(name: string): string {
+  return name.replace(/\s+/g, " ").trim().toUpperCase();
+}
+
+/** Customer names present in the loaded rows, as customerKey, deduped and sorted. */
 export function distinctCustomers(rows: FilterableQuote[]): string[] {
   const seen = new Set<string>();
   for (const r of rows) {
-    const name = r.customerName.trim();
+    const name = customerKey(r.customerName);
     if (name) seen.add(name);
   }
   return Array.from(seen).sort((a, b) => a.localeCompare(b));
@@ -135,10 +150,10 @@ export function applyQuoteFilters<T extends FilterableQuote>(
 ): T[] {
   const cutoff = periodCutoff(f.period, now);
   const out = rows.filter((r) => {
-    if (f.rep && r.createdBy !== f.rep) return false;
-    if (f.company && r.company !== f.company) return false;
-    if (f.customer && r.customerName.trim() !== f.customer) return false;
-    if (f.status && r.status !== f.status) return false;
+    if (f.rep.length && !f.rep.includes(r.createdBy)) return false;
+    if (f.company.length && !f.company.includes(r.company)) return false;
+    if (f.customer.length && !f.customer.includes(customerKey(r.customerName))) return false;
+    if (f.status.length && !f.status.includes(r.status)) return false;
     if (cutoff) {
       const at = Date.parse(r.createdAt);
       // An unparseable date is kept rather than dropped: a row that can't be
