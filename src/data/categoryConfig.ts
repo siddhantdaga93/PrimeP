@@ -280,8 +280,10 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     category: "MDPE_PIPE",
     label: "MDPE Pipe PE80",
     group: "MDPE",
-    // Verified against the MDPE Pipe PE80 price list: Rs./mtr only, no length
-    // convention. Spec/class (PN12.5/PN16) picked first, then Size.
+    // Verified against "RISHI MDPE PIPES - PE 80" (ISO 4427-2, w.e.f
+    // 01.09.2026): Rs./mtr only, no length convention. Spec/class
+    // (PN10/SDR13.6, PN12.5/SDR11, PN16/SDR9) picked first, then Size — 20mm
+    // has no PN10 option, the source marks that cell "**".
     dropdowns: ["spec", "sizeMM"],
     unitOptions: ["MTR"],
     referenceFields: [],
