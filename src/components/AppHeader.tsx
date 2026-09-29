@@ -11,6 +11,8 @@ type Props = {
   children?: ReactNode;
   /** Shown beside the title — the editor's step indicator. */
   lead?: ReactNode;
+  /** Replaces the plain "Quotation Generator" title — the editor makes it a choice. */
+  title?: ReactNode;
   /** Omitted when there's no session to act on (e.g. Supabase not configured). */
   account?: {
     rep: string;
@@ -21,11 +23,15 @@ type Props = {
   };
 };
 
-export default function AppHeader({ children, lead, account }: Props) {
+export default function AppHeader({ children, lead, title, account }: Props) {
   return (
     <header className="app-header no-print">
       <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
-      <span className="sub">Quotation Generator</span>
+      {title ? (
+        <div className="sub sub-select">{title}</div>
+      ) : (
+        <span className="sub">Quotation Generator</span>
+      )}
       {/* The lead (the 1-2-3 steps) sits centred in the room between the
           title and the buttons; without one, that room is just a spacer. */}
       <div className="app-header-lead">{lead}</div>

@@ -244,13 +244,7 @@ export default function CustomerBlock({
               readOnly={Boolean(quoteNumberLockedNote)}
               placeholder={`Next: ${quoteNumberPlaceholder}`}
             />
-            {quoteNumberLockedNote ? (
-              <span className="field-note">{quoteNumberLockedNote}</span>
-            ) : quoteNumber === "" && nextIsReal ? (
-              <span className="field-note muted-note">Automatic — click to change it.</span>
-            ) : quoteNumber !== "" && nextIsReal ? (
-              <span className="field-note muted-note">Your own number — clear it for automatic.</span>
-            ) : null}
+            {quoteNumberLockedNote && <span className="field-note">{quoteNumberLockedNote}</span>}
           </label>
           <label className="field">
             <span className="cap">Date</span>

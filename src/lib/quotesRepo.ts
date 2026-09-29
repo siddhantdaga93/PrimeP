@@ -18,6 +18,7 @@ import {
   type SaveQuoteResult,
 } from "./quotePayload";
 import { ServerError, withTimeout } from "./connectivity";
+import { parseDocumentType, type DocumentType } from "./documentType";
 
 // Mirrors the quotes_status_check constraint — keep the two in step.
 export type QuoteStatus = "draft" | "sent" | "bidding" | "won" | "lost";
@@ -36,6 +37,8 @@ export type QuoteSummary = {
   updatedAt: string;
   /** Generated while Supabase couldn't be reached, uploaded later. */
   madeOffline: boolean;
+  /** null = issued before the choice existed (or the database predates it). */
+  documentType: DocumentType | null;
 };
 
 export type SaveQuoteInput = {
@@ -193,9 +196,10 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
     return query;
   };
 
-  let { data, error } = await run(`${LIST_COLUMNS},made_offline_at`);
-  // 42703 = no such column: the offline-mode migration isn't applied yet.
-  // Past quotes still works, just without the "made offline" mark.
+  let { data, error } = await run(`${LIST_COLUMNS},made_offline_at,document_type`);
+  // 42703 = no such column: a migration isn't applied yet. Past quotes still
+  // works, just without the "made offline" mark and the document type.
+  if (error?.code === "42703") ({ data, error } = await run(`${LIST_COLUMNS},made_offline_at`));
   if (error?.code === "42703") ({ data, error } = await run(LIST_COLUMNS));
   if (error) throw new Error(error.message);
 
@@ -211,6 +215,7 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
     created_at: string;
     updated_at: string;
     made_offline_at?: string | null;
+    document_type?: string | null;
   };
   return ((data ?? []) as unknown as ListRow[]).map((r) => ({
     id: r.id,
@@ -224,6 +229,7 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     madeOffline: Boolean(r.made_offline_at),
+    documentType: parseDocumentType(r.document_type),
   }));
 }
 
@@ -332,6 +338,8 @@ export async function loadQuote(id: string): Promise<LoadedQuote> {
     notes: q.notes ?? "",
     totals,
     letterhead: (q.letterhead as CompanyInfo | null) ?? null,
+    // null = issued before the choice existed: prints as it was issued.
+    docType: parseDocumentType(q.document_type),
   };
 
   return {

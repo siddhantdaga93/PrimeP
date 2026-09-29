@@ -7,6 +7,7 @@
 import type { Totals } from "./pricing";
 import { COMPANIES, type CompanyInfo } from "./companies";
 import { printedQuoteNumber } from "./revision";
+import { parseDocumentType, type DocumentType } from "./documentType";
 import {
   resolvedFreight,
   resolvedPayment,
@@ -24,6 +25,8 @@ export type QuoteDocument = {
   signatoryName: string;
   quoteNumber: string;
   notes: string;
+  /** null = issued before the choice existed: prints its original wording. */
+  docType: DocumentType | null;
 };
 
 export function quoteDocument(q: PersistedQuote): QuoteDocument {
@@ -48,6 +51,7 @@ export function quoteDocument(q: PersistedQuote): QuoteDocument {
     signatoryName: resolvedSignatory(q.signatory),
     quoteNumber: q.quoteNumber ?? "",
     notes: q.notes ?? "",
+    docType: parseDocumentType(q.docType),
   };
 }
 

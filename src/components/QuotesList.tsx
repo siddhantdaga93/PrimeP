@@ -19,6 +19,7 @@ import { quoteDocument, downloadFileName, type QuoteDocument } from "../lib/quot
 import QuotePrintBatch from "./QuotePrintBatch";
 import ConfirmModal from "./ConfirmModal";
 import Pager from "./Pager";
+import { DOCUMENT_TYPES, DOCUMENT_WORDING } from "../lib/documentType";
 import { PAGE_SIZE, clampPage, pageCount, pageSlice, pageRangeLabel } from "../lib/paginate";
 import {
   applyQuoteFilters,
@@ -327,6 +328,14 @@ export default function QuotesList({
           />
 
           <MultiSelectFilter
+            label="Type"
+            ariaLabel="Filter by document type"
+            values={filters.type}
+            onChange={(v) => setFilter("type", v)}
+            options={DOCUMENT_TYPES.map((t) => ({ value: t, label: DOCUMENT_WORDING[t].short }))}
+          />
+
+          <MultiSelectFilter
             label="Status"
             ariaLabel="Filter by status"
             values={filters.status}
@@ -420,6 +429,7 @@ export default function QuotesList({
                 <th>Quote no.</th>
                 <th>Date</th>
                 <th>Customer</th>
+                <th>Type</th>
                 <th>Company</th>
                 <th className="num" style={{ width: 110 }}>
                   Total (₹)
@@ -453,6 +463,7 @@ export default function QuotesList({
                     {row.customerName || <span className="muted">—</span>}
                     {row.customerCity && <div className="parse-reason">{row.customerCity}</div>}
                   </td>
+                  <td className="nowrap">{DOCUMENT_WORDING[row.documentType ?? "quotation"].short}</td>
                   <td>{companyLabel(row.company)}</td>
                   <td className="num">{money(row.grandTotal)}</td>
                   <td>{row.createdBy || <span className="muted">—</span>}</td>

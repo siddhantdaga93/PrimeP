@@ -2,7 +2,7 @@
 // click-outside/Escape-to-close mechanics as AccountMenu, generalised so a
 // header full of one-off buttons can group related ones under a single
 // affordance instead of every entry point getting its own permanent button.
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 type Item = {
   label: string;
@@ -10,7 +10,7 @@ type Item = {
 };
 
 type Props = {
-  label: string;
+  label: ReactNode;
   items: Item[];
 };
 

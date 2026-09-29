@@ -7,6 +7,7 @@ import { money, rupees } from "../lib/format";
 import type { CompanyInfo } from "../lib/companies";
 import { UNIT_OPTION_LABEL, UNIT_ORDER } from "../lib/units";
 import { printedQuoteNumber } from "../lib/revision";
+import { DOCUMENT_WORDING, LEGACY_NUMBER_LABEL, type DocumentType } from "../lib/documentType";
 import NumberField from "./NumberField";
 
 export type ResolvedTerms = {
@@ -32,6 +33,12 @@ type Props = {
   terms: ResolvedTerms;
   signatoryName: string;
   quoteNumber: string;
+  /**
+   * Quotation or proforma invoice. null/absent = issued before the choice
+   * existed: the letterhead's original combined title and label are kept, so
+   * an old document reprints exactly as it was sent.
+   */
+  docType?: DocumentType | null;
   /** Free-text note printed below the item table. Blank prints nothing. */
   notes?: string;
   /**
@@ -74,6 +81,7 @@ export default function QuotationPrint({
   terms,
   signatoryName,
   quoteNumber,
+  docType = null,
   notes,
   onUpdateLine,
 }: Props) {
@@ -140,7 +148,7 @@ export default function QuotationPrint({
           </tr>
           <tr>
             <td colSpan={2} className="q-title">
-              {info.titleLine}
+              {docType ? DOCUMENT_WORDING[docType].printTitle : info.titleLine}
             </td>
           </tr>
         </tbody>
@@ -172,7 +180,9 @@ export default function QuotationPrint({
                 {customer.date}
               </div>
               <div>
-                <span className="lbl">Q N -- P I : </span>
+                <span className="lbl">
+                  {docType ? DOCUMENT_WORDING[docType].numberLabel : LEGACY_NUMBER_LABEL}{" "}
+                </span>
                 {/* "REVISED 3" in the archive; the customer just sees REVISED. */}
                 {printedQuoteNumber(quoteNumber)}
               </div>

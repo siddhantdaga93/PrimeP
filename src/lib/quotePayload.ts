@@ -5,6 +5,7 @@
 // websocket runtime into the test process for no benefit.
 import type { PersistedQuote } from "../state/quoteReducer";
 import { COMPANIES } from "./companies";
+import { DEFAULT_DOCUMENT_TYPE } from "./documentType";
 
 export type SaveQuoteResult = { id: string; updatedAt: string };
 
@@ -78,6 +79,9 @@ export function toQuotePayload(
     grand_total: totals.grandTotal,
     // The letterhead it's issued on is kept with it (see QuoteState.letterhead).
     letterhead: quote.letterhead ?? COMPANIES[quote.company],
+    // Quotation or proforma invoice. An older draft with no choice files as a
+    // quotation — what the editor was showing.
+    document_type: quote.docType ?? DEFAULT_DOCUMENT_TYPE,
     created_by: createdBy,
     sections: quote.sections.map((s) => ({
       section_key: s.id,

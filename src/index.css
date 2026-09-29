@@ -3041,20 +3041,104 @@ button.block {
   .app-header .sub {
     display: none;
   }
+  /* Row one: logo, the 1-2-3 steps and the account chip, with the steps taking
+     whatever room is left between them and shrinking with the screen. Row two:
+     the buttons, spread evenly across the width with the main action at the
+     right-hand end. */
   .app-header .account-wrap {
-    order: 1;
+    order: 2;
     margin-left: auto;
   }
   .app-header-lead {
-    order: 2;
-    flex: 1 1 100%;
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
   }
   .app-header-lead:empty {
     display: none;
   }
+  .app-header-lead .steps {
+    padding: 4px 9px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .app-header .steps li + li::before {
+    width: 6px;
+    margin-right: 0;
+  }
+  .app-header .steps .step-num {
+    width: 19px;
+    height: 19px;
+  }
   .app-header-actions {
     order: 3;
     flex: 1 1 100%;
+    /* Allowed to be narrower than its buttons' natural width — that is what
+       lets them share the row instead of pushing the page sideways. */
+    min-width: 0;
+    /* One row where they fit; on a very narrow screen the last one drops to a
+       row of its own rather than any label being squeezed. */
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .app-header-actions > * {
+    flex: 1 1 auto;
+    min-width: max-content;
+  }
+  /* The little icons are what let four buttons share a phone-width row. */
+  .app-header-actions .btn-ico {
+    display: none;
+  }
+  @media (max-width: 360px) {
+    .app-header .steps li + li::before {
+      display: none;
+    }
+    .app-header-lead .steps {
+      gap: 4px;
+      padding: 4px 7px;
+    }
+  }
+  /* On the narrowest phones "New quote" / "Review quote" give up the word
+     "quote" — the row of four still fits, and the icons and arrow say the rest. */
+  @media (max-width: 380px) {
+    .app-header-actions .btn-long {
+      display: none;
+    }
+  }
+  .app-header-actions .hdr-menu-wrap {
+    display: flex;
+  }
+  .app-header-actions .hdr-menu-wrap > button {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .app-header-actions > button,
+  .app-header-actions .hdr-menu-wrap > button {
+    justify-content: center;
+    text-align: center;
+    padding-left: 5px;
+    padding-right: 5px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  /* The main action reads as the end of the row. */
+  .app-header-actions > button.primary {
+    flex: 1.25 1 auto;
+  }
+
+  .doc-type-strip {
+    display: flex;
+    padding: 10px 10px 0;
+  }
+  .doc-type-strip .filter-select-wrap {
+    width: 100%;
+  }
+  .doc-type-strip .doc-type-trigger {
+    width: 100%;
+    justify-content: space-between;
+    background: var(--panel);
+    border-color: var(--border-strong);
+    color: var(--ink);
   }
 
   .page-stage {
@@ -3502,9 +3586,6 @@ td.q-note-cell {
   font-size: 11px;
   color: var(--warn);
 }
-.field-note.muted-note {
-  color: var(--muted);
-}
 
 .modal.outbox-modal {
   max-width: 640px;
@@ -3576,5 +3657,62 @@ td.q-note-cell {
   }
   .outbox-actions {
     justify-content: flex-start;
+  }
+}
+
+/* ---------------- Document type (Quotation / Proforma Invoice) ---------------- */
+
+/* The header's title made a choice: reads as the title it always was — same
+   size, weight and colour, same rule to its left — with a small arrow, and a
+   quiet outline on hover so it's clear it opens. */
+.app-header .sub.sub-select {
+  padding-left: 10px;
+}
+.doc-type-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.doc-type-trigger .filter-select-value {
+  flex: none;
+  text-align: left;
+}
+.doc-type-trigger::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.doc-type-trigger:hover,
+.doc-type-trigger[aria-expanded="true"] {
+  border-color: var(--border-strong);
+  background: #fff;
+  color: var(--ink);
+}
+.doc-type-trigger:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+.app-header .filter-select-menu {
+  min-width: 100%;
+  white-space: nowrap;
+}
+/* Desktop shows it in the header; the strip is the phone's copy. */
+@media (min-width: 621px) {
+  .doc-type-strip {
+    display: none;
   }
 }

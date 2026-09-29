@@ -20,6 +20,8 @@ export type FilterableQuote = {
   createdBy: string;
   createdAt: string;
   grandTotal: number;
+  /** null/absent = issued before the choice existed, which counts as a quotation. */
+  documentType?: string | null;
 };
 
 export type DatePeriod = "all" | "7d" | "30d" | "90d" | "fy";
@@ -35,6 +37,8 @@ export type QuoteFilters = {
   company: string[];
   customer: string[];
   status: string[];
+  /** "quotation" and/or "proforma"; a quote with no type counts as a quotation. */
+  type: string[];
   period: DatePeriod;
   sort: SortKey;
 };
@@ -44,6 +48,7 @@ export const NO_FILTERS: QuoteFilters = {
   company: [],
   customer: [],
   status: [],
+  type: [],
   period: "all",
   sort: "newest",
 };
@@ -100,6 +105,7 @@ export function activeFilterCount(f: QuoteFilters): number {
   if (f.company.length) n += 1;
   if (f.customer.length) n += 1;
   if (f.status.length) n += 1;
+  if (f.type.length) n += 1;
   if (f.period !== "all") n += 1;
   return n; // sort deliberately excluded: ordering hides nothing
 }
@@ -154,6 +160,7 @@ export function applyQuoteFilters<T extends FilterableQuote>(
     if (f.company.length && !f.company.includes(r.company)) return false;
     if (f.customer.length && !f.customer.includes(customerKey(r.customerName))) return false;
     if (f.status.length && !f.status.includes(r.status)) return false;
+    if (f.type.length && !f.type.includes(r.documentType ?? "quotation")) return false;
     if (cutoff) {
       const at = Date.parse(r.createdAt);
       // An unparseable date is kept rather than dropped: a row that can't be

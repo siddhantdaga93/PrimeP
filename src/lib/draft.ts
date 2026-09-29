@@ -159,7 +159,10 @@ export function draftHasContent(
 }
 
 function withoutDate(q: PersistedQuote): PersistedQuote {
-  return { ...q, customer: { ...q.customer, date: "" } };
+  // The document type is a setting that carries from one quote to the next
+  // (like the company), not something typed — picking Proforma alone isn't work
+  // worth a "start a new quote?" warning or a restore.
+  return { ...q, docType: "quotation", customer: { ...q.customer, date: "" } };
 }
 
 /** JSON with object keys sorted, so key order alone can't fake a difference. */

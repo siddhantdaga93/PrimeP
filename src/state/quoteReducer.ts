@@ -13,6 +13,7 @@ import { printedUnit } from "../lib/units";
 import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
 import { applyCompanyTerms, type CompanyInfo, type CompanyKey } from "../lib/companies";
 import { getCategoryConfig } from "../data/categoryConfig";
+import { DEFAULT_DOCUMENT_TYPE, parseDocumentType, type DocumentType } from "../lib/documentType";
 import { discountGroupKey } from "../lib/discountGroups";
 
 export type Customer = {
@@ -90,6 +91,13 @@ export type QuoteState = {
    * what gets stored when the quote is generated.
    */
   letterhead: CompanyInfo | null;
+  /**
+   * Quotation or proforma invoice. null = issued before the choice existed:
+   * it keeps printing as it was issued (see documentType.ts) for as long as it
+   * is only being looked at. Starting to edit, revise or copy one makes it a
+   * quotation explicitly (App.tsx), and a save files any leftover null as one.
+   */
+  docType: DocumentType | null;
   config: Config;
 };
 
@@ -295,6 +303,7 @@ export function makeInitialState(config: Config = EMPTY_CONFIG): QuoteState {
     notes: "",
     totals: computeTotals([], 0),
     letterhead: null,
+    docType: DEFAULT_DOCUMENT_TYPE,
     config,
   };
 }
@@ -336,6 +345,7 @@ export type Action =
   | { type: "RESTORE"; payload: PersistedQuote }
   /** null = use the company's current letterhead (Revise, Duplicate). */
   | { type: "SET_LETTERHEAD"; letterhead: CompanyInfo | null }
+  | { type: "SET_DOC_TYPE"; docType: DocumentType }
   /**
    * Re-word every line's unit by today's rule ("1 NO"). For Revise and
    * Duplicate — new documents; prices stay exactly as they were.
@@ -497,6 +507,8 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
           action.payload.totals ??
           computeTotals(lines, action.payload.additionalDiscountPct ?? 0, legacy),
         letterhead: action.payload.letterhead ?? null,
+        // A draft or saved quote from before the choice existed has none.
+        docType: parseDocumentType(action.payload.docType),
         discountByCategory: action.payload.discountByCategory ?? {},
         markupByCategory: action.payload.markupByCategory ?? {},
         terms: {
@@ -512,6 +524,9 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
 
     case "SET_LETTERHEAD":
       return { ...state, letterhead: action.letterhead };
+
+    case "SET_DOC_TYPE":
+      return { ...state, docType: action.docType };
 
     case "RELABEL_UNITS":
       return {

@@ -82,6 +82,7 @@ import AccountMenu from "./components/AccountMenu";
 import RepPicker from "./components/RepPicker";
 import CustomersList from "./components/CustomersList";
 import EditorColumns from "./components/EditorColumns";
+import DocTypeSelect from "./components/DocTypeSelect";
 import { useCustomerDirectory } from "./lib/useCustomerDirectory";
 import { customerFields } from "./lib/customerRecord";
 import StepIndicator from "./components/StepIndicator";
@@ -860,6 +861,7 @@ export default function App() {
     // letterhead: it's a correction of the same document.
     dispatch({ type: "SET_LETTERHEAD", letterhead: null });
     dispatch({ type: "RELABEL_UNITS" });
+    if (state.docType === null) dispatch({ type: "SET_DOC_TYPE", docType: "quotation" });
 
     // Forget which record this came from, so Generate inserts a fresh one and
     // the quote it was revised from stays exactly as it was issued.
@@ -879,6 +881,10 @@ export default function App() {
    * (Revise).
    */
   function startEditing() {
+    // An old quote has no type; once it's being edited it is a quotation, which
+    // also makes it differ from the version on file, so it has to be
+    // generated again rather than slipping through to Done unsaved.
+    if (state.docType === null) dispatch({ type: "SET_DOC_TYPE", docType: "quotation" });
     setOpenedFromArchive(false);
     setEditIntent({ kind: "edit", quoteNumber: state.quoteNumber });
     setMode("edit");
@@ -903,6 +909,7 @@ export default function App() {
       },
     });
     dispatch({ type: "RELABEL_UNITS" });
+    if (quote.docType == null) dispatch({ type: "SET_DOC_TYPE", docType: "quotation" });
     freshIdentity();
     setConflict(null);
     setSaveState("idle");
@@ -969,10 +976,14 @@ export default function App() {
    */
   function startNewQuote() {
     const company = state.company;
+    const docType = state.docType ?? "quotation";
     const forCustomer = newQuoteCustomer.current;
     newQuoteCustomer.current = null;
     resetQuote();
     if (company !== "PPF") dispatch({ type: "SET_COMPANY", company });
+    // Like the company: a rep making several proforma invoices in a row
+    // shouldn't have to pick it again each time.
+    if (docType !== "quotation") dispatch({ type: "SET_DOC_TYPE", docType });
     if (forCustomer) autofillCustomer(forCustomer);
     refreshNextNumber(company);
     setConflict(null);
@@ -1302,7 +1313,7 @@ export default function App() {
   function NewQuoteButton() {
     return (
       <button className="ghost btn-sm" onClick={() => requestNewQuote()}>
-        + New quote
+        + New<span className="btn-long"> quote</span>
       </button>
     );
   }
@@ -1469,7 +1480,7 @@ export default function App() {
             ← Back to editor
           </button>
           <button className="ghost btn-sm" onClick={() => setMode("quotes")}>
-            📁 Past quotes
+            <span className="btn-ico" aria-hidden="true">📁</span> Past quotes
           </button>
           <NewQuoteButton />
         </AppHeader>
@@ -1677,6 +1688,9 @@ export default function App() {
             terms={resolvedTerms}
             signatoryName={signatoryName}
             quoteNumber={shownNumber}
+            // An old quote opened from Past quotes prints as it was issued;
+            // anything being made or edited is one or the other.
+            docType={screen === "saved" ? state.docType : (state.docType ?? "quotation")}
             notes={state.notes}
             // Last-minute fixes to a line (description, qty, a custom line's
             // unit) on Review only — never on a quote already generated or
@@ -1735,7 +1749,11 @@ export default function App() {
   return (
     <div>
       {modals}
-      <AppHeader account={accountProps} lead={<StepIndicator current="edit" />}>
+      <AppHeader
+        account={accountProps}
+        lead={<StepIndicator current="edit" />}
+        title={<DocTypeSelect value={state.docType ?? "quotation"} onChange={(docType) => dispatch({ type: "SET_DOC_TYPE", docType })} />}
+      >
         {saveState === "error" && <span className="save-chip failed">Not saved</span>}
         {saveState === "conflict" && (
           <span className="save-chip failed">Not saved — changed elsewhere</span>
@@ -1751,11 +1769,15 @@ export default function App() {
         )}
         {supabaseConfigured && (
           <button className="ghost btn-sm" onClick={() => setMode("quotes")}>
-            📁 Past quotes
+            <span className="btn-ico" aria-hidden="true">📁</span> Past quotes
           </button>
         )}
         <HeaderMenu
-          label="✨ Import"
+          label={
+            <>
+              <span className="btn-ico" aria-hidden="true">✨</span> Import
+            </>
+          }
           items={[
             { label: "✨ From enquiry", onSelect: () => setMode("enquiry") },
             { label: "📥 Trading data", onSelect: () => setMode("trading") },
@@ -1763,7 +1785,7 @@ export default function App() {
         />
         <NewQuoteButton />
         <button className="primary btn-sm" onClick={goToReview}>
-          Review quote →
+          Review<span className="btn-long"> quote</span> →
         </button>
       </AppHeader>
 
@@ -1824,6 +1846,15 @@ export default function App() {
       )}
 
       {!offline && <DataBanner load={load} onRetry={refreshCatalogue} />}
+
+      {/* The header has no room for the title on a phone, so the choice sits
+          here instead — same control, same setting. */}
+      <div className="doc-type-strip no-print">
+        <DocTypeSelect
+          value={state.docType ?? "quotation"}
+          onChange={(docType) => dispatch({ type: "SET_DOC_TYPE", docType })}
+        />
+      </div>
 
       <EditorColumns
         summary={rupees(totals.grandTotal)}
