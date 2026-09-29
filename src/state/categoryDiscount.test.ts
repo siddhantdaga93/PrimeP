@@ -3,6 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { makeInitialState, persistedQuote, quoteReducer, type QuoteState } from "./quoteReducer";
 import { loadSeed } from "../data/sheet";
+import { toPaisa } from "../lib/pricing";
 
 const { config, prices } = loadSeed();
 const ppr = prices.filter((p) => p.category === "PPR").slice(0, 5);
@@ -20,7 +21,9 @@ describe("discount by category", () => {
     const s = quoteReducer(quoteWithFivePpr(), { type: "SET_CATEGORY_DISCOUNT", group: "PPR", pct: 25 });
     expect(pprLines(s).map((l) => l.discountPct)).toEqual([25, 25, 25, 25, 25]);
     pprLines(s).forEach((l, i) => {
-      expect(l.discPrice).toBe(Math.round(ppr[i].listPricePerUnit * 0.75));
+      // Kept to the paisa now, not rounded to a whole rupee (owner
+      // instruction, 29 Sep 2026 — see pricing.ts's Rounding type).
+      expect(l.discPrice).toBe(toPaisa(ppr[i].listPricePerUnit * 0.75));
       expect(l.amount).toBe(l.discPrice * 10);
     });
     expect(s.lines.find((l) => l.category === "HDPE")!.discountPct).toBe(0);

@@ -42,12 +42,22 @@ function roundClean(n: number): number {
 }
 
 /**
- * - "nearest": ordinary rounding — Disc. Price to the nearest rupee (27 less
- *   10% = 24.30 -> 24), GST to the nearest paisa, the grand total to the
- *   nearest rupee with ROUND OFF shown as + or −. Everything new uses this.
- * - "up": every rounding up — the rule from 17 to 23 Sep 2026. Used only to
- *   fill in figures a browser still on that build saved without storing them
- *   (see quotesRepo.ts); never for anything a rep is working on.
+ * - "nearest": ordinary rounding, to the paisa, at every step except the very
+ *   last — Disc. Price (27 less 10% = 24.30, kept as 24.30, not rounded to
+ *   24), Sub Total, After Discount and GST all carry their real paisa value
+ *   with nothing forced to a whole rupee along the way. Only the Grand Total
+ *   is rounded — to the nearest rupee, with ROUND OFF shown as + or − for
+ *   the difference. There is exactly one round off on a quote, and this is
+ *   it (owner instruction, 29 Sep 2026 — replaces the earlier per-line
+ *   whole-rupee rule; see git history on this file for that formula and the
+ *   real quotes it was verified against, if an old quote's figures need
+ *   reconstructing). Everything new uses this.
+ * - "up": every rounding up, to a whole rupee at every step including each
+ *   line — the rule from 17 to 23 Sep 2026, kept exactly as that build
+ *   computed it. Used only to fill in figures a browser still on that build
+ *   saved without storing them (see quotesRepo.ts) — replaying that build's
+ *   own arithmetic for those specific old quotes, not today's rule; never
+ *   for anything a rep is working on now.
  */
 export type Rounding = "nearest" | "up";
 
@@ -103,8 +113,11 @@ export function lengthFactor(
 }
 
 /**
- * Net Basic price PER UNIT — the Disc. Price — to a whole rupee.
- * netBasic = round( listPrice * lengthFactor * (1 - discount/100) * (1 + markup/100) )
+ * Net Basic price PER UNIT — the Disc. Price — to the paisa, not a whole
+ * rupee: there is only one round off on a quote (the Grand Total, see
+ * computeTotals), so this keeps its real paisa value rather than snapping
+ * early.
+ * netBasic = paisa( listPrice * lengthFactor * (1 - discount/100) * (1 + markup/100) )
  * Neither percentage is printed — only the resulting price is.
  *
  * Discount and markup are meant
@@ -127,7 +140,10 @@ export function netBasic(
     lengthFactor(unit, basis, category) *
     (1 - discountPct / 100) *
     (1 + markupPct / 100);
-  return toRupee(raw, rounding);
+  // "up" replays a retired build that rounded every line to a whole rupee —
+  // that specific old arithmetic must stay put (see the Rounding type doc).
+  // "nearest" — everything new — only goes to the paisa here.
+  return rounding === "up" ? toRupee(raw, rounding) : toPaisa(raw, rounding);
 }
 
 /**

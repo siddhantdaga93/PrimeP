@@ -69,16 +69,16 @@ describe("new work: figures worked out when a line is set", () => {
     expect(s.totals.subTotal).toBe(s.lines[0].amount);
   });
 
-  it("uses ordinary rounding: 27 less 10% is 24", () => {
+  it("uses ordinary rounding: 27 less 10% is 24.30, kept to the paisa", () => {
     let s = quoteReducer(makeInitialState(config), {
       type: "ADD_CUSTOM_LINE",
       patch: { listPrice: 27, qty: 1, unit: "NOS" },
     });
     s = quoteReducer(s, { type: "UPDATE_LINE", id: s.lines[0].id, patch: { discountPct: 10 } });
-    expect(s.lines[0].discPrice).toBe(24);
-    // 24 + 18% = 28.32 -> 28, round off −0.32
-    expect(s.totals.grandTotal).toBe(28);
-    expect(s.totals.roundOff).toBe(-0.32);
+    expect(s.lines[0].discPrice).toBe(24.3);
+    // 24.30 + 18% = 28.68 -> 29, round off +0.32
+    expect(s.totals.grandTotal).toBe(29);
+    expect(s.totals.roundOff).toBe(0.32);
   });
 
   it("a trading line is priced with its markup", () => {
@@ -133,7 +133,7 @@ describe("a saved quote: nothing is worked out again", () => {
     const other: LineItem = { ...issuedLine, id: "c2", description: "OTHER" };
     let s = open({ ...issued(), lines: [issuedLine, other] });
     s = quoteReducer(s, { type: "UPDATE_LINE", id: "c1", patch: { discountPct: 10.5 } });
-    expect(s.lines[0].discPrice).toBe(24); // 27 x 0.895 = 24.165 -> 24
+    expect(s.lines[0].discPrice).toBe(24.17); // 27 x 0.895 = 24.165 -> 24.17 (paisa tie rounds up)
     expect(s.lines[1].discPrice).toBe(25); // untouched, as issued
     expect(s.lines[1].amount).toBe(50);
   });

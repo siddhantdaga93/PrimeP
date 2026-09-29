@@ -345,31 +345,33 @@ describe("\"nearest\" mode (every quote from now on): ordinary rounding", () => 
   const piece = (listPrice: number, extra: Partial<LineInputs> = {}) =>
     line({ listPrice, unit: "NOS", priceUnitBasis: "PER_PIECE", qty: 1, ...extra });
 
-  it("Disc. Price: 27 less 10% = 24.30 prints 24, not 25", () => {
-    expect(netBasic(27, "NOS", 10, "PER_PIECE", undefined, 0, "nearest")).toBe(24);
+  it("Disc. Price: 27 less 10% = 24.30, kept to the paisa — not rounded to a whole rupee", () => {
+    // Only the Grand Total rounds to a whole rupee now (owner instruction, 29
+    // Sep 2026) — every earlier figure, including this one, keeps its real
+    // paisa value. "up" is unchanged: it replays a retired build that did
+    // round every line, and must keep matching that build's own arithmetic.
+    expect(netBasic(27, "NOS", 10, "PER_PIECE", undefined, 0, "nearest")).toBe(24.3);
     expect(netBasic(27, "NOS", 10, "PER_PIECE", undefined, 0, "up")).toBe(25);
   });
 
-  it("Disc. Price: .5 and above goes up, below .5 goes down", () => {
-    // 345 * 6 * 0.55 = 1138.5 -> 1139
-    expect(netBasic(345, "LENGTH", 45, "PER_LENGTH_6M", undefined, 0, "nearest")).toBe(1139);
-    // 10001 * 0.01 = 100.01 -> 100
-    expect(netBasic(10001, "MTR", 99, "PER_METER", undefined, 0, "nearest")).toBe(100);
-    // 24.49 -> 24, 24.51 -> 25
-    expect(netBasic(24.49, "NOS", 0, "PER_PIECE", undefined, 0, "nearest")).toBe(24);
-    expect(netBasic(24.51, "NOS", 0, "PER_PIECE", undefined, 0, "nearest")).toBe(25);
+  it("paisa-level ties round up, otherwise plain rounding", () => {
+    // 100 * (1 - 0.33335) = 66.665 -> the paisa boundary, rounds up
+    expect(netBasic(100, "NOS", 33.335, "PER_PIECE", undefined, 0, "nearest")).toBe(66.67);
+    // 100 * (1 - 0.33336) = 66.664 -> below the boundary, rounds down
+    expect(netBasic(100, "NOS", 33.336, "PER_PIECE", undefined, 0, "nearest")).toBe(66.66);
   });
 
-  it("isn't fooled by float noise at exactly .5", () => {
+  it("isn't fooled by float noise", () => {
     // 1.005 * 100 is 100.49999999999999 in floating point.
     expect(toPaisa(1.005, "nearest")).toBe(1.01);
-    // 4053 * (1 - 0.1) = 3647.7000000000003 -> 3648
-    expect(netBasic(4053, "NOS", 10, "PER_PIECE", undefined, 0, "nearest")).toBe(3648);
+    // 4053 * (1 - 0.1) = 3647.7000000000003 -> kept as 3647.70, not nudged
+    // up by the float noise past it.
+    expect(netBasic(4053, "NOS", 10, "PER_PIECE", undefined, 0, "nearest")).toBe(3647.7);
   });
 
   it("markup rounds the same way", () => {
-    // 100 + 12.4% = 112.4 -> 112 (up mode would say 113)
-    expect(netBasic(100, "NOS", 0, "PER_PIECE", undefined, 12.4, "nearest")).toBe(112);
+    // 100 + 12.4% = 112.4, kept to the paisa (up mode would say 113)
+    expect(netBasic(100, "NOS", 0, "PER_PIECE", undefined, 12.4, "nearest")).toBe(112.4);
   });
 
   it("grand total rounds DOWN with a minus round-off when under 50 paise", () => {
@@ -381,13 +383,15 @@ describe("\"nearest\" mode (every quote from now on): ordinary rounding", () => 
   });
 
   it("grand total rounds UP with a plus round-off at 50 paise and over", () => {
-    // 205410 + 18% = 242383.80 -> 242384, round off +0.20
+    // Lines now keep their real paisa Disc. Price (1138.50 and 2283.60, not
+    // rounded to 1139/2284 first) — sub total 205359, +18% = 242323.62 ->
+    // 242324, round off +0.38.
     const t = computeTotals(priced([
         line({ listPrice: 345, unit: "LENGTH", discountPct: 45, qty: 50 }),
         line({ listPrice: 692, unit: "LENGTH", discountPct: 45, qty: 65 }),
       ], "nearest"), 0, "nearest");
-    expect(t.grandTotal).toBe(242384);
-    expect(t.roundOff).toBe(0.2);
+    expect(t.grandTotal).toBe(242324);
+    expect(t.roundOff).toBe(0.38);
   });
 
   it("exactly 50 paise goes up", () => {
@@ -407,8 +411,8 @@ describe("\"nearest\" mode (every quote from now on): ordinary rounding", () => 
   it("GST rounds to the nearest paisa", () => {
     // 1000.05 * 9% = 90.0045 -> 90.00 (up mode would say 90.01)
     const t = computeTotals(priced([piece(1000.05, { qty: 1 })], "nearest"), 0, "nearest");
-    // Disc. Price is a whole rupee first: 1000.05 -> 1000
-    expect(t.subTotal).toBe(1000);
+    // Disc. Price keeps its real paisa value now: 1000.05, not rounded to 1000
+    expect(t.subTotal).toBe(1000.05);
     const odd = computeTotals(priced([piece(1)], "nearest"), 0.005, "nearest"); // afterDiscount 0.99995 -> 1.00
     expect(odd.afterDiscount).toBe(1);
     // Direct check of the paisa rule
@@ -455,7 +459,15 @@ describe("amount = qty x the price shown, in both modes", () => {
             priceUnitBasis: "PER_PIECE",
           });
           const shown = netBasic(listPrice, "NOS", discountPct, "PER_PIECE", undefined, markupPct, mode);
-          expect(Number.isInteger(shown)).toBe(true);
+          // "up" still rounds every line to a whole rupee; "nearest" only
+          // goes to the paisa, so it need not be an integer any more — just
+          // no more than 2 decimal places (Number(...toPrecision) sidesteps
+          // float noise from re-multiplying shown * 100 here in the test).
+          if (mode === "up") expect(Number.isInteger(shown)).toBe(true);
+          else
+            expect(Number((shown * 100).toPrecision(12))).toBe(
+              Math.round(Number((shown * 100).toPrecision(12)))
+            );
           expect(lineFigures(row, mode).amount).toBe(shown * 11);
         }
       }
