@@ -32,7 +32,7 @@ import { callWithTimeout } from "./lib/retry";
 import { isValidRep, signatoryAfterRepSwitch, signatoryForRestoredDraft } from "./lib/repName";
 import { isRevision, printedQuoteNumber, reviseQuote, revisionBase } from "./lib/revision";
 import { quoteSnapshot } from "./lib/quoteSnapshot";
-import { todayDDMMYYYY } from "./lib/format";
+import { rupees, todayDDMMYYYY } from "./lib/format";
 import { cleanGst, cleanMobile, cleanPincode, dateProblem, gstProblem, mobileProblem, pincodeProblem } from "./lib/fieldFormat";
 import { lookupPincode, isValidPincode } from "./lib/pincode";
 import { NO_LINE_FILTERS, type LineFilters } from "./lib/lineFilters";
@@ -81,6 +81,7 @@ import AppHeader from "./components/AppHeader";
 import AccountMenu from "./components/AccountMenu";
 import RepPicker from "./components/RepPicker";
 import CustomersList from "./components/CustomersList";
+import EditorColumns from "./components/EditorColumns";
 import { useCustomerDirectory } from "./lib/useCustomerDirectory";
 import { customerFields } from "./lib/customerRecord";
 import StepIndicator from "./components/StepIndicator";
@@ -1824,7 +1825,9 @@ export default function App() {
 
       {!offline && <DataBanner load={load} onRetry={refreshCatalogue} />}
 
-      <div className="layout">
+      <EditorColumns
+        summary={rupees(totals.grandTotal)}
+        main={
         <div className="col-main">
           <div className="top-row">
             <CustomerBlock
@@ -1886,7 +1889,8 @@ export default function App() {
             onFiltersChange={setLineFilters}
           />
         </div>
-
+        }
+        side={
         <div className="col-side">
           <Totals
             totals={totals}
@@ -1902,7 +1906,8 @@ export default function App() {
             onNotesChange={(value) => dispatch({ type: "SET_NOTES", value })}
           />
         </div>
-      </div>
+        }
+      />
 
       {pendingLine && (
         <ConfirmModal
