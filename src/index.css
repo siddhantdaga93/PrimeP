@@ -1213,34 +1213,8 @@ button.block {
   white-space: nowrap;
   pointer-events: none;
 }
-.filter-chip select {
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  appearance: none;
-  border: none;
-  background: transparent;
-  padding: 0;
-  margin: 0;
-  width: auto;
-  max-width: 160px;
-  height: 100%;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink);
-  cursor: pointer;
-  /* No focus ring of its own — .filter-chip:focus-within draws it on the
-     whole pill instead, so focus reads as "this filter" not "this box". */
-  outline: none;
-  /* Label left, value right, against the arrow: a native select sizes itself
-     to its longest option, so a short value like "All" otherwise sits at the
-     far left of a wide chip with a gap before the arrow. text-align-last is
-     what actually right-aligns a select's displayed value in Chromium. */
-  flex: 1;
-  text-align: right;
-  text-align-last: right;
-}
-/* The select's own arrow is gone (appearance: none above); this stands in for
-   it without blocking clicks on the select beneath. */
+/* The chevron below stands in for a select's own arrow (FilterSelect.tsx
+   renders no native <select> at all, so there's never a real one to hide). */
 .filter-chip::after {
   content: "";
   position: absolute;
@@ -1252,6 +1226,88 @@ button.block {
   border-bottom: 1.5px solid var(--muted);
   transform: translateY(-65%) rotate(45deg);
   pointer-events: none;
+}
+
+/* FilterSelect.tsx — a custom dropdown standing in for a native <select>
+   everywhere Past Quotes filters (see the component's own header comment for
+   why: the browser draws a native select's open option list itself, and
+   Windows draws that list nothing like the page's own styling — this one
+   renders every part of it, so there's nothing left for the OS to draw
+   differently). The trigger reuses whatever skin the caller passes
+   (.filter-chip for a toolbar filter, .status-select.status-x for the
+   per-row picker) — this class only resets the button chrome those skins
+   don't already cover. */
+.filter-select-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.filter-select-trigger {
+  font: inherit;
+  cursor: pointer;
+}
+.filter-select-value {
+  /* Label left, value right, against the arrow — same reasoning a native
+     select's text-align-last used to handle; here it's just flex. */
+  flex: 1;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filter-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  min-width: 200px;
+  max-width: 320px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  padding: 5px;
+}
+.filter-select-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.filter-select-list {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.filter-select-list button {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.filter-select-list button:hover {
+  background: #f2f5f8;
+}
+.filter-select-list button.is-selected {
+  background: #eaf1fb;
+  color: var(--accent-blue);
+  font-weight: 700;
+}
+.filter-select-empty {
+  padding: 10px 9px;
+  font-size: 12.5px;
+  color: var(--muted);
 }
 
 .clear-chip {
@@ -1340,11 +1396,29 @@ button.block {
   opacity: 1;
 }
 .status-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   width: auto;
-  padding: 3px 6px;
+  padding: 3px 18px 3px 8px;
   font-size: 12px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
+}
+/* Stands in for a native select's own arrow — FilterSelect.tsx renders no
+   real <select> here (see its header comment), so there's never one to hide. */
+.status-select::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: 0.6;
+  transform: translateY(-65%) rotate(45deg);
+  pointer-events: none;
 }
 .status-select.status-won {
   background: #e4f3ea;

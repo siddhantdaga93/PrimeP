@@ -12,6 +12,7 @@ import {
   type QuoteSummary,
 } from "../lib/quotesRepo";
 import { COMPANY_OPTIONS } from "../lib/companies";
+import FilterSelect from "./FilterSelect";
 import { money } from "../lib/format";
 import { quoteDocument, downloadFileName, type QuoteDocument } from "../lib/quoteDocument";
 import QuotePrintBatch from "./QuotePrintBatch";
@@ -358,78 +359,58 @@ export default function QuotesList({
         </div>
 
         <div className="toolbar-row toolbar-row-chips">
-          <label className="filter-chip">
-            <span className="filter-chip-label">Company</span>
-            <select
-              value={filters.company}
-              onChange={(e) => setFilter("company", e.target.value)}
-            >
-              <option value="">All</option>
-              {COMPANY_OPTIONS.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterSelect
+            label="Company"
+            ariaLabel="Filter by company"
+            value={filters.company}
+            onChange={(v) => setFilter("company", v)}
+            options={[{ value: "", label: "All" }, ...COMPANY_OPTIONS.map((c) => ({ value: c.key, label: c.label }))]}
+            triggerClassName="filter-chip"
+          />
 
-          <label className="filter-chip">
-            <span className="filter-chip-label">Customer</span>
-            <select
-              value={filters.customer}
-              onChange={(e) => setFilter("customer", e.target.value)}
-            >
-              <option value="">All ({customers.length})</option>
-              {customers.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterSelect
+            label="Customer"
+            ariaLabel="Filter by customer"
+            value={filters.customer}
+            onChange={(v) => setFilter("customer", v)}
+            options={[
+              { value: "", label: `All (${customers.length})` },
+              ...customers.map((name) => ({ value: name, label: name })),
+            ]}
+            triggerClassName="filter-chip"
+            searchable
+            searchPlaceholder="Search customers…"
+          />
 
-          <label className="filter-chip">
-            <span className="filter-chip-label">Status</span>
-            <select
-              value={filters.status}
-              onChange={(e) => setFilter("status", e.target.value)}
-            >
-              <option value="">All</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s[0].toUpperCase() + s.slice(1)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterSelect
+            label="Status"
+            ariaLabel="Filter by status"
+            value={filters.status}
+            onChange={(v) => setFilter("status", v)}
+            options={[
+              { value: "", label: "All" },
+              ...STATUSES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })),
+            ]}
+            triggerClassName="filter-chip"
+          />
 
-          <label className="filter-chip">
-            <span className="filter-chip-label">Date</span>
-            <select
-              value={filters.period}
-              onChange={(e) => setFilter("period", e.target.value as DatePeriod)}
-            >
-              {PERIOD_OPTIONS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterSelect
+            label="Date"
+            ariaLabel="Filter by date"
+            value={filters.period}
+            onChange={(v) => setFilter("period", v as DatePeriod)}
+            options={PERIOD_OPTIONS}
+            triggerClassName="filter-chip"
+          />
 
-          <label className="filter-chip">
-            <span className="filter-chip-label">Sort</span>
-            <select
-              value={filters.sort}
-              onChange={(e) => setFilter("sort", e.target.value as SortKey)}
-            >
-              {SORT_OPTIONS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterSelect
+            label="Sort"
+            ariaLabel="Sort quotes"
+            value={filters.sort}
+            onChange={(v) => setFilter("sort", v as SortKey)}
+            options={SORT_OPTIONS}
+            triggerClassName="filter-chip"
+          />
 
           {/* Only offered when something is actually hidden — otherwise it's a
               control that visibly does nothing. */}
@@ -529,17 +510,13 @@ export default function QuotesList({
                   <td className="num">{money(row.grandTotal)}</td>
                   <td>{row.createdBy || <span className="muted">—</span>}</td>
                   <td>
-                    <select
-                      className={`status-select status-${row.status}`}
+                    <FilterSelect
+                      ariaLabel={`Status for ${row.quoteNumber || "quote"}`}
                       value={row.status}
-                      onChange={(e) => void changeStatus(row.id, e.target.value as QuoteStatus)}
-                    >
-                      {STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s[0].toUpperCase() + s.slice(1)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => void changeStatus(row.id, v as QuoteStatus)}
+                      options={STATUSES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))}
+                      triggerClassName={`status-select status-${row.status}`}
+                    />
                   </td>
                   {/* Just Open here. Edit, Revise and Duplicate live on the opened
                       quote, where the rep can see what they're acting on. The
