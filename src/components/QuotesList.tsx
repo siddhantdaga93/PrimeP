@@ -40,6 +40,11 @@ type Props = {
   signatories: string[];
   /** Whoever is signed in on this device — the filter defaults to just their quotes. */
   currentRep: string;
+  /**
+   * Changes when quotes made offline have just been uploaded, so a list that
+   * loaded a moment earlier picks them up without anyone pressing anything.
+   */
+  reloadKey?: number;
 };
 
 // Lifecycle order, not alphabetical — this is the order the dropdown offers.
@@ -54,6 +59,7 @@ export default function QuotesList({
   openingId = null,
   signatories,
   currentRep,
+  reloadKey = 0,
 }: Props) {
   const [rows, setRows] = useState<QuoteSummary[]>([]);
   const [search, setSearch] = useState("");
@@ -105,6 +111,11 @@ export default function QuotesList({
     void refresh("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (reloadKey) void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey]);
 
   // Search hits the database (it can match beyond the loaded page); everything
   // else is local, since it only narrows what's already on screen.

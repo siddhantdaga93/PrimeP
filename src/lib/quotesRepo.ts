@@ -117,21 +117,33 @@ export async function saveQuote(input: SaveQuoteInput): Promise<SaveQuoteResult>
     deviceCode,
   } = input;
 
-  const { data, error, status: httpStatus } = await withTimeout(
+  const base = {
+    p_id: id ?? null,
+    p_quote: toQuotePayload(quote, createdBy),
+    p_created_by: createdBy,
+    p_status: status,
+    p_source_text: sourceText ?? null,
+    p_expected_updated_at: expectedUpdatedAt ?? null,
+  };
+  let { data, error, status: httpStatus } = await withTimeout(
     async () =>
       await client.rpc("save_quote_v2", {
-        p_id: id ?? null,
-        p_quote: toQuotePayload(quote, createdBy),
-        p_created_by: createdBy,
-        p_status: status,
-        p_source_text: sourceText ?? null,
-        p_expected_updated_at: expectedUpdatedAt ?? null,
+        ...base,
         p_client_ref: clientRef ?? null,
         p_made_at: madeAt ?? null,
         p_device_code: deviceCode ?? null,
       }),
     SAVE_TIMEOUT_MS
   );
+  // PGRST202 = no such function: this build reached a database that hasn't
+  // had the offline-mode migration yet. Saving must never depend on deploy
+  // order, so fall back to the original save (without the retry-safety).
+  if (error?.code === "PGRST202") {
+    ({ data, error, status: httpStatus } = await withTimeout(
+      async () => await client.rpc("save_quote", base),
+      SAVE_TIMEOUT_MS
+    ));
+  }
   if (error) {
     // 23505 = unique_violation, which on this table means quotes_number_unique:
     // somebody has already used this quote number. Reps type the number by
@@ -161,27 +173,46 @@ export async function saveQuote(input: SaveQuoteInput): Promise<SaveQuoteResult>
  */
 export const LIST_LIMIT = 1000;
 
+const LIST_COLUMNS =
+  "id,quote_number,company,status,customer_name,customer_city,grand_total,created_by,created_at,updated_at";
+
 export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
   const client = requireClient();
-  let query = client
-    .from("quotes")
-    .select(
-      "id,quote_number,company,status,customer_name,customer_city,grand_total,created_by,created_at,updated_at,made_offline_at"
-    )
-    .order("created_at", { ascending: false })
-    .limit(LIST_LIMIT);
+  const run = (columns: string) => {
+    let query = client
+      .from("quotes")
+      .select(columns)
+      .order("created_at", { ascending: false })
+      .limit(LIST_LIMIT);
+    const term = search.trim();
+    if (term) {
+      // Match either the customer or the quote number, so a rep can search by
+      // whichever they happen to remember.
+      query = query.or(`customer_name.ilike.%${term}%,quote_number.ilike.%${term}%`);
+    }
+    return query;
+  };
 
-  const term = search.trim();
-  if (term) {
-    // Match either the customer or the quote number, so a rep can search by
-    // whichever they happen to remember.
-    query = query.or(`customer_name.ilike.%${term}%,quote_number.ilike.%${term}%`);
-  }
-
-  const { data, error } = await query;
+  let { data, error } = await run(`${LIST_COLUMNS},made_offline_at`);
+  // 42703 = no such column: the offline-mode migration isn't applied yet.
+  // Past quotes still works, just without the "made offline" mark.
+  if (error?.code === "42703") ({ data, error } = await run(LIST_COLUMNS));
   if (error) throw new Error(error.message);
 
-  return (data ?? []).map((r) => ({
+  type ListRow = {
+    id: string;
+    quote_number: string;
+    company: string;
+    status: string;
+    customer_name: string;
+    customer_city: string;
+    grand_total: number | string;
+    created_by: string;
+    created_at: string;
+    updated_at: string;
+    made_offline_at?: string | null;
+  };
+  return ((data ?? []) as unknown as ListRow[]).map((r) => ({
     id: r.id,
     quoteNumber: r.quote_number,
     company: r.company as CompanyKey,

@@ -288,6 +288,11 @@ export default function App() {
     },
   });
   const offline = offlineState.offline;
+  // Bumped when quotes made offline finish uploading, so Past quotes reloads.
+  const [archiveVersion, setArchiveVersion] = useState(0);
+  useEffect(() => {
+    if (offlineState.notice.kind === "uploaded") setArchiveVersion((v) => v + 1);
+  }, [offlineState.notice]);
   const signedIn: boolean | null =
     hasSession === null ? null : hasSession || offlineState.offlineAuth;
   const [repPickerOpen, setRepPickerOpen] = useState(false);
@@ -1446,6 +1451,7 @@ export default function App() {
               openingId={opening}
               signatories={state.config.signatories}
               currentRep={rep}
+              reloadKey={archiveVersion}
             />
           )}
         </div>
@@ -1502,7 +1508,7 @@ export default function App() {
     const shownNumber =
       screen !== "review"
         ? state.quoteNumber
-        : offline && takesOfflineNumber
+        : (offline || offerOffline) && takesOfflineNumber
           ? offlineNumberPreview ?? state.quoteNumber
           : state.quoteNumber || quoteNumberPlaceholder;
     return (

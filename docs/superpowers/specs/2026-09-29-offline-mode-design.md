@@ -192,3 +192,24 @@ upload trigger, leave warning), `catalogue.ts` (cache config too), `useCustomerD
   the mark, mid-session outage → "Save on this computer", lost-reply case (#8), two tabs
   (#6, #10), edit conflict (#11), all three companies, phone width.
 - Existing suite (tsc, vitest, build) stays green.
+
+## As built (29 Sep 2026)
+
+Additions found necessary while testing:
+- **Past quotes reloads after uploads.** A list opened the moment the server
+  came back was loaded a few seconds before the uploads finished.
+- **Two reps, same automatic number, same instant (online).** The loser used to
+  get "number already used — change it" for a number nobody typed. Now it
+  quietly takes the next one (nothing has been printed at that point).
+- **Deploy order can't break saving.** If the app ever reaches a database
+  without this migration, it falls back to the original `save_quote` and a
+  Past quotes list without the "made offline" mark.
+- **Version-checked outbox removal.** Re-generating a waiting quote while it
+  uploads keeps the newer version rather than deleting it with the old one.
+- An expired session during upload stops and asks to sign in again instead of
+  flagging quotes as failed.
+
+Verified: 61 browser scenarios against a local Supabase stand-in with switchable
+outages (connection refused, hanging, 503 gateway, reply lost after commit,
+number race, password change, pre-migration database), plus SQL scenarios on a
+scratch Postgres with every migration applied, and 626 unit tests.
