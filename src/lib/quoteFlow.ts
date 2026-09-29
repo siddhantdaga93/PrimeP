@@ -15,7 +15,8 @@ export type EditIntent =
   /** A copy of another quote, filed as a brand new one. */
   | { kind: "duplicate"; from: string };
 
-export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
+/** "queued" = generated while offline: kept on this computer, waiting to upload. */
+export type SaveState = "idle" | "saving" | "saved" | "queued" | "error" | "conflict";
 
 /**
  * Does "+ New quote" need to ask before clearing the screen?

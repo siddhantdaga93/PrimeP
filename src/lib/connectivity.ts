@@ -54,6 +54,19 @@ export function isUnreachable(err: unknown): boolean {
   return typeof e.message === "string" && FETCH_FAILED.test(e.message);
 }
 
+/**
+ * The server answered, but not for this session: signed out, or its token
+ * expired and couldn't be refreshed. Signing in again fixes it; retrying
+ * doesn't.
+ */
+export function isAuthProblem(err: unknown): boolean {
+  if (err == null) return false;
+  const e = err as { status?: unknown; code?: unknown; message?: unknown };
+  if (e.status === 401) return true;
+  if (e.code === "PGRST301" || e.code === "PGRST302") return true;
+  return typeof e.message === "string" && /\bjwt\b/i.test(e.message);
+}
+
 /** Run `task`, rejecting with a TimeoutError if it hasn't settled within `ms`. */
 export async function withTimeout<T>(task: () => Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;

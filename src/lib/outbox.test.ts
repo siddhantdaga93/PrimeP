@@ -71,6 +71,16 @@ describe("outbox", () => {
     expect(readOutbox()).toHaveLength(1);
   });
 
+  it("doesn't remove a newer version put while the older one was uploading", () => {
+    putOutboxItem(item("1", "2026-09-29T10:00:00Z"));
+    const sent = readOutbox()[0];
+    putOutboxItem({ ...item("1", "2026-09-29T10:00:00Z"), createdBy: "EDITED" });
+    removeOutboxItem("1", sent.queuedAt);
+    expect(readOutbox().map((i) => i.createdBy)).toEqual(["EDITED"]);
+    removeOutboxItem("1", readOutbox()[0].queuedAt);
+    expect(readOutbox()).toEqual([]);
+  });
+
   it("records and clears a note needing attention", () => {
     putOutboxItem(item("1", "2026-09-29T10:00:00Z"));
     markOutboxAttention("1", { reason: "conflict", by: "VIKAS", at: "x" });

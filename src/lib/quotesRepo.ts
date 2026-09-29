@@ -11,7 +11,13 @@ import type { PersistedQuote, Signatory, Terms } from "../state/quoteReducer";
 import type { CompanyInfo, CompanyKey } from "./companies";
 import { computeTotals, lineFigures, type Totals } from "./pricing";
 import { supabase } from "./supabase";
-import { toQuotePayload, parseSaveResult, type SaveQuoteResult } from "./quotePayload";
+import {
+  toQuotePayload,
+  parseSaveResult,
+  QuoteNumberTakenError,
+  type SaveQuoteResult,
+} from "./quotePayload";
+import { ServerError, withTimeout } from "./connectivity";
 
 // Mirrors the quotes_status_check constraint — keep the two in step.
 export type QuoteStatus = "draft" | "sent" | "bidding" | "won" | "lost";
@@ -28,6 +34,8 @@ export type QuoteSummary = {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  /** Generated while Supabase couldn't be reached, uploaded later. */
+  madeOffline: boolean;
 };
 
 export type SaveQuoteInput = {
@@ -49,11 +57,33 @@ export type SaveQuoteInput = {
    * Omitted for a new quote, or to save unconditionally.
    */
   expectedUpdatedAt?: string | null;
+  /**
+   * The browser's own id for a new quote. Saving the same quote again with it
+   * — a retry after a lost reply, an upload from the offline outbox — updates
+   * the one row instead of inserting a second (see save_quote_v2).
+   */
+  clientRef?: string | null;
+  /** When an offline quote was generated; Past quotes files it at this time. */
+  madeAt?: string | null;
+  /** The device whose offline series numbered it. */
+  deviceCode?: string | null;
 };
+
+/**
+ * How long a save may take before it's treated as "no answer". Generous — a
+ * large quote over a slow connection is still well under this — because the
+ * rep is waiting on it, and a timed-out save is safe to repeat (client_ref).
+ */
+const SAVE_TIMEOUT_MS = 20_000;
+
+/** A PostgREST/RPC error as a ServerError, keeping its status and code. */
+function serverError(error: { message: string; code?: string }, status?: number): ServerError {
+  return new ServerError(error.message, status, error.code);
+}
 
 // Re-exported so callers have one place to import archive concerns from, while
 // the pure mapping stays free of the Supabase client (see quotePayload.ts).
-export { QuoteConflictError } from "./quotePayload";
+export { QuoteConflictError, QuoteNumberTakenError } from "./quotePayload";
 export type { SaveQuoteResult } from "./quotePayload";
 
 function requireClient() {
@@ -75,16 +105,33 @@ function requireClient() {
  */
 export async function saveQuote(input: SaveQuoteInput): Promise<SaveQuoteResult> {
   const client = requireClient();
-  const { quote, createdBy, status = "draft", sourceText, id, expectedUpdatedAt } = input;
+  const {
+    quote,
+    createdBy,
+    status = "draft",
+    sourceText,
+    id,
+    expectedUpdatedAt,
+    clientRef,
+    madeAt,
+    deviceCode,
+  } = input;
 
-  const { data, error } = await client.rpc("save_quote", {
-    p_id: id ?? null,
-    p_quote: toQuotePayload(quote, createdBy),
-    p_created_by: createdBy,
-    p_status: status,
-    p_source_text: sourceText ?? null,
-    p_expected_updated_at: expectedUpdatedAt ?? null,
-  });
+  const { data, error, status: httpStatus } = await withTimeout(
+    async () =>
+      await client.rpc("save_quote_v2", {
+        p_id: id ?? null,
+        p_quote: toQuotePayload(quote, createdBy),
+        p_created_by: createdBy,
+        p_status: status,
+        p_source_text: sourceText ?? null,
+        p_expected_updated_at: expectedUpdatedAt ?? null,
+        p_client_ref: clientRef ?? null,
+        p_made_at: madeAt ?? null,
+        p_device_code: deviceCode ?? null,
+      }),
+    SAVE_TIMEOUT_MS
+  );
   if (error) {
     // 23505 = unique_violation, which on this table means quotes_number_unique:
     // somebody has already used this quote number. Reps type the number by
@@ -93,14 +140,8 @@ export async function saveQuote(input: SaveQuoteInput): Promise<SaveQuoteResult>
     // violates unique constraint...") tells them nothing about what to do.
     // Nothing was written: the constraint fires on the first statement of the
     // function, so the whole transaction rolls back.
-    if (error.code === "23505") {
-      const number = quote.quoteNumber.trim();
-      throw new Error(
-        `Quote number ${number ? `"${number}" ` : ""}is already used by another quote. ` +
-          `Change the Quote No. and press Generate again.`
-      );
-    }
-    throw new Error(error.message);
+    if (error.code === "23505") throw new QuoteNumberTakenError(quote.quoteNumber);
+    throw serverError(error, httpStatus);
   }
 
   return parseSaveResult(data);
@@ -125,7 +166,7 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
   let query = client
     .from("quotes")
     .select(
-      "id,quote_number,company,status,customer_name,customer_city,grand_total,created_by,created_at,updated_at"
+      "id,quote_number,company,status,customer_name,customer_city,grand_total,created_by,created_at,updated_at,made_offline_at"
     )
     .order("created_at", { ascending: false })
     .limit(LIST_LIMIT);
@@ -151,6 +192,7 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
     createdBy: r.created_by,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    madeOffline: Boolean(r.made_offline_at),
   }));
 }
 
@@ -292,8 +334,11 @@ export async function deleteQuote(id: string): Promise<void> {
  */
 export async function nextQuoteNumber(company: CompanyKey): Promise<string> {
   const client = requireClient();
-  const { data, error } = await client.rpc("next_quote_number", { p_company: company });
-  if (error) throw new Error(error.message);
+  const { data, error, status } = await withTimeout(
+    async () => await client.rpc("next_quote_number", { p_company: company }),
+    10_000
+  );
+  if (error) throw serverError(error, status);
   return String(data);
 }
 
@@ -304,7 +349,28 @@ export async function nextQuoteNumber(company: CompanyKey): Promise<string> {
 export async function quoteNumbersStartingWith(base: string): Promise<string[]> {
   const client = requireClient();
   const pattern = base.trim().replace(/[\\%_]/g, (c) => `\\${c}`) + "%";
-  const { data, error } = await client.from("quotes").select("quote_number").ilike("quote_number", pattern);
-  if (error) throw new Error(error.message);
+  const { data, error, status } = await withTimeout(
+    async () => await client.from("quotes").select("quote_number").ilike("quote_number", pattern),
+    10_000
+  );
+  if (error) throw serverError(error, status);
   return (data ?? []).map((r) => r.quote_number as string);
+}
+
+// --- devices --------------------------------------------------------------
+
+/**
+ * Ask the database for this browser's offline series code (D1, D2, …). Done
+ * once per browser while online; codes are never reused.
+ */
+export async function registerDevice(rep: string): Promise<string> {
+  const client = requireClient();
+  const userAgent = typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 300) : "";
+  const { data, error, status } = await withTimeout(
+    async () =>
+      await client.from("devices").insert({ first_rep: rep, user_agent: userAgent }).select("code").single(),
+    10_000
+  );
+  if (error) throw serverError(error, status);
+  return String((data as { code: string }).code);
 }

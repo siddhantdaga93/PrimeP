@@ -118,23 +118,40 @@ function configFromRows(rows: { key: string; value: string }[]): Config {
   };
 }
 
-function readCache(): { prices: PriceRow[]; cachedAt: string } | null {
+type CachedCatalogue = { prices: PriceRow[]; config: Config | null; cachedAt: string };
+
+function looksLikeConfig(x: unknown): x is Config {
+  const c = x as Config | null;
+  return Boolean(c && typeof c === "object" && Array.isArray(c.signatories) && c.signatories.length > 0);
+}
+
+function readCache(): CachedCatalogue | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { prices: PriceRow[]; cachedAt: string };
+    const parsed = JSON.parse(raw) as { prices: PriceRow[]; config?: unknown; cachedAt: string };
     if (!Array.isArray(parsed.prices) || parsed.prices.length === 0) return null;
-    return parsed;
+    // Caches written before the config was kept have prices only.
+    return {
+      prices: parsed.prices,
+      config: looksLikeConfig(parsed.config) ? parsed.config : null,
+      cachedAt: parsed.cachedAt,
+    };
   } catch {
     return null;
   }
 }
 
-function writeCache(prices: PriceRow[]): void {
+/**
+ * Prices *and* settings (signatories, freight/payment options, terms), so a rep
+ * working offline gets the same dropdowns and terms as online — not the
+ * bundled copy's, which lag behind whatever was changed in the database.
+ */
+function writeCache(prices: PriceRow[], config: Config): void {
   try {
     localStorage.setItem(
       CACHE_KEY,
-      JSON.stringify({ prices, cachedAt: new Date().toISOString() })
+      JSON.stringify({ prices, config, cachedAt: new Date().toISOString() })
     );
   } catch {
     /* quota or private mode — the app still works from the live fetch */
@@ -231,14 +248,11 @@ export async function loadCatalogue(): Promise<CatalogueResult> {
       return { prices: seed.prices, config: seed.config, source: "seed" };
     }
 
-    const { prices, config } = await fetchLiveWithRetry();
-    writeCache(prices);
-    return {
-      prices,
-      // An empty config table shouldn't wipe the signatory list.
-      config: config.signatories.length > 0 ? config : seed.config,
-      source: "supabase",
-    };
+    const live = await fetchLiveWithRetry();
+    // An empty config table shouldn't wipe the signatory list.
+    const config = live.config.signatories.length > 0 ? live.config : seed.config;
+    writeCache(live.prices, config);
+    return { prices: live.prices, config, source: "supabase" };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // The banner used to show a generic "unreachable" line with no way to see
@@ -250,7 +264,7 @@ export async function loadCatalogue(): Promise<CatalogueResult> {
     if (cached) {
       return {
         prices: cached.prices,
-        config: seed.config,
+        config: cached.config ?? seed.config,
         source: "cache",
         cachedAt: cached.cachedAt,
         error: message,
@@ -258,4 +272,22 @@ export async function loadCatalogue(): Promise<CatalogueResult> {
     }
     return { prices: seed.prices, config: seed.config, source: "seed", error: message };
   }
+}
+
+/**
+ * The catalogue as last stored on this computer, without touching the network
+ * — for working offline, where every request would only wait and fail.
+ */
+export function loadCachedCatalogue(): CatalogueResult {
+  const seed = loadSeed();
+  const cached = readCache();
+  if (cached) {
+    return {
+      prices: cached.prices,
+      config: cached.config ?? seed.config,
+      source: "cache",
+      cachedAt: cached.cachedAt,
+    };
+  }
+  return { prices: seed.prices, config: seed.config, source: "seed" };
 }

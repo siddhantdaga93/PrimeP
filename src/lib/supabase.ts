@@ -14,6 +14,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 const url = (import.meta.env.VITE_SUPABASE_URL ?? "").trim();
 const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "").trim();
 
+/** For the "is it back?" health check while working offline (see connectivity.ts). */
+export const supabaseUrl = url;
+export const supabaseKey = key;
+
 /** False when the env vars are missing — the app still runs on bundled data. */
 export const supabaseConfigured = Boolean(url && key);
 

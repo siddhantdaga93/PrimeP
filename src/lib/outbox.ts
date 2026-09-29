@@ -33,6 +33,12 @@ export type OutboxItem = {
   deviceCode: string | null;
   /** Set when uploading needs a person to decide something. */
   attention: OutboxAttention | null;
+  /**
+   * Stamped on every put. An upload removes the entry only if it's still the
+   * version it sent — a rep who generates the quote again mid-upload must not
+   * have the newer version deleted along with the older one.
+   */
+  queuedAt?: string;
 };
 
 /** The computer's storage is full or blocked — the quote could NOT be kept. */
@@ -103,17 +109,35 @@ function write(items: OutboxItem[]): void {
 }
 
 /** Add a quote, or replace the entry with the same clientRef. Throws OutboxFullError. */
-export function putOutboxItem(item: OutboxItem): void {
-  const items = readOutbox();
-  const i = items.findIndex((x) => x.clientRef === item.clientRef);
-  if (i === -1) items.push(item);
-  else items[i] = item;
-  write(sortOldestFirst(items));
+let lastStamp = "";
+
+/** A stamp that differs on every put, even two in the same millisecond. */
+function stamp(): string {
+  let s = new Date().toISOString();
+  if (s <= lastStamp) s = `${lastStamp}+`;
+  lastStamp = s;
+  return s;
 }
 
-export function removeOutboxItem(clientRef: string): void {
+export function putOutboxItem(item: OutboxItem): OutboxItem {
   const items = readOutbox();
-  const next = items.filter((x) => x.clientRef !== clientRef);
+  const stamped = { ...item, queuedAt: stamp() };
+  const i = items.findIndex((x) => x.clientRef === item.clientRef);
+  if (i === -1) items.push(stamped);
+  else items[i] = stamped;
+  write(sortOldestFirst(items));
+  return stamped;
+}
+
+/**
+ * Remove an entry. Given `queuedAt`, only if the stored entry is still that
+ * version (see OutboxItem.queuedAt).
+ */
+export function removeOutboxItem(clientRef: string, queuedAt?: string): void {
+  const items = readOutbox();
+  const next = items.filter(
+    (x) => x.clientRef !== clientRef || (queuedAt !== undefined && x.queuedAt !== queuedAt)
+  );
   if (next.length !== items.length) write(next);
 }
 

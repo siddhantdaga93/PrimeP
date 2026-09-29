@@ -23,7 +23,7 @@ function deps(save: UploadDeps["save"], taken: string[] = []) {
     numbersStartingWith: vi.fn(async () => taken),
     remove: vi.fn(),
     mark: vi.fn(),
-    replace: vi.fn(),
+    replace: vi.fn((i: OutboxItem) => i),
     onUploaded: vi.fn(),
   };
 }
@@ -34,14 +34,14 @@ describe("uploadOutbox", () => {
   it("uploads everything oldest first and removes each only after it's confirmed", async () => {
     const d = deps(ok);
     const order: string[] = [];
-    d.remove.mockImplementation((ref: string) => order.push(`remove ${ref}`));
+    d.remove.mockImplementation((i: OutboxItem) => order.push(`remove ${i.clientRef}`));
     d.save.mockImplementation(async (i: OutboxItem) => {
       order.push(`save ${i.clientRef}`);
       return ok(i);
     });
     const r = await uploadOutbox([item("b", "2026-09-29T10:05:00Z"), item("a", "2026-09-29T10:00:00Z")], d);
     expect(order).toEqual(["save a", "remove a", "save b", "remove b"]);
-    expect(r).toEqual({ uploaded: 2, stoppedUnreachable: false, attention: 0 });
+    expect(r).toEqual({ uploaded: 2, stoppedUnreachable: false, stoppedSignIn: false, attention: 0 });
     expect(d.onUploaded).toHaveBeenCalledWith(expect.objectContaining({ clientRef: "a" }), { id: "id-a", updatedAt: "t" });
   });
 
@@ -54,7 +54,7 @@ describe("uploadOutbox", () => {
       [item("a", "2026-09-29T10:00:00Z"), item("b", "2026-09-29T10:01:00Z"), item("c", "2026-09-29T10:02:00Z")],
       d
     );
-    expect(r).toEqual({ uploaded: 1, stoppedUnreachable: true, attention: 0 });
+    expect(r).toEqual({ uploaded: 1, stoppedUnreachable: true, stoppedSignIn: false, attention: 0 });
     expect(d.remove).toHaveBeenCalledTimes(1);
     expect(d.save).toHaveBeenCalledTimes(2);
   });
@@ -76,9 +76,9 @@ describe("uploadOutbox", () => {
     });
     const r = await uploadOutbox([item("a", "2026-09-29T10:00:00Z"), item("b", "2026-09-29T10:01:00Z")], d);
     expect(d.mark).toHaveBeenCalledWith("a", { reason: "conflict", by: "VIKAS", at: "2026-09-29T11:00:00Z" });
-    expect(d.remove).toHaveBeenCalledWith("b");
-    expect(d.remove).not.toHaveBeenCalledWith("a");
-    expect(r).toEqual({ uploaded: 1, stoppedUnreachable: false, attention: 1 });
+    expect(d.remove).toHaveBeenCalledWith(expect.objectContaining({ clientRef: "b" }));
+    expect(d.remove).not.toHaveBeenCalledWith(expect.objectContaining({ clientRef: "a" }));
+    expect(r).toEqual({ uploaded: 1, stoppedUnreachable: false, stoppedSignIn: false, attention: 1 });
   });
 
   it("never renumbers a printed number that turns out to be taken — it's flagged instead", async () => {
@@ -121,6 +121,16 @@ describe("uploadOutbox", () => {
     const r = await uploadOutbox([item("a", "2026-09-29T10:00:00Z"), item("b", "2026-09-29T10:01:00Z")], d);
     expect(d.mark).toHaveBeenCalledWith("a", { reason: "failed", message: "violates check constraint" });
     expect(r.uploaded).toBe(1);
+  });
+
+  it("stops, without flagging anything, when the session has expired", async () => {
+    const d = deps(async () => {
+      throw new ServerError("JWT expired", 401, "PGRST301");
+    });
+    const r = await uploadOutbox([item("a", "2026-09-29T10:00:00Z"), item("b", "2026-09-29T10:01:00Z")], d);
+    expect(r.stoppedSignIn).toBe(true);
+    expect(d.mark).not.toHaveBeenCalled();
+    expect(d.save).toHaveBeenCalledTimes(1);
   });
 
   it("leaves alone anything already waiting for a person", async () => {

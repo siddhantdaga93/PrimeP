@@ -9,6 +9,13 @@ import {
   clearRememberedLogin,
 } from "../lib/rememberedLogin";
 import { retryOnNoAnswer } from "../lib/retry";
+import { isUnreachable } from "../lib/connectivity";
+import {
+  checkFingerprint,
+  loadFingerprint,
+  makeFingerprint,
+  saveFingerprint,
+} from "../lib/passwordFingerprint";
 import type { Config } from "../data/types";
 
 /**
@@ -30,6 +37,12 @@ type Props = {
   initialRep?: string;
   onSignedIn: (rep: string) => void;
   /**
+   * Signed in without the server — it couldn't be reached, and the password
+   * matched this computer's fingerprint of it. The password is handed over so
+   * the app can sign in properly (in memory only) once the server is back.
+   */
+  onSignedInOffline: (rep: string, email: string, password: string) => void;
+  /**
    * What just happened on the way here, e.g. "Signed out." — this screen is
    * the only thing a rep sees right after signing out, so it's the one place
    * that confirmation can land.
@@ -37,7 +50,13 @@ type Props = {
   notice?: { kind: "ok" | "warn"; text: string } | null;
 };
 
-export default function LoginScreen({ config, initialRep = "", onSignedIn, notice }: Props) {
+export default function LoginScreen({
+  config,
+  initialRep = "",
+  onSignedIn,
+  onSignedInOffline,
+  notice,
+}: Props) {
   // Read once: the initialisers below must agree on the same entry, or the tick
   // could say "remembered" while the box sat empty.
   const remembered = useMemo(() => loadRememberedLogin(), []);
@@ -88,17 +107,20 @@ export default function LoginScreen({ config, initialRep = "", onSignedIn, notic
     setBusy(false);
 
     // No answer at all, twice over — the service didn't reject us, it never
-    // replied. Say so plainly rather than leaving the button spinning, and
-    // don't blame the rep's password for something upstream.
+    // replied. Don't blame the rep's password for something upstream: if this
+    // computer has signed in recently, check the password here and carry on
+    // offline.
     if (!attempt.ok) {
-      setError(
-        "Couldn't reach the sign-in service — it didn't respond. This is " +
-          "usually temporary; please try again in a moment."
-      );
+      await signInOffline(trimmedEmail);
       return;
     }
-
     const { error: authError } = attempt.value;
+    // "Failed to fetch" and gateway errors come back as an answer from
+    // supabase-js, but they mean the server was never reached.
+    if (authError && isUnreachable(authError)) {
+      await signInOffline(trimmedEmail);
+      return;
+    }
     if (authError) {
       // A remembered password that no longer works is worse than none: it gets
       // pre-filled every time, so the rep keeps pressing Sign in on a password
@@ -117,6 +139,12 @@ export default function LoginScreen({ config, initialRep = "", onSignedIn, notic
       setError(authError.message);
       return;
     }
+    // Refreshed at every online sign-in: it's what lets this computer sign in
+    // if the server is unreachable next time, for up to 30 days. Not awaited —
+    // it takes a moment and nothing here depends on it.
+    void makeFingerprint(trimmedEmail, password)
+      .then(saveFingerprint)
+      .catch(() => undefined);
     // Only after a real sign-in, so a mistyped password is never stored and
     // handed back next time as though it were the right one.
     if (remember) {
@@ -126,6 +154,29 @@ export default function LoginScreen({ config, initialRep = "", onSignedIn, notic
     }
     setRepName(rep);
     onSignedIn(rep);
+  }
+
+  /** The server can't be reached: check the password on this computer instead. */
+  async function signInOffline(trimmedEmail: string) {
+    const fp = loadFingerprint();
+    const verdict = fp ? await checkFingerprint(fp, trimmedEmail, password) : "expired";
+    setBusy(false);
+    if (verdict === "ok") {
+      setRepName(rep);
+      onSignedInOffline(rep, trimmedEmail, password);
+      return;
+    }
+    if (verdict === "wrong") {
+      setError(
+        "Wrong password. (The server can't be reached right now, so it was checked on this computer.)"
+      );
+      return;
+    }
+    setError(
+      "Can't reach the server right now. This computer hasn't signed in online in the last " +
+        "30 days, so it can't work offline — try again in a few minutes, or use a computer " +
+        "that was signed in recently."
+    );
   }
 
   return (

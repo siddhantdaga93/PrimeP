@@ -13,16 +13,18 @@
 //    and never renumbered — except a revision's internal "REVISED n", which
 //    isn't printed (the printout always says just "REVISED").
 import type { OutboxAttention, OutboxItem } from "./outbox";
-import { isUnreachable } from "./connectivity";
+import { isAuthProblem, isUnreachable } from "./connectivity";
 import { QuoteConflictError, QuoteNumberTakenError, type SaveQuoteResult } from "./quotePayload";
 import { isRevision, reviseQuote, revisionBase } from "./revision";
 
 export type UploadDeps = {
   save: (item: OutboxItem) => Promise<SaveQuoteResult>;
   numbersStartingWith: (base: string) => Promise<string[]>;
-  remove: (clientRef: string) => void;
+  /** Confirmed by the database: take it off this computer (if unchanged since). */
+  remove: (item: OutboxItem) => void;
   mark: (clientRef: string, attention: OutboxAttention) => void;
-  replace: (item: OutboxItem) => void;
+  /** Store a changed item; returns it as stored (with its new queuedAt). */
+  replace: (item: OutboxItem) => OutboxItem;
   onUploaded: (item: OutboxItem, saved: SaveQuoteResult) => void;
 };
 
@@ -30,6 +32,8 @@ export type UploadSummary = {
   uploaded: number;
   /** The server stopped answering part-way; the rest are still waiting. */
   stoppedUnreachable: boolean;
+  /** The session isn't valid any more; the rest wait for a sign-in. */
+  stoppedSignIn: boolean;
   /** Newly flagged as needing a person during this run. */
   attention: number;
 };
@@ -39,7 +43,7 @@ function message(err: unknown): string {
 }
 
 export async function uploadOutbox(items: OutboxItem[], deps: UploadDeps): Promise<UploadSummary> {
-  const summary: UploadSummary = { uploaded: 0, stoppedUnreachable: false, attention: 0 };
+  const summary: UploadSummary = { uploaded: 0, stoppedUnreachable: false, stoppedSignIn: false, attention: 0 };
   const queue = items
     .filter((i) => !i.attention)
     .slice()
@@ -52,13 +56,17 @@ export async function uploadOutbox(items: OutboxItem[], deps: UploadDeps): Promi
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const saved = await deps.save(item);
-        deps.remove(item.clientRef);
+        deps.remove(item);
         deps.onUploaded(item, saved);
         summary.uploaded++;
         break;
       } catch (err) {
         if (isUnreachable(err)) {
           summary.stoppedUnreachable = true;
+          return summary;
+        }
+        if (isAuthProblem(err)) {
+          summary.stoppedSignIn = true;
           return summary;
         }
         if (err instanceof QuoteConflictError) {
@@ -81,8 +89,7 @@ export async function uploadOutbox(items: OutboxItem[], deps: UploadDeps): Promi
             ...taken,
             item.quote.quoteNumber,
           ]).quoteNumber;
-          item = { ...item, quote: { ...item.quote, quoteNumber: renumbered } };
-          deps.replace(item);
+          item = deps.replace({ ...item, quote: { ...item.quote, quoteNumber: renumbered } });
           continue;
         }
         if (err instanceof QuoteNumberTakenError) {

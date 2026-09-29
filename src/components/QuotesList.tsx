@@ -429,7 +429,14 @@ export default function QuotesList({
                       onChange={() => toggle(row.id)}
                     />
                   </td>
-                  <td className="quote-no">{row.quoteNumber || "—"}</td>
+                  <td className="quote-no">
+                    {row.quoteNumber || "—"}
+                    {row.madeOffline && (
+                      <div className="parse-reason" title="Generated while the server couldn't be reached, uploaded later">
+                        made offline
+                      </div>
+                    )}
+                  </td>
                   <td className="nowrap">{formatDate(row.createdAt)}</td>
                   <td>
                     {row.customerName || <span className="muted">—</span>}

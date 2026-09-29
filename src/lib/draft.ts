@@ -43,6 +43,12 @@ export type DraftEnvelope = {
   savedQuoteId: string | null;
   baseUpdatedAt: string | null;
   /**
+   * The quote's own id for saving (client_ref) — kept so a refresh doesn't
+   * turn the same quote into a second one in Past quotes or the outbox.
+   * Optional: drafts from before it existed get a fresh one.
+   */
+  clientRef?: string;
+  /**
    * Where the rep was, so a refresh lands them back on the same step rather
    * than always on the editor. Optional: drafts from before it existed simply
    * open on the editor, as they always did.
@@ -115,6 +121,7 @@ export function loadDraft(): DraftEnvelope | null {
       quote: maybe.quote,
       savedQuoteId: maybe.savedQuoteId ?? null,
       baseUpdatedAt: maybe.baseUpdatedAt ?? null,
+      clientRef: typeof maybe.clientRef === "string" && maybe.clientRef ? maybe.clientRef : undefined,
       view: readView(maybe.view),
     };
   } catch {

@@ -20,6 +20,11 @@ type Props = {
   directory?: DirectoryCustomer[];
   quoteNumber: string;
   quoteNumberPlaceholder: string;
+  /**
+   * Working offline: the number is set on Generate from this computer's own
+   * series, so it can't be typed — a typed one can't be checked for clashes.
+   */
+  quoteNumberLockedNote?: string;
   onQuoteNumber: (value: string) => void;
   errors?: Partial<Record<keyof Customer, boolean>>;
 };
@@ -32,6 +37,7 @@ export default function CustomerBlock({
   directory = [],
   quoteNumber,
   quoteNumberPlaceholder,
+  quoteNumberLockedNote,
   onQuoteNumber,
   errors,
 }: Props) {
@@ -216,13 +222,15 @@ export default function CustomerBlock({
           <label className="field">
             <span className="cap">Quote No.</span>
             <input
-              value={quoteNumber}
+              value={quoteNumberLockedNote ? "" : quoteNumber}
               onChange={(e) => onQuoteNumber(e.target.value)}
+              readOnly={Boolean(quoteNumberLockedNote)}
               // Blank is fine — Generate uses this next free number. Saying
               // "e.g." made it read like an example rather than the number
               // the quote will actually get.
               placeholder={`Next: ${quoteNumberPlaceholder}`}
             />
+            {quoteNumberLockedNote && <span className="field-note">{quoteNumberLockedNote}</span>}
           </label>
           <label className="field">
             <span className="cap">Date</span>

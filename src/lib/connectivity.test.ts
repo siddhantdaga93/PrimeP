@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isUnreachable, ServerError, TimeoutError, withTimeout, probeServer } from "./connectivity";
+import { isUnreachable, isAuthProblem, ServerError, TimeoutError, withTimeout, probeServer } from "./connectivity";
 
 describe("isUnreachable", () => {
   it.each([
@@ -76,5 +76,18 @@ describe("probeServer", () => {
     await probeServer("https://x.supabase.co/", "pk", 50, spy);
     expect(seen[0]).toBe("https://x.supabase.co/auth/v1/health");
     expect((seen[1]?.headers as Record<string, string>).apikey).toBe("pk");
+  });
+});
+
+describe("isAuthProblem", () => {
+  it("spots an expired or missing session", () => {
+    expect(isAuthProblem(new ServerError("JWT expired", 401, "PGRST301"))).toBe(true);
+    expect(isAuthProblem(new Error("JWT expired"))).toBe(true);
+    expect(isAuthProblem(new ServerError("nope", 401))).toBe(true);
+  });
+  it("leaves everything else alone", () => {
+    expect(isAuthProblem(new ServerError("duplicate", 409, "23505"))).toBe(false);
+    expect(isAuthProblem(new TypeError("Failed to fetch"))).toBe(false);
+    expect(isAuthProblem(null)).toBe(false);
   });
 });

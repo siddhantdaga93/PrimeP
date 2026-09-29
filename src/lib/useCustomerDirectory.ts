@@ -12,13 +12,42 @@ import { supabaseConfigured } from "./supabase";
 
 export type DirectoryStatus = "idle" | "loading" | "ready" | "unavailable";
 
+/**
+ * "online" loads from the database; "offline" serves the copy saved on this
+ * computer at the last successful load (Supabase unreachable); "off" = signed out.
+ */
+export type DirectoryMode = "off" | "online" | "offline";
+
+const CACHE_KEY = "customerDirectoryCacheV1";
+
+/** Kept so Customer Name suggestions still work while working offline. */
+function writeCache(list: DirectoryCustomer[]): void {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+  } catch {
+    /* full / private mode — offline suggestions just fall back to this browser's history */
+  }
+}
+
+function readCache(): DirectoryCustomer[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "[]") as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((c): c is DirectoryCustomer => Boolean(c && typeof c === "object" && typeof c.id === "string"))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 // Another rep may change a customer on their machine; picking it up on the
 // next return to the tab after this long is plenty, without a request per focus.
 const STALE_AFTER_MS = 10 * 60_000;
 // After a failure, try again on focus — but not more than this often.
 const RETRY_AFTER_MS = 60_000;
 
-export function useCustomerDirectory(enabled: boolean) {
+export function useCustomerDirectory(mode: DirectoryMode) {
+  const enabled = mode === "online";
   const [all, setAll] = useState<DirectoryCustomer[]>([]);
   const [status, setStatus] = useState<DirectoryStatus>("idle");
   const lastAttempt = useRef(0);
@@ -35,9 +64,10 @@ export function useCustomerDirectory(enabled: boolean) {
     lastAttempt.current = Date.now();
     setStatus((s) => (s === "ready" ? s : "loading"));
     try {
-      const list = await listCustomers();
-      setAll(mergeWrittenHere(list, writtenHere.current));
+      const list = mergeWrittenHere(await listCustomers(), writtenHere.current);
+      setAll(list);
       setStatus("ready");
+      writeCache(list);
     } catch {
       // Keep whatever was loaded before: a blip shouldn't empty the list.
       setStatus((s) => (s === "ready" ? s : "unavailable"));
@@ -49,6 +79,12 @@ export function useCustomerDirectory(enabled: boolean) {
   useEffect(() => {
     if (enabled) void refresh();
   }, [enabled, refresh]);
+
+  // Offline: whatever this computer last loaded, if nothing is in memory yet.
+  useEffect(() => {
+    if (mode !== "offline") return;
+    setAll((list) => (list.length > 0 ? list : readCache()));
+  }, [mode]);
 
   useEffect(() => {
     if (!enabled) return;

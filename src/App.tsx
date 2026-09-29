@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { LineItem, PriceRow } from "./data/types";
 import { loadSeed } from "./data/sheet";
-import { loadCatalogue, type CatalogueResult } from "./data/catalogue";
+import { loadCachedCatalogue, loadCatalogue, type CatalogueResult } from "./data/catalogue";
 import {
   defaultDescription,
   makeInitialState,
@@ -30,7 +30,7 @@ import {
 } from "./lib/supabase";
 import { callWithTimeout } from "./lib/retry";
 import { isValidRep, signatoryAfterRepSwitch, signatoryForRestoredDraft } from "./lib/repName";
-import { printedQuoteNumber, reviseQuote, revisionBase } from "./lib/revision";
+import { isRevision, printedQuoteNumber, reviseQuote, revisionBase } from "./lib/revision";
 import { quoteSnapshot } from "./lib/quoteSnapshot";
 import { todayDDMMYYYY } from "./lib/format";
 import { cleanGst, cleanMobile, cleanPincode, dateProblem, gstProblem, mobileProblem, pincodeProblem } from "./lib/fieldFormat";
@@ -41,8 +41,27 @@ import {
   loadQuote,
   nextQuoteNumber as dbNextQuoteNumber,
   QuoteConflictError,
+  QuoteNumberTakenError,
   quoteNumbersStartingWith,
 } from "./lib/quotesRepo";
+import { isUnreachable, TimeoutError } from "./lib/connectivity";
+import {
+  claimOfflineNumber,
+  isOfflineSeries,
+  loadDevice,
+  newClientRef,
+  NoDeviceCodeError,
+  peekOfflineNumber,
+} from "./lib/offlineNumber";
+import {
+  markOutboxAttention,
+  putOutboxItem,
+  removeOutboxItem,
+  type OutboxItem,
+} from "./lib/outbox";
+import { useOffline } from "./lib/useOffline";
+import OfflineBar from "./components/OfflineBar";
+import OutboxModal from "./components/OutboxModal";
 import type { BrandKey } from "./data/categoryConfig";
 import CustomerBlock from "./components/CustomerBlock";
 import BrandTabs from "./components/BrandTabs";
@@ -75,6 +94,8 @@ import {
 } from "./lib/quoteFlow";
 
 type Mode = "edit" | "preview" | "enquiry" | "trading" | "quotes" | "customers";
+/** How a save to Past quotes ended. "unreachable" = no answer: offer to save offline. */
+type SaveOutcome = "saved" | "failed" | "taken" | "unreachable";
 type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
 
 /** What the "Can't generate yet" banner says for each thing validateForGenerate reports. */
@@ -171,8 +192,9 @@ export default function App() {
   // wholesale (a new quote, or a different saved quote opened) — see
   // resetQuote/openSavedQuote/startDuplicate.
   const [lineFilters, setLineFilters] = useState<LineFilters>(NO_LINE_FILTERS);
-  // null = still checking for an existing session; false = show the login screen.
-  const [signedIn, setSignedIn] = useState<boolean | null>(
+  // Is there a Supabase session? null = still checking. Signed in = a session,
+  // or signed in offline (see useOffline below).
+  const [hasSession, setHasSession] = useState<boolean | null>(
     supabaseConfigured ? null : true
   );
   // Set once a quote has been saved, so later saves update it instead of
@@ -186,6 +208,19 @@ export default function App() {
   const [baseUpdatedAt, setBaseUpdatedAt] = useState<string | null>(
     restored?.baseUpdatedAt ?? null
   );
+  /**
+   * This quote's own id for saving (client_ref). It makes saving the same
+   * quote twice land as one record — a retry after a lost reply, an upload
+   * from the offline outbox — and keys the quote in the outbox. A fresh one
+   * wherever the quote on screen becomes a different record (new, duplicate,
+   * revision, opened from Past quotes): see freshIdentity.
+   */
+  const [clientRef, setClientRef] = useState<string>(() => restored?.clientRef ?? newClientRef());
+  const clientRefNow = useRef(clientRef);
+  clientRefNow.current = clientRef;
+  /** Review: the save got no answer — offer Try again / Save on this computer. */
+  const [offerOffline, setOfferOffline] = useState(false);
+  const [outboxOpen, setOutboxOpen] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   /**
    * True from pressing Generate until the save has an answer. Generate waits
@@ -239,6 +274,22 @@ export default function App() {
   // Which rep is at this browser. Held in state, not read from localStorage at
   // each call site, so the header updates the moment it changes.
   const [rep, setRep] = useState(() => getRepName());
+
+  const offlineState = useOffline({
+    hasSession: hasSession === true,
+    rep,
+    // A quote made offline reached Past quotes. If it's the one on screen, it
+    // now has a record there: later saves update it instead of adding another.
+    onUploaded: (item, saved) => {
+      if (item.clientRef !== clientRefNow.current) return;
+      setSavedQuoteId(saved.id);
+      setBaseUpdatedAt(saved.updatedAt);
+      setSaveState((s) => (s === "queued" ? "saved" : s));
+    },
+  });
+  const offline = offlineState.offline;
+  const signedIn: boolean | null =
+    hasSession === null ? null : hasSession || offlineState.offlineAuth;
   const [repPickerOpen, setRepPickerOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   /** True while a sign-out attempt is in flight — see doSignOut. */
@@ -253,10 +304,10 @@ export default function App() {
     if (!supabase) return;
     let cancelled = false;
     supabase.auth.getSession().then(({ data }) => {
-      if (!cancelled) setSignedIn(Boolean(data.session));
+      if (!cancelled) setHasSession(Boolean(data.session));
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSignedIn(Boolean(session));
+      setHasSession(Boolean(session));
     });
     return () => {
       cancelled = true;
@@ -309,21 +360,34 @@ export default function App() {
   }, [seed]);
 
   // The catalogue needs a session (RLS), so load it only once signed in.
+  // Offline, it's the copy stored on this computer — unless live prices are
+  // already loaded, which are at least as fresh. Back online, it reloads.
+  const loadSource = useRef(load.source);
+  loadSource.current = load.source;
   useEffect(() => {
-    if (signedIn) refreshCatalogue();
-  }, [signedIn, refreshCatalogue]);
+    if (!signedIn) return;
+    if (!offline) {
+      refreshCatalogue();
+      return;
+    }
+    if (loadSource.current === "supabase") return;
+    const result = loadCachedCatalogue();
+    setPrices(result.prices);
+    setLoad(result);
+    dispatch({ type: "SET_CONFIG", config: result.config });
+  }, [signedIn, offline, refreshCatalogue]);
 
   // The shared customer list behind Customer Name's suggestions. Also needs a
   // session; until it arrives (or if it can't), suggestions come from this
   // browser's past quotes alone.
-  const directory = useCustomerDirectory(Boolean(signedIn));
+  const directory = useCustomerDirectory(!signedIn ? "off" : offline ? "offline" : "online");
 
   // While stuck on fallback prices, keep trying quietly — on returning to the
   // tab and once a minute — so a blip that outlasts loadCatalogue's own retries
   // still clears the banner without anyone having to notice it and click Retry.
   const onFallback = load.source === "cache" || (load.source === "seed" && Boolean(load.error));
   useEffect(() => {
-    if (!signedIn || !onFallback) return;
+    if (!signedIn || !onFallback || offline) return;
     const retry = () => {
       if (document.visibilityState === "visible") refreshCatalogue();
     };
@@ -333,7 +397,7 @@ export default function App() {
       window.clearInterval(timer);
       window.removeEventListener("focus", retry);
     };
-  }, [signedIn, onFallback, refreshCatalogue]);
+  }, [signedIn, onFallback, offline, refreshCatalogue]);
 
   // The rep who signs in is the one who signs the quote, so the signatory comes
   // from the login rather than being picked again on every quote. Only fills a
@@ -388,7 +452,10 @@ export default function App() {
     // destroy an in-progress quote, the offline price cache, or the rep name
     // (which pre-selects the login dropdown next time).
     clearLocalSession();
-    setSignedIn(false);
+    setHasSession(false);
+    // Forgets the password kept in memory for reconnecting. Quotes waiting to
+    // upload stay on this computer and go at the next sign-in here.
+    offlineState.reset();
 
     setConfirmSignOut(false);
     setSignOutBusy(false);
@@ -425,13 +492,14 @@ export default function App() {
       v: 2,
       savedQuoteId,
       baseUpdatedAt,
+      clientRef,
       // persistedQuote rather than a hand-picked field list, so a field added
       // to the quote (stored totals, letterhead) can't be silently left out
       // of the draft.
       quote: persistedQuote(state),
       view: { mode: restorableMode(mode), generated: isGenerated, openedFromArchive, editIntent },
     });
-  }, [state, savedQuoteId, baseUpdatedAt, mode, isGenerated, openedFromArchive, editIntent]);
+  }, [state, savedQuoteId, baseUpdatedAt, clientRef, mode, isGenerated, openedFromArchive, editIntent]);
 
   // Only highlight customer fields left half-written once a Generate was
   // attempted — nothing in the Customer block is required, see
@@ -447,7 +515,7 @@ export default function App() {
 
   // Ask the database for the next number for whichever company is selected.
   useEffect(() => {
-    if (!signedIn || !supabaseConfigured) return;
+    if (!signedIn || !supabaseConfigured || offline) return;
     let cancelled = false;
     dbNextQuoteNumber(state.company)
       .then((n) => {
@@ -459,7 +527,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [signedIn, state.company]);
+  }, [signedIn, offline, state.company]);
 
   /**
    * Ask for the next free number again. The effect above only asks when the
@@ -467,7 +535,7 @@ export default function App() {
    * number just used — and the next new quote would collide with it.
    */
   function refreshNextNumber(company = state.company) {
-    if (!signedIn || !supabaseConfigured) return;
+    if (!signedIn || !supabaseConfigured || offline) return;
     dbNextQuoteNumber(company)
       .then(setQuoteNumberPlaceholder)
       .catch(() => {
@@ -510,41 +578,55 @@ export default function App() {
   }, [state.customer.pincode]);
 
   /**
-   * Save the quote to Past quotes. Resolves true once it's there.
+   * Save the quote to Past quotes.
    *
    * With no archive configured (offline development) there's nothing to save
-   * to, so it counts as done.
+   * to, so it counts as done. A new quote carries its clientRef, so a retry
+   * after a reply that never came back updates the same record.
    */
   const persistQuote = useCallback(
-    async (quote: PersistedQuote): Promise<boolean> => {
-      if (!supabaseConfigured || !signedIn) return true;
+    async (quote: PersistedQuote): Promise<SaveOutcome> => {
+      if (!supabaseConfigured || !signedIn) return "saved";
       setSaveState("saving");
       setSaveError("");
-      try {
-        const { id, updatedAt } = await saveQuote({
-          id: savedQuoteId ?? undefined,
-          createdBy: rep,
-          expectedUpdatedAt: baseUpdatedAt,
-          quote,
-        });
-        setSavedQuoteId(id);
-        setBaseUpdatedAt(updatedAt);
-        setSaveState("saved");
-        return true;
-      } catch (err) {
-        if (err instanceof QuoteConflictError) {
-          // Nothing of the rep's is lost — their quote is still in state and on
-          // screen. They choose what to do about the other version.
-          setConflict({ by: err.createdBy, at: err.updatedAt });
-          setSaveState("conflict");
-          return false;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const { id, updatedAt } = await saveQuote({
+            id: savedQuoteId ?? undefined,
+            createdBy: rep,
+            expectedUpdatedAt: baseUpdatedAt,
+            quote,
+            clientRef: savedQuoteId ? null : clientRef,
+          });
+          setSavedQuoteId(id);
+          setBaseUpdatedAt(updatedAt);
+          setSaveState("saved");
+          return "saved";
+        } catch (err) {
+          if (err instanceof QuoteConflictError) {
+            // Nothing of the rep's is lost — their quote is still in state and on
+            // screen. They choose what to do about the other version.
+            setConflict({ by: err.createdBy, at: err.updatedAt });
+            setSaveState("conflict");
+            return "failed";
+          }
+          if (isUnreachable(err)) {
+            // A quick failure is often a blip: once more before asking. A
+            // timeout has already waited long enough.
+            if (attempt === 0 && !(err instanceof TimeoutError)) {
+              await new Promise((r) => setTimeout(r, 1500));
+              continue;
+            }
+            setSaveState("idle");
+            return "unreachable";
+          }
+          setSaveState("error");
+          setSaveError(err instanceof Error ? err.message : String(err));
+          return err instanceof QuoteNumberTakenError ? "taken" : "failed";
         }
-        setSaveState("error");
-        setSaveError(err instanceof Error ? err.message : String(err));
-        return false;
       }
     },
-    [signedIn, savedQuoteId, baseUpdatedAt, rep]
+    [signedIn, savedQuoteId, baseUpdatedAt, rep, clientRef]
   );
 
   /**
@@ -574,7 +656,7 @@ export default function App() {
    * and can press Generate again — a quote is never shown as done, or
    * offered for printing, while it's missing from Past quotes.
    */
-  async function handleGenerate() {
+  async function handleGenerate(opts: { offline?: boolean } = {}) {
     if (generatingRef.current) return;
     if (!validation.ok) {
       showMissingFields();
@@ -582,22 +664,51 @@ export default function App() {
     }
     generatingRef.current = true;
     setGenerating(true);
+    setOfferOffline(false);
     try {
+      if (offline || opts.offline) {
+        await generateOffline();
+        return;
+      }
       // A blank Quote No. takes the next free number, asked for fresh right
       // now: the suggestion on screen may be minutes old, and another rep may
       // have used it since. The number goes on the quote itself too, so the
       // printout carries the number Past quotes files it under.
+      const auto = !state.quoteNumber.trim();
       let number = state.quoteNumber.trim();
-      if (!number) {
-        number = quoteNumberPlaceholder;
-        if (signedIn && supabaseConfigured) {
-          number = await dbNextQuoteNumber(state.company).catch(() => quoteNumberPlaceholder);
+      let quote = persistedQuote(state);
+      let outcome: SaveOutcome = "failed";
+      // Two reps pressing Generate at the same moment can both be offered the
+      // same next number; the database takes one and refuses the other. When
+      // the number was picked automatically, nobody chose it and nothing has
+      // been printed, so the refused one simply takes the next.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (auto) {
+          number = quoteNumberPlaceholder;
+          if (signedIn && supabaseConfigured) {
+            try {
+              number = await dbNextQuoteNumber(state.company);
+            } catch (err) {
+              if (isUnreachable(err)) {
+                outcome = "unreachable";
+                break;
+              }
+            }
+          }
         }
+        quote = { ...persistedQuote(state), quoteNumber: number };
+        if (number !== state.quoteNumber) dispatch({ type: "SET_QUOTE_NUMBER", value: number });
+        outcome = await persistQuote(quote);
+        if (!(outcome === "taken" && auto)) break;
       }
-      const quote = { ...persistedQuote(state), quoteNumber: number };
-      if (number !== state.quoteNumber) dispatch({ type: "SET_QUOTE_NUMBER", value: number });
-      const saved = await persistQuote(quote);
-      if (!saved) return;
+      if (outcome === "unreachable") {
+        // Nothing's printed yet, so the number isn't final: leave it blank, as
+        // the rep did, for whichever way they go next.
+        if (auto) dispatch({ type: "SET_QUOTE_NUMBER", value: "" });
+        setOfferOffline(true);
+        return;
+      }
+      if (outcome !== "saved") return;
       setGeneratedSnapshot(quoteSnapshot(quote));
       setHistory(saveCustomer(state.customer)); // remember for repeat customers
       commitQuoteNumber(number); // keep the local fallback in step
@@ -611,6 +722,111 @@ export default function App() {
       generatingRef.current = false;
       setGenerating(false);
     }
+  }
+
+  /**
+   * Does Generate give this quote a number from this computer's offline
+   * series? Only a brand-new record: an edit keeps its number, and a
+   * revision's number is its original's plus "REVISED".
+   */
+  const takesOfflineNumber =
+    !savedQuoteId && !isRevision(state.quoteNumber) && !isOfflineSeries(state.quoteNumber);
+  const device = offline || offerOffline ? loadDevice() : null;
+  const offlineNumberPreview =
+    device && takesOfflineNumber ? peekOfflineNumber(device, state.company, new Date()) : null;
+
+  /**
+   * Generate without the server: the quote is kept on this computer (the
+   * outbox) and uploads by itself later. Its number is final from here on —
+   * it's about to be printed — which is why a new quote takes one from this
+   * computer's own series, which no other computer can ever issue.
+   */
+  async function generateOffline() {
+    let number = state.quoteNumber.trim();
+    if (takesOfflineNumber) {
+      try {
+        number = await claimOfflineNumber(state.company);
+      } catch (err) {
+        setSaveState("error");
+        setSaveError(
+          err instanceof NoDeviceCodeError
+            ? err.message
+            : "Couldn't record the next offline number on this computer (its storage may be full or blocked)."
+        );
+        return;
+      }
+    }
+    const quote = { ...persistedQuote(state), quoteNumber: number };
+    if (number !== state.quoteNumber) dispatch({ type: "SET_QUOTE_NUMBER", value: number });
+    const existing = offlineState.outbox.find((i) => i.clientRef === clientRef);
+    try {
+      putOutboxItem({
+        clientRef,
+        kind: savedQuoteId ? "update" : "new",
+        quoteId: savedQuoteId,
+        expectedUpdatedAt: baseUpdatedAt,
+        quote,
+        createdBy: rep,
+        // Generating it again keeps when it was first made.
+        madeAt: existing?.madeAt ?? new Date().toISOString(),
+        deviceCode: loadDevice()?.code ?? null,
+        attention: null,
+      });
+    } catch (err) {
+      setSaveState("error");
+      setSaveError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    setSaveError("");
+    setConflict(null);
+    setSaveState("queued");
+    setGeneratedSnapshot(quoteSnapshot(quote));
+    setHistory(saveCustomer(state.customer));
+    setTriedGenerate(false);
+    setOpenedFromArchive(false);
+    setEditIntent(null);
+  }
+
+  /** Open a quote waiting on this computer — to reprint it, or change it. */
+  function openOutboxItem(item: OutboxItem) {
+    const action = { type: "RESTORE" as const, payload: item.quote };
+    dispatch(action);
+    setGeneratedSnapshot(quoteSnapshot(persistedQuote(quoteReducer(state, action))));
+    setSavedQuoteId(item.quoteId);
+    setBaseUpdatedAt(item.expectedUpdatedAt);
+    setClientRef(item.clientRef);
+    setConflict(null);
+    setSaveState("queued");
+    setSaveError("");
+    setOfferOffline(false);
+    setEditIntent(null);
+    setTradingSummary(null);
+    setOpenedFromArchive(false);
+    setLineFilters(NO_LINE_FILTERS);
+    setOutboxOpen(false);
+    setMode("preview");
+  }
+
+  /** Taken off this computer. If it's the quote on screen, it's no longer stored anywhere. */
+  function discardOutboxItem(item: OutboxItem) {
+    removeOutboxItem(item.clientRef);
+    if (item.clientRef === clientRef && saveState === "queued") {
+      setSaveState("idle");
+      setGeneratedSnapshot(null);
+    }
+  }
+
+  /**
+   * The quote on screen becomes a different record: forget which one it was.
+   * Everywhere savedQuoteId goes back to null goes through here, so a new
+   * record can never inherit the previous one's clientRef — which would make
+   * saving it overwrite the previous quote.
+   */
+  function freshIdentity() {
+    setSavedQuoteId(null);
+    setBaseUpdatedAt(null);
+    setClientRef(newClientRef());
+    setOfferOffline(false);
   }
 
   /**
@@ -641,8 +857,7 @@ export default function App() {
 
     // Forget which record this came from, so Generate inserts a fresh one and
     // the quote it was revised from stays exactly as it was issued.
-    setSavedQuoteId(null);
-    setBaseUpdatedAt(null);
+    freshIdentity();
 
     setConflict(null);
     setSaveState("idle");
@@ -682,8 +897,7 @@ export default function App() {
       },
     });
     dispatch({ type: "RELABEL_UNITS" });
-    setSavedQuoteId(null);
-    setBaseUpdatedAt(null);
+    freshIdentity();
     setConflict(null);
     setSaveState("idle");
     setSaveError("");
@@ -716,6 +930,8 @@ export default function App() {
       setGeneratedSnapshot(quoteSnapshot(persistedQuote(quoteReducer(state, action))));
       setSavedQuoteId(id);
       setBaseUpdatedAt(updatedAt);
+      setClientRef(newClientRef());
+      setOfferOffline(false);
       setConflict(null);
       setSaveState("idle");
       setEditIntent(null);
@@ -800,8 +1016,7 @@ export default function App() {
     dispatch({ type: "RESET" });
     setTriedGenerate(false);
     // A fresh quote must not overwrite the one just saved.
-    setSavedQuoteId(null);
-    setBaseUpdatedAt(null);
+    freshIdentity();
     setSaveState("idle");
     setSaveError("");
     setOpenedFromArchive(false);
@@ -904,8 +1119,7 @@ export default function App() {
    */
   async function saveAsSeparateQuote() {
     setConflict(null);
-    setSavedQuoteId(null);
-    setBaseUpdatedAt(null);
+    freshIdentity();
     let fresh = quoteNumberPlaceholder;
     try {
       fresh = await dbNextQuoteNumber(state.company);
@@ -915,7 +1129,9 @@ export default function App() {
     }
     // The quote carries the number it was filed under, so its printout does too.
     dispatch({ type: "SET_QUOTE_NUMBER", value: fresh });
-    if (await persistQuoteAsNew(fresh)) {
+    const ref = newClientRef();
+    setClientRef(ref);
+    if (await persistQuoteAsNew(fresh, ref)) {
       setGeneratedSnapshot(quoteSnapshot({ ...persistedQuote(state), quoteNumber: fresh }));
       setOpenedFromArchive(false);
       setEditIntent(null);
@@ -927,13 +1143,14 @@ export default function App() {
    * Insert, explicitly. Can't go through persistQuote: its savedQuoteId /
    * baseUpdatedAt come from a closure that hasn't seen the resets above yet.
    */
-  async function persistQuoteAsNew(quoteNumber: string): Promise<boolean> {
+  async function persistQuoteAsNew(quoteNumber: string, ref: string): Promise<boolean> {
     setSaveState("saving");
     setSaveError("");
     try {
       const { id, updatedAt } = await saveQuote({
         createdBy: rep,
         quote: { ...persistedQuote(state), quoteNumber },
+        clientRef: ref,
       });
       setSavedQuoteId(id);
       setBaseUpdatedAt(updatedAt);
@@ -1017,9 +1234,14 @@ export default function App() {
         config={state.config}
         initialRep={rep}
         notice={signOutNotice}
+        onSignedInOffline={(name, email, password) => {
+          setRep(name);
+          offlineState.signInOffline(email, password);
+          setSignOutNotice(null);
+        }}
         onSignedIn={(name) => {
           setRep(name);
-          setSignedIn(true);
+          setHasSession(true);
           // A notice from signing out shouldn't reappear next time this
           // screen is reached some other way (e.g. a session expiring).
           setSignOutNotice(null);
@@ -1036,7 +1258,10 @@ export default function App() {
         onSwitchRep: () => setRepPickerOpen(true),
         onCustomers: () => setMode("customers"),
         onSignOut: () => {
-          if (draftHasContent(currentDraft(), makeInitialState(state.config))) {
+          if (
+            offlineState.outbox.length > 0 ||
+            draftHasContent(currentDraft(), makeInitialState(state.config))
+          ) {
             setConfirmSignOut(true);
           } else {
             void doSignOut();
@@ -1101,6 +1326,31 @@ export default function App() {
 
   const modals = (
     <>
+      <OfflineBar
+        offline={offline}
+        notice={offlineState.notice}
+        outbox={offlineState.outbox}
+        pricesFrom={offline && load.source === "cache" ? load.cachedAt : undefined}
+        onOpenOutbox={() => setOutboxOpen(true)}
+        onSignInAgain={() => void doSignOut()}
+      />
+      {outboxOpen && (
+        <OutboxModal
+          items={offlineState.outbox}
+          offline={offline}
+          onOpen={openOutboxItem}
+          onDiscard={discardOutboxItem}
+          onKeepMine={(item) => {
+            try {
+              putOutboxItem({ ...item, expectedUpdatedAt: null, attention: null });
+            } catch {
+              /* storage full: it stays as it was, still flagged */
+            }
+          }}
+          onRetry={(item) => markOutboxAttention(item.clientRef, null)}
+          onClose={() => setOutboxOpen(false)}
+        />
+      )}
       {(repPickerOpen || mustPickRep) && (
         <RepPicker
           signatories={state.config.signatories}
@@ -1113,7 +1363,12 @@ export default function App() {
       {confirmSignOut && (
         <ConfirmModal
           title="Sign out?"
-          message="You have a quote in progress. It stays on this computer and will be here when you sign back in."
+          message={
+            offlineState.outbox.length > 0
+              ? `${offlineState.outbox.length} quote${offlineState.outbox.length === 1 ? " is" : "s are"} still waiting to upload. ` +
+                "They stay on this computer and upload the next time anyone signs in here."
+              : "You have a quote in progress. It stays on this computer and will be here when you sign back in."
+          }
           confirmLabel="Sign out"
           cancelLabel="Stay signed in"
           busy={signOutBusy}
@@ -1168,12 +1423,31 @@ export default function App() {
         </AppHeader>
         <div className="page-stage">
           <OpenErrorBanner />
-          <QuotesList
-            onOpen={(id) => void openSavedQuote(id)}
-            openingId={opening}
-            signatories={state.config.signatories}
-            currentRep={rep}
-          />
+          {offline ? (
+            <div className="card offline-notice">
+              <h3 style={{ marginTop: 0 }}>Past quotes needs the server</h3>
+              <p>
+                The server can't be reached right now, so Past quotes can't be shown. Quotes made on
+                this computer meanwhile are kept here and appear in Past quotes by themselves once
+                it's back.
+              </p>
+              <div className="btn-row">
+                <button className="primary btn-sm" onClick={() => setOutboxOpen(true)}>
+                  ⏳ Quotes on this computer ({offlineState.outbox.length})
+                </button>
+                <button className="ghost btn-sm" onClick={() => void offlineState.retryNow()}>
+                  Check again
+                </button>
+              </div>
+            </div>
+          ) : (
+            <QuotesList
+              onOpen={(id) => void openSavedQuote(id)}
+              openingId={opening}
+              signatories={state.config.signatories}
+              currentRep={rep}
+            />
+          )}
         </div>
       </div>
     );
@@ -1193,6 +1467,18 @@ export default function App() {
           <NewQuoteButton />
         </AppHeader>
         <div className="page-stage page-stage-wide">
+          {offline ? (
+            <div className="card offline-notice">
+              <h3 style={{ marginTop: 0 }}>Customers needs the server</h3>
+              <p>
+                The customer list can't be changed while the server can't be reached. Customer Name
+                suggestions in the editor still work from the copy saved on this computer.
+              </p>
+              <button className="ghost btn-sm" onClick={() => void offlineState.retryNow()}>
+                Check again
+              </button>
+            </div>
+          ) : (
           <CustomersList
             customers={directory.all}
             status={directory.status}
@@ -1201,6 +1487,7 @@ export default function App() {
             onUpsert={directory.upsertLocal}
             onNewQuote={(c) => requestNewQuote(c)}
           />
+          )}
         </div>
       </div>
     );
@@ -1213,7 +1500,11 @@ export default function App() {
     //   Done        — generated and in Past quotes: PDF, Print, New quote.
     const screen = openedFromArchive ? "saved" : isGenerated ? "done" : "review";
     const shownNumber =
-      screen === "review" ? state.quoteNumber || quoteNumberPlaceholder : state.quoteNumber;
+      screen !== "review"
+        ? state.quoteNumber
+        : offline && takesOfflineNumber
+          ? offlineNumberPreview ?? state.quoteNumber
+          : state.quoteNumber || quoteNumberPlaceholder;
     return (
       <div>
         {/* Missing on this branch until now: the only screen in the app with no
@@ -1321,8 +1612,44 @@ export default function App() {
               </div>
             </div>
           )}
+          {screen === "review" && offerOffline && (
+            <div className="banner warn">
+              <strong>Can't reach the server right now — nothing has been saved or printed yet.</strong>
+              <div className="btn-row" style={{ marginTop: 8 }}>
+                <button className="ghost btn-sm" onClick={() => void handleGenerate()} disabled={generating}>
+                  Try again
+                </button>
+                <button
+                  className="primary btn-sm"
+                  onClick={() => {
+                    offlineState.goOffline();
+                    void handleGenerate({ offline: true });
+                  }}
+                  disabled={generating || (takesOfflineNumber && !device)}
+                >
+                  Save on this computer
+                  {takesOfflineNumber
+                    ? offlineNumberPreview
+                      ? ` — number will be ${offlineNumberPreview}`
+                      : ""
+                    : ` — as ${state.quoteNumber}`}
+                </button>
+              </div>
+              <div className="banner-detail" style={{ fontFamily: "inherit" }}>
+                {takesOfflineNumber && !device
+                  ? "This computer can't save offline yet — it gets set up automatically the next time it's signed in while the server is reachable."
+                  : "It uploads to Past quotes by itself when the server is back. The number is final and can't clash with anyone else's."}
+              </div>
+            </div>
+          )}
           {screen === "review" && <ConflictBanner />}
-          {screen === "done" && (
+          {screen === "done" && saveState === "queued" && (
+            <div className="banner ok">
+              <strong>✓ {state.quoteNumber} is saved on this computer.</strong> It uploads to Past
+              quotes by itself when the server is back. Save it as a PDF to send, or start a new quote.
+            </div>
+          )}
+          {screen === "done" && saveState !== "queued" && (
             <div className="banner ok">
               <strong>
                 ✓ {state.quoteNumber || "This quote"}{" "}
@@ -1406,7 +1733,10 @@ export default function App() {
         {saveState === "conflict" && (
           <span className="save-chip failed">Not saved — changed elsewhere</span>
         )}
-        {saveState !== "error" && saveState !== "conflict" && savedQuoteId && (
+        {saveState === "queued" && isGenerated && (
+          <span className="save-chip queued">⏳ Saved on this computer</span>
+        )}
+        {saveState !== "error" && saveState !== "conflict" && saveState !== "queued" && savedQuoteId && (
           // Honest about an edited saved quote: it's only saved once generated again.
           <span className={"save-chip" + (isGenerated ? " saved" : "")}>
             {isGenerated ? "✓ Saved" : "Changes not saved yet"}
@@ -1486,7 +1816,7 @@ export default function App() {
         </div>
       )}
 
-      <DataBanner load={load} onRetry={refreshCatalogue} />
+      {!offline && <DataBanner load={load} onRetry={refreshCatalogue} />}
 
       <div className="layout">
         <div className="col-main">
@@ -1500,7 +1830,16 @@ export default function App() {
               history={history}
               directory={directory.active}
               quoteNumber={state.quoteNumber}
-              quoteNumberPlaceholder={quoteNumberPlaceholder}
+              quoteNumberPlaceholder={
+                offline && takesOfflineNumber
+                  ? offlineNumberPreview ?? "set when the server is back"
+                  : quoteNumberPlaceholder
+              }
+              quoteNumberLockedNote={
+                offline && takesOfflineNumber
+                  ? "Working offline: new quotes use this computer's own number series, so the number can never clash with another quote."
+                  : undefined
+              }
               onQuoteNumber={(value) => dispatch({ type: "SET_QUOTE_NUMBER", value })}
               errors={custErrors}
             />
