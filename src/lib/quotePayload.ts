@@ -23,6 +23,25 @@ export class QuoteConflictError extends Error {
   }
 }
 
+/**
+ * The quote number is already on another quote (quotes_number_unique). Typed
+ * separately so Generate can quietly take the next free number when the
+ * number was assigned automatically, rather than asking the rep to fix a
+ * collision they didn't cause.
+ */
+export class QuoteNumberTakenError extends Error {
+  readonly quoteNumber: string;
+  constructor(quoteNumber: string) {
+    const n = quoteNumber.trim();
+    super(
+      `Quote number ${n ? `"${n}" ` : ""}is already used by another quote. ` +
+        `Change the Quote No. and press Generate again.`
+    );
+    this.name = "QuoteNumberTakenError";
+    this.quoteNumber = n;
+  }
+}
+
 /** The whole quote — header, sections and lines — as one jsonb payload. */
 export function toQuotePayload(
   quote: PersistedQuote,

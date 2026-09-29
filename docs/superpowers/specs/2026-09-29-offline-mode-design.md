@@ -100,7 +100,7 @@ need expiry rules. A per-device series needs no coordination and can never clash
 ### 5. What stays unavailable offline (with a plain message, not an error)
 - Past quotes list and opening archived quotes (lives in Supabase) — the screen shows
   only this computer's waiting quotes and says why.
-- Customers screen: read-only view of the saved copy; Add/Edit/Remove disabled.
+- Customers screen: a plain "needs the server" notice (Customer Name suggestions in the editor still work from the saved copy).
 - Revising an archived quote needs it open first, so effectively online-only. A quote that
   was already open when the outage hit can still be edited/revised (see edge cases).
 - Status changes, delete, bulk PDF download.
