@@ -4,7 +4,7 @@
 // stops two reps issuing the same one. Offline there's nobody to ask — and a
 // number, once printed, can never change, because the customer already has it.
 // So each browser gets its own series, the way a shop's tills each number
-// their own receipts: `PPF /D3-1/2026-27` is device D3's first offline Prime
+// their own receipts: `PPF/D3-1/2026-27` is device D3's first offline Prime
 // quote of 2026-27. Two devices can never produce the same number, and the
 // main series never sees these (its counter only reads purely numeric middles).
 //
@@ -36,7 +36,7 @@ export function financialYearLabel(d: Date): string {
 }
 
 export function formatOfflineNumber(company: string, deviceCode: string, k: number, fy: string): string {
-  return `${company} /${deviceCode}-${k}/${fy}`;
+  return `${company}/${deviceCode}-${k}/${fy}`;
 }
 
 /** True for a number from a device's offline series (and its revisions). */

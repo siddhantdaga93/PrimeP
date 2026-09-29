@@ -1117,6 +1117,8 @@ button.block {
    rather than scrolling them inside a 1280px column. */
 .page-stage.page-stage-wide {
   max-width: 1760px;
+  padding-left: 20px;
+  padding-right: 20px;
 }
 .quotes-count {
   font-size: 12px;
@@ -1200,7 +1202,8 @@ button.block {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  /* Label to value: 6px read as one cramped word ("CITY All"). */
+  gap: 9px;
   height: 30px;
   /* 28px right: the value is right-aligned against the arrow now, and 22px
      left it touching the chevron. */
@@ -2696,9 +2699,8 @@ button.block {
 /* "Show removed" is a plain button styled as a chip — no dropdown behind it,
    so no chevron, and even padding either side. */
 .filter-chip.removed-toggle {
-  padding: 0 13px;
+  padding: 0 14px;
   font: inherit;
-  font-size: 13px;
   color: var(--ink);
 }
 .filter-chip.removed-toggle::after {
@@ -2715,80 +2717,32 @@ button.block {
   cursor: help;
 }
 
-/* The customer table. Twelve columns, so rather than squeezing them into the
-   card it's given room: generous padding, every short fact on one line, and
-   the long ones (name, email) wrapping onto a second line instead of being
-   cut off. When the screen is narrower than the table it scrolls sideways
-   inside the card, with the tick box, number and name pinned on the left so
-   a row never loses track of whose it is. */
+/* The customer table. Same type scale as Past quotes (12.5px text, 11px
+   capital headings), and one line per row: the row height stays even however
+   long a name or email is, and a long one is trimmed with an ellipsis (the
+   full text is on hover, and the name opens the whole record). Alternate rows
+   are lightly shaded so the eye can follow a row across. Narrower than the
+   table, it scrolls sideways inside the card. */
 .customers-table-wrap {
   overflow-x: auto;
   /* Room below the last row for the scrollbar, so it doesn't sit on it. */
   padding-bottom: 2px;
 }
-.customers-table {
-  font-size: 13px;
-  border-collapse: separate;
-  border-spacing: 0;
-}
 .customers-table th,
 .customers-table td {
-  padding: 12px 16px;
+  padding: 10px 12px;
   white-space: nowrap;
   vertical-align: middle;
 }
 .customers-table th {
-  padding-top: 10px;
-  padding-bottom: 10px;
+  padding-top: 9px;
+  padding-bottom: 9px;
 }
-.quotes-table td.nowrap {
-  white-space: nowrap;
-}
-
-/* Pinned columns: an opaque background of their own, or the columns
-   scrolling underneath would show through. Every row state that tints a row
-   has to tint these cells too. */
-.customers-table .col-pick,
-.customers-table .col-no,
-.customers-table .col-name {
-  position: sticky;
-  background: var(--panel);
-  z-index: 1;
-}
-.customers-table th.col-pick,
-.customers-table th.col-no,
-.customers-table th.col-name {
-  z-index: 2;
-}
-.customers-table .col-pick {
-  left: 0;
-  width: 44px;
-  min-width: 44px;
-  max-width: 44px;
-  padding-left: 14px;
-  padding-right: 0;
-}
-.customers-table .col-no {
-  left: 44px;
-  width: 60px;
-  min-width: 60px;
-  max-width: 60px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.customers-table .col-name {
-  left: 104px;
-  /* Wide enough that even a long "... CONSTRUCTIONS PRIVATE LIMITED"
-     takes two lines, not three. */
-  min-width: 320px;
-  max-width: 360px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  /* The edge between the pinned columns and the scrolling ones. */
-  box-shadow: inset -1px 0 0 var(--border);
+.customers-table tbody tr:nth-child(even) td {
+  background: #f2f5f8;
 }
 .customers-table tbody tr:hover td {
-  background: #f6f9fc;
+  background: #e8eef5;
 }
 .customers-table tbody tr.is-selected td {
   background: #fdf3f3;
@@ -2797,12 +2751,33 @@ button.block {
 .customers-table tbody tr.is-highlighted td {
   background: #eaf6ef;
 }
+/* The Past quotes rule that hovers a whole row would paint over the zebra
+   shading; the cells above carry the colour instead. */
+.customers-table tbody tr:hover {
+  background: none;
+}
 
+.customers-table .col-pick {
+  width: 32px;
+  padding-left: 12px;
+  padding-right: 0;
+}
+.customers-table .col-no {
+  width: 56px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.customers-table .col-name {
+  min-width: 240px;
+}
+.customers-table .col-attn {
+  min-width: 100px;
+}
 .customers-table .col-city {
-  min-width: 110px;
+  min-width: 100px;
 }
 .customers-table .col-state {
-  min-width: 140px;
+  min-width: 110px;
 }
 .customers-table .col-mobile,
 .customers-table .col-gst {
@@ -2810,26 +2785,38 @@ button.block {
 }
 /* A GSTIN is always 15 characters — room for all of them on one line. */
 .customers-table .col-gst {
-  min-width: 160px;
+  min-width: 140px;
 }
-/* Shown in full, never cut off: a long address wraps at a sensible width. */
-.customers-table td.col-email {
-  min-width: 240px;
-  max-width: 300px;
-  white-space: normal;
-  /* Breaks at the <wbr>s BreakableEmail puts after the @ and dots; only a
-     single piece too long for the column is split mid-word. */
-  overflow-wrap: break-word;
+.customers-table .col-email {
+  min-width: 170px;
 }
 .customers-table .col-person {
-  min-width: 96px;
+  min-width: 84px;
 }
 .customers-table .col-date {
-  min-width: 108px;
+  min-width: 96px;
+}
+
+/* A cell's text on one line, trimmed with an ellipsis past --clip. */
+.cell-clip {
+  display: block;
+  max-width: var(--clip, 240px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.name-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 340px;
 }
 
 /* The name opens the customer, but reads as the name, not as a button. */
 .customer-name-link {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
   border: none;
   background: none;
   padding: 0;
@@ -2838,7 +2825,9 @@ button.block {
   color: var(--ink);
   text-align: left;
   border-radius: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .customer-name-link:hover:not(:disabled) {
   background: none;
@@ -2846,13 +2835,8 @@ button.block {
   color: var(--accent-blue);
   text-decoration: underline;
 }
-/* Same small caps-and-muted line Past quotes puts a city in under a name. */
-.customer-attn {
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
+.customer-notes-mark {
+  flex: none;
 }
 
 /* The action bar for ticked rows, just above the table. Quiet until
@@ -2958,20 +2942,12 @@ button.block {
     max-height: calc(100vh - 20px);
   }
 
-  /* Pinned columns would take most of a phone's width; let everything
-     scroll together instead. */
-  .customers-table .col-pick,
-  .customers-table .col-no,
-  .customers-table .col-name {
-    position: static;
-    box-shadow: none;
-  }
-  .customers-table .col-name {
-    min-width: 190px;
-  }
   .customers-table th,
   .customers-table td {
-    padding: 10px 12px;
+    padding: 9px 12px;
+  }
+  .customers-table .col-name {
+    min-width: 200px;
   }
 }
 

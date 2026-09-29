@@ -52,12 +52,13 @@ describe("offline numbers", () => {
   const s: DeviceState = { code: "D3", counters: {} };
 
   it("have the normal shape with the device and count in the middle", () => {
-    expect(formatOfflineNumber("PPF", "D3", 1, "2026-27")).toBe("PPF /D3-1/2026-27");
+    expect(formatOfflineNumber("PPF", "D3", 1, "2026-27")).toBe("PPF/D3-1/2026-27");
   });
 
   it("are recognised, including their revisions, and normal numbers aren't", () => {
-    expect(isOfflineSeries("PPF /D3-1/2026-27")).toBe(true);
-    expect(isOfflineSeries("RISHI /D12-40/2026-27 REVISED 2")).toBe(true);
+    expect(isOfflineSeries("PPF/D3-1/2026-27")).toBe(true);
+    expect(isOfflineSeries("PPF /D3-1/2026-27")).toBe(true); // the shape with a space, if one ever exists
+    expect(isOfflineSeries("RISHI/D12-40/2026-27 REVISED 2")).toBe(true);
     expect(isOfflineSeries("PPF /64/2026-27")).toBe(false);
     expect(isOfflineSeries("PPF /64/2026-27 REVISED")).toBe(false);
     expect(isOfflineSeries("")).toBe(false);
@@ -65,21 +66,21 @@ describe("offline numbers", () => {
 
   it("peek doesn't use a number up; take does", () => {
     const now = ist(2026, 9, 29);
-    expect(peekOfflineNumber(s, "PPF", now)).toBe("PPF /D3-1/2026-27");
+    expect(peekOfflineNumber(s, "PPF", now)).toBe("PPF/D3-1/2026-27");
     const a = takeOfflineNumber(s, "PPF", now);
-    expect(a.number).toBe("PPF /D3-1/2026-27");
+    expect(a.number).toBe("PPF/D3-1/2026-27");
     const b = takeOfflineNumber(a.next, "PPF", now);
-    expect(b.number).toBe("PPF /D3-2/2026-27");
-    expect(peekOfflineNumber(b.next, "PPF", now)).toBe("PPF /D3-3/2026-27");
+    expect(b.number).toBe("PPF/D3-2/2026-27");
+    expect(peekOfflineNumber(b.next, "PPF", now)).toBe("PPF/D3-3/2026-27");
   });
 
   it("count each company and each financial year separately", () => {
     const now = ist(2026, 9, 29);
     const a = takeOfflineNumber(s, "PPF", now);
     const b = takeOfflineNumber(a.next, "RISHI", now);
-    expect(b.number).toBe("RISHI /D3-1/2026-27");
+    expect(b.number).toBe("RISHI/D3-1/2026-27");
     const c = takeOfflineNumber(b.next, "PPF", ist(2027, 4, 1));
-    expect(c.number).toBe("PPF /D3-1/2027-28");
+    expect(c.number).toBe("PPF/D3-1/2027-28");
   });
 });
 
@@ -92,8 +93,8 @@ describe("storage", () => {
   it("claims consecutive numbers and remembers them across reloads", async () => {
     saveDeviceCode("D5");
     const now = ist(2026, 9, 29);
-    expect(await claimOfflineNumber("PPF", now)).toBe("PPF /D5-1/2026-27");
-    expect(await claimOfflineNumber("PPF", now)).toBe("PPF /D5-2/2026-27");
+    expect(await claimOfflineNumber("PPF", now)).toBe("PPF/D5-1/2026-27");
+    expect(await claimOfflineNumber("PPF", now)).toBe("PPF/D5-2/2026-27");
     expect(loadDevice()).toEqual({ code: "D5", counters: { "PPF|2026-27": 2 } });
   });
 
@@ -102,9 +103,9 @@ describe("storage", () => {
     saveDeviceCode("D5");
     await claimOfflineNumber("PPF", now);
     saveDeviceCode("D5");
-    expect(await claimOfflineNumber("PPF", now)).toBe("PPF /D5-2/2026-27");
+    expect(await claimOfflineNumber("PPF", now)).toBe("PPF/D5-2/2026-27");
     saveDeviceCode("D9");
-    expect(await claimOfflineNumber("PPF", now)).toBe("PPF /D9-1/2026-27");
+    expect(await claimOfflineNumber("PPF", now)).toBe("PPF/D9-1/2026-27");
   });
 
   it("ignores junk in storage", () => {
@@ -127,7 +128,7 @@ describe("storage", () => {
     } finally {
       localStorage.setItem = setItem;
     }
-    expect(await claimOfflineNumber("PPF", ist(2026, 9, 29))).toBe("PPF /D5-1/2026-27");
+    expect(await claimOfflineNumber("PPF", ist(2026, 9, 29))).toBe("PPF/D5-1/2026-27");
   });
 
   describe("two tabs at the same instant", () => {
@@ -153,7 +154,7 @@ describe("storage", () => {
       const now = ist(2026, 9, 29);
       const got = await Promise.all([claimOfflineNumber("PPF", now), claimOfflineNumber("PPF", now)]);
       expect(new Set(got).size).toBe(2);
-      expect(got.sort()).toEqual(["PPF /D2-1/2026-27", "PPF /D2-2/2026-27"]);
+      expect(got.sort()).toEqual(["PPF/D2-1/2026-27", "PPF/D2-2/2026-27"]);
     });
   });
 });

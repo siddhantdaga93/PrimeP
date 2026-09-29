@@ -29,9 +29,9 @@ need expiry rules. A per-device series needs no coordination and can never clash
 - Every browser that signs in online gets a **device code** from the database: `D1`, `D2`,
   `D3`… (a sequence; never reused).
 - Offline quotes are numbered on that device's own series, per company and financial year:
-  **`PPF /D3-1/2026-27`, `PPF /D3-2/2026-27`…** (device 3's first and second offline Prime
+  **`PPF/D3-1/2026-27`, `PPF/D3-2/2026-27`…** (device 3's first and second offline Prime
   quotes). Same shape as normal numbers, so revisions work unchanged
-  (`PPF /D3-1/2026-27 REVISED`).
+  (`PPF/D3-1/2026-27 REVISED`).
 - The main series is untouched: `next_quote_number` only counts numbers whose middle part
   is purely digits, so `D3-1` is invisible to it — no gaps, no out-of-order numbers.
 - The device's counter lives in localStorage with the device code. If storage is cleared,
@@ -79,7 +79,7 @@ need expiry rules. A per-device series needs no coordination and can never clash
 ### 3. Supabase goes down in the middle of work (signed in normally)
 - Generate asks for the next number / saves as today. If that fails with a network-type
   error it retries once, then shows: "Can't reach the server. [Try again]
-  [Save on this computer — number will be PPF /D3-1/2026-27]". Nothing has been printed
+  [Save on this computer — number will be PPF/D3-1/2026-27]". Nothing has been printed
   yet at this point (printing is only offered after a save), so switching number is safe.
 - The app then switches into offline mode (banner) until the server answers again.
 

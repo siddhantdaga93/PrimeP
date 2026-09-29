@@ -219,7 +219,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
             <span className="search-icon">⌕</span>
             <input
               className="quotes-search"
-              placeholder="Search name, no., city, mobile, GST…"
+              placeholder="Search name, city, mobile, GST…"
               value={filters.search}
               onChange={(e) => setFilter("search", e.target.value)}
               aria-label="Search customers"
@@ -395,6 +395,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
                 </th>
                 <th className="num col-no">No.</th>
                 <th className="col-name">Customer</th>
+                <th className="col-attn">Kind Attn</th>
                 <th className="col-city">City</th>
                 <th className="col-state">State</th>
                 <th className="col-mobile">Mobile</th>
@@ -428,33 +429,42 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
                     </td>
                     <td className="num col-no">{c.customerNo ?? dash}</td>
                     <td className="col-name">
-                      {filters.showRemoved ? (
-                        c.name || <span className="muted">{NO_NAME}</span>
-                      ) : (
-                        <button
-                          className="customer-name-link"
-                          onClick={() => setEditing(c)}
-                          title="Open to view or edit"
-                        >
-                          {c.name || <span className="muted">{NO_NAME}</span>}
-                        </button>
-                      )}
-                      {c.notes && (
-                        <span className="customer-notes-mark" title={c.notes} aria-label="Has notes">
-                          {" "}
-                          📝
-                        </span>
-                      )}
-                      {(c.kindAttnTitle || c.kindAttnName) && (
-                        <div className="customer-attn">
-                          Kind Attn: {[c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" ")}
-                        </div>
-                      )}
+                      <div className="name-cell">
+                        {filters.showRemoved ? (
+                          <span className="cell-clip" title={c.name}>
+                            {c.name || <span className="muted">{NO_NAME}</span>}
+                          </span>
+                        ) : (
+                          <button
+                            className="customer-name-link"
+                            onClick={() => setEditing(c)}
+                            title={c.name ? `${c.name} — open to view or edit` : "Open to view or edit"}
+                          >
+                            {c.name || <span className="muted">{NO_NAME}</span>}
+                          </button>
+                        )}
+                        {c.notes && (
+                          <span className="customer-notes-mark" title={c.notes} aria-label="Has notes">
+                            📝
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="col-attn">
+                      {[c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" ") || dash}
                     </td>
                     <td className="col-city">{c.city || dash}</td>
                     <td className="col-state">{c.state || dash}</td>
                     <td className="col-mobile">{c.mobile || dash}</td>
-                    <td className="col-email">{c.email ? <BreakableEmail email={c.email} /> : dash}</td>
+                    <td className="col-email">
+                      {c.email ? (
+                        <span className="cell-clip" title={c.email}>
+                          {c.email}
+                        </span>
+                      ) : (
+                        dash
+                      )}
+                    </td>
                     <td className="col-gst">{c.gst || dash}</td>
                     <td className="col-person">{c.createdBy || dash}</td>
                     <td className="col-date">{formatDate(c.createdAt) || dash}</td>
@@ -516,25 +526,4 @@ function namesList(list: DirectoryCustomer[]): string {
   const names = list.slice(0, SHOWN).map(displayName);
   const rest = list.length - names.length;
   return rest > 0 ? `${names.join(", ")} and ${rest} more` : names.join(", ");
-}
-
-/**
- * An email that wraps at its natural joins — after the @ and each dot — so a
- * long one reads "purchase.department16@ / arunachalashiva… .co.in" rather
- * than breaking at whatever letter the column edge happens to fall on.
- */
-function BreakableEmail({ email }: { email: string }) {
-  // Not split(/(?<=[@.])/): a lookbehind is a syntax error on iPhones before
-  // iOS 16.4, and would take the whole app down there, not just this cell.
-  const parts = email.replace(/([@.])/g, "$1\n").split("\n");
-  return (
-    <>
-      {parts.map((part, i) => (
-        <span key={i}>
-          {part}
-          {i < parts.length - 1 && <wbr />}
-        </span>
-      ))}
-    </>
-  );
 }
