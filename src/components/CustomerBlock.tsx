@@ -41,6 +41,10 @@ export default function CustomerBlock({
   onQuoteNumber,
   errors,
 }: Props) {
+  // The suggestion is a real number ("PPF/467/2026-27") once the database has
+  // answered; before that it's just a bare counter that would flash and change.
+  const nextIsReal = quoteNumberPlaceholder.includes("/");
+
   const typed = useTypedField();
 
   // Formatting problems (a half-typed pincode, a 9-digit mobile) are only shown
@@ -222,15 +226,31 @@ export default function CustomerBlock({
           <label className="field">
             <span className="cap">Quote No.</span>
             <input
-              value={quoteNumberLockedNote ? "" : quoteNumber}
-              onChange={(e) => onQuoteNumber(e.target.value)}
+              value={
+                quoteNumberLockedNote
+                  ? quoteNumberPlaceholder
+                  : quoteNumber || (nextIsReal ? quoteNumberPlaceholder : "")
+              }
+              onChange={(e) => {
+                const v = e.target.value;
+                // Typing back the suggested number is the same as leaving it
+                // to be assigned: Generate then asks for the number free at
+                // that moment, so two reps can't collide on it.
+                onQuoteNumber(v.trim() === quoteNumberPlaceholder ? "" : v);
+              }}
+              // Selects the whole number on entry, so typing replaces it; click
+              // into the middle to change just a part.
+              onFocus={(e) => e.currentTarget.select()}
               readOnly={Boolean(quoteNumberLockedNote)}
-              // Blank is fine — Generate uses this next free number. Saying
-              // "e.g." made it read like an example rather than the number
-              // the quote will actually get.
               placeholder={`Next: ${quoteNumberPlaceholder}`}
             />
-            {quoteNumberLockedNote && <span className="field-note">{quoteNumberLockedNote}</span>}
+            {quoteNumberLockedNote ? (
+              <span className="field-note">{quoteNumberLockedNote}</span>
+            ) : quoteNumber === "" && nextIsReal ? (
+              <span className="field-note muted-note">Automatic — click to change it.</span>
+            ) : quoteNumber !== "" && nextIsReal ? (
+              <span className="field-note muted-note">Your own number — clear it for automatic.</span>
+            ) : null}
           </label>
           <label className="field">
             <span className="cap">Date</span>

@@ -61,7 +61,7 @@ function sortSizes(sizes: string[]): string[] {
 const BRAND_NOTE: Record<BrandKey, string> = {
   PPF: "our own manufacture",
   SPECTRA: "Spectra, traded stock",
-  PE_PP: "PE/PP compression fittings, traded stock",
+  PE_PP: "PP compression fittings, traded stock",
 };
 
 export type CategoryDigest = {

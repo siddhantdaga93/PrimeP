@@ -55,6 +55,15 @@ describe("defaultDescription — descriptionPrefix per category", () => {
     );
   });
 
+  it("PP Fittings tab: 'PP Compression' ahead of every part name", () => {
+    expect(defaultDescription(findRow("PE_PP_FITTING", "Coupler"))).toMatch(/^PP Compression Coupler /);
+    expect(defaultDescription(findRow("PE_PP_FITTING", "Elbow 90"))).toMatch(/^PP Compression Elbow 90 /);
+    expect(defaultDescription(findRow("PE_PP_FITTING", "Tee with Male Thread Offtake"))).toMatch(
+      /^PP Compression Tee with Male Thread Offtake /
+    );
+    expect(defaultDescription(findRow("PE_PP_FITTING", "Reducer"))).toMatch(/^PP Compression Reducer /);
+  });
+
   it("the four Spectra fitting ranges: their own material ahead of the part name", () => {
     expect(defaultDescription(findRow("SPECTRA_CPVC_FITTING", "Ball Valve (Long Handle)"))).toMatch(
       /^CPVC Ball Valve /

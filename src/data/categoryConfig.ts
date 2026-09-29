@@ -65,7 +65,7 @@ export type CategoryConfig = {
 export const BRAND_OPTIONS: { key: BrandKey; label: string }[] = [
   { key: "PPF", label: "Prime" },
   { key: "SPECTRA", label: "Spectra" },
-  { key: "PE_PP", label: "PE / PP Fittings" },
+  { key: "PE_PP", label: "PP Fittings" },
 ];
 
 export const CATEGORY_CONFIGS: CategoryConfig[] = [
@@ -546,8 +546,8 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
   // --- PE/PP compression fittings (traded, own catalogue tab) ---
   {
     category: "PE_PP_FITTING",
-    label: "PE/PP Fitting",
-    group: "PE/PP",
+    label: "PP Compression Fitting",
+    group: "PP Fittings",
     brand: "PE_PP",
     // Verified against the "PE/PP Fitting PL" price list: one flat range of
     // compression fittings for PE pipe, each row named by size AS PRINTED —
@@ -566,6 +566,10 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     dropdowns: ["productFamily", "sizeInch"],
     unitOptions: ["NOS"],
     referenceFields: [],
+    // Every line reads "PP COMPRESSION COUPLER 20MM X 1/2"", "PP COMPRESSION
+    // ELBOW 90 …" — the part names alone ("Coupler", "Elbow 90") say nothing
+    // about the system, and collide with the PPR, HDPE and Spectra ranges.
+    descriptionPrefix: "PP Compression",
   },
 ];
 
@@ -579,7 +583,7 @@ export function categoryLabel(category: string): string {
   return CONFIG_BY_CATEGORY.get(category)?.label ?? category;
 }
 
-const BRAND_NAME: Record<BrandKey, string> = { PPF: "Prime", SPECTRA: "Spectra", PE_PP: "PE/PP" };
+const BRAND_NAME: Record<BrandKey, string> = { PPF: "Prime", SPECTRA: "Spectra", PE_PP: "PP" };
 
 /**
  * A category's label, with its brand added when another brand has a category

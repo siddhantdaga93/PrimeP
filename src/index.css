@@ -3356,6 +3356,9 @@ td.q-note-cell {
   font-size: 11px;
   color: var(--warn);
 }
+.field-note.muted-note {
+  color: var(--muted);
+}
 
 .modal.outbox-modal {
   max-width: 640px;
