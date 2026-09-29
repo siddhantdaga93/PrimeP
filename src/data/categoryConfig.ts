@@ -172,7 +172,10 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     // size (25mm pairs with both 1/2" and 3/4"). Stored as one descriptive
     // SizeInch string, SizeMM left at 0 — same item-style pattern as
     // MDPE_SADDLE / the Spectra *_FITTING categories.
-    dropdowns: ["productFamily", "sizeInch"],
+    // Colour (Green/Blue, same price either way) added across the whole
+    // range, same reasoning as PPR_FITTING — every PPR category gets the
+    // pick, not just the ones the source sheet happened to call out.
+    dropdowns: ["productFamily", "sizeInch", "joint"],
     unitOptions: ["NOS"],
     referenceFields: [],
     descriptionPrefix: "PPR",
@@ -184,8 +187,9 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     // Verified against the PPR Reducing Fitting price list: there is no
     // separate spec/class — just a compound size (e.g. "25 x 20mm"), stored
     // as one descriptive SizeInch string, SizeMM left at 0 — same item-style
-    // pattern as PPR_THREADED.
-    dropdowns: ["productFamily", "sizeInch"],
+    // pattern as PPR_THREADED. Colour (Green/Blue) added across the whole
+    // range, same as PPR_THREADED above.
+    dropdowns: ["productFamily", "sizeInch", "joint"],
     unitOptions: ["NOS"],
     referenceFields: [],
     descriptionPrefix: "PPR",
@@ -196,9 +200,10 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     group: "PPR",
     // Verified against the PPR Threaded Weld Saddle price list: same
     // "mm x inch" size format as PPR_THREADED (e.g. "63mm x 1/2""), no
-    // separate spec/class. Stored as one descriptive SizeInch string,
+    // separate spec/class. Colour (Green/Blue) added across the whole range,
+    // same as PPR_THREADED above. Stored as one descriptive SizeInch string,
     // SizeMM left at 0.
-    dropdowns: ["productFamily", "sizeInch"],
+    dropdowns: ["productFamily", "sizeInch", "joint"],
     unitOptions: ["NOS"],
     referenceFields: [],
     descriptionPrefix: "PPR",
@@ -234,6 +239,11 @@ export const CATEGORY_CONFIGS: CategoryConfig[] = [
     group: "DWC",
     // ID and OD both print on the line (defaultDescription special-cases this
     // category, same as DWC_DRAIN) — a customer's PO for conduit states both.
+    // The category picker keeps "Electrical" (a rep needs it to tell this
+    // apart from plain DWC_DRAIN in the dropdown) but the row's own
+    // ProductFamily is just "DWC Pipe" — same shortening DWC_DRAIN already
+    // had — so the printed line doesn't carry the word at all: "DWC PIPE ID
+    // 32MM OD 40MM IS 16025 Part 24", not "DWC ELECTRICAL PIPE ...".
     dropdowns: ["sizeMM"],
     unitOptions: ["MTR"],
     referenceFields: ["odMM"],

@@ -332,7 +332,7 @@ describe("ID/OD-sized products (DWC, casing)", () => {
   // A real enquiry: "HDPE DWC PIPE ID 38 M OD 50 MM". The digest used to list
   // only the ID, so the model read 38 and 50 as two sizes and gave up.
   const dwc = (size: string) =>
-    resolveLine(line({ raw: "HDPE DWC PIPE ID 38 OD 50", category: "DWC_ELEC", productFamily: "DWC Electrical Pipe", size, qty: 2500, unit: "MTR" }), prices);
+    resolveLine(line({ raw: "HDPE DWC PIPE ID 38 OD 50", category: "DWC_ELEC", productFamily: "DWC Pipe", size, qty: 2500, unit: "MTR" }), prices);
 
   it("matches the ID label the digest tells the model to copy", () => {
     const r = dwc("38mm");

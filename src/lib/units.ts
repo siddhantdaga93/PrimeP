@@ -11,9 +11,17 @@ export function printedUnit(unit: LineUnit, qty: number): string {
   return unit;
 }
 
-/** What the unit dropdowns show for each unit. */
+/**
+ * What the unit dropdowns show for each unit. A closed native <select> always
+ * echoes its selected <option>'s own label verbatim — it can't read qty to
+ * pick "NO" vs "NOS" — so this is plain "NOS" rather than the old "NO(S)",
+ * which showed literally on screen (editor Lines table and the Review
+ * screen's custom-line Unit picker) any time a NOS custom line's dropdown was
+ * visible, qty 1 or not. The correct singular/plural word still prints on the
+ * actual quote either way — see printedUnit, which this doesn't touch.
+ */
 export const UNIT_OPTION_LABEL: Record<LineUnit, string> = {
-  NOS: "NO(S)",
+  NOS: "NOS",
   MTR: "MTR",
   LENGTH: "LENGTH",
   LTR: "LTR",

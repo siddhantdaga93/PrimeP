@@ -69,6 +69,9 @@ const FIELD_LABEL_OVERRIDES: Record<string, string> = {
   "SPECTRA_UPVC_FITTING:spec": "Type",
   "PPR:joint": "Colour",
   "PPR_FITTING:joint": "Colour",
+  "PPR_THREADED:joint": "Colour",
+  "PPR_REDUCING:joint": "Colour",
+  "PPR_SADDLE:joint": "Colour",
   "HDPE_PLB:sizeMM": "OD",
   "HDPE_PLB:spec": "Rope",
   "HDPE_PLB:joint": "Colour",
@@ -280,17 +283,19 @@ export default function LineBuilder({ prices, brand, onAdd, onAddCustom }: Props
 
   const ready = matched != null;
 
-  function resetForm() {
-    setCategory("");
-    setSelections({});
-    setUnit("MTR");
-    setQty("1");
-  }
-
   function add() {
     if (!matched) return;
     onAdd(matched, unit, coerceQty(Number(qty)));
-    resetForm(); // ready for the next entry
+    // Keep the category selected rather than clearing it — a quote's lines
+    // tend to run several items deep in the same category (a rep working
+    // through "PPR Reducing Fitting" adds one size after another), so
+    // re-picking it from the top every time just costs clicks. Only the
+    // item-specific picks (size/spec/colour) and qty reset, same as a fresh
+    // category choice would (see chooseCategory).
+    setSelections({});
+    const cfg = getCategoryConfig(category);
+    setUnit((cfg?.unitOptions[0] as LineUnit) ?? "MTR");
+    setQty("1");
   }
 
   return (

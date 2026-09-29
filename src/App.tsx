@@ -79,7 +79,6 @@ type PendingLine = { row: PriceRow; unit: LineItem["unit"]; qty: number };
 
 /** What the "Can't generate yet" banner says for each thing validateForGenerate reports. */
 const MISSING_TEXT: Record<string, string> = {
-  "Customer name": "Customer name is missing",
   "At least one line item": "No items added",
 };
 
@@ -435,12 +434,11 @@ export default function App() {
     });
   }, [state, savedQuoteId, baseUpdatedAt, mode, isGenerated, openedFromArchive, editIntent]);
 
-  // Only highlight empty required customer fields once a Generate was attempted.
-  // Name is the only one — Address and Pincode are optional, see
+  // Only highlight customer fields left half-written once a Generate was
+  // attempted — nothing in the Customer block is required, see
   // validateForGenerate.
   const custErrors = triedGenerate
     ? {
-        name: !state.customer.name.trim(),
         pincode: validation.missing.includes("Pincode"),
         mobile: validation.missing.includes("Mobile"),
         gst: validation.missing.includes("Customer GST"),
@@ -558,9 +556,6 @@ export default function App() {
     setTriedGenerate(true);
     if (mode !== "edit") setMode("edit");
     window.scrollTo({ top: 0, behavior: "smooth" });
-    if (!state.customer.name.trim()) {
-      window.setTimeout(() => document.getElementById("customer-name")?.focus(), 0);
-    }
   }
 
   /** Edit → Review: check the quote is complete, then show it as it will print. */

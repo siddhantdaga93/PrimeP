@@ -173,10 +173,15 @@ describe("defaultDescription — never says a word twice", () => {
   it("PPR Reducing Fitting sizes sort by the base pipe, then the outlet", () => {
     // compareSizesInOrder (resolve.ts) — the same sort every sizeInch
     // dropdown uses now (LineBuilder.tsx), not just this category.
-    const socket = prices
-      .filter((p) => p.category === "PPR_REDUCING" && p.productFamily === "Reducing Socket")
-      .map((p) => p.sizeInch)
-      .sort(compareSizesInOrder);
+    const socket = Array.from(
+      new Set(
+        // Green/Blue colour rows repeat every size — dedupe, since this
+        // checks the size ordering, not the colour split.
+        prices
+          .filter((p) => p.category === "PPR_REDUCING" && p.productFamily === "Reducing Socket")
+          .map((p) => p.sizeInch)
+      )
+    ).sort(compareSizesInOrder);
     // Ascending by the pipe size throughout — 25 before 32 before 40 ...
     // before 200 — and within one pipe size, ascending by outlet too (20
     // before 25 before 32), never left in whatever order the catalogue
@@ -193,9 +198,12 @@ describe("defaultDescription — never says a word twice", () => {
     const combined = reducing.filter((p) => /\d+(?:\/\d+)+mm/.test(p.sizeInch));
     expect(combined).toEqual([]);
 
+    // Green/Blue colour rows repeat every size — one colour is enough to
+    // check each outlet got its own row, which is what this asserts.
     const socket75 = reducing.filter(
       (p) =>
         p.productFamily === "Reducing Socket" &&
+        p.joint === "Green" &&
         ["75 x 20mm", "75 x 25mm", "75 x 32mm"].includes(p.sizeInch)
     );
     expect(socket75.map((p) => p.sizeInch).sort()).toEqual([
@@ -208,6 +216,7 @@ describe("defaultDescription — never says a word twice", () => {
     const tee90 = reducing.filter(
       (p) =>
         p.productFamily === "Reducing Tee" &&
+        p.joint === "Green" &&
         ["90 x 40mm", "90 x 50mm", "90 x 63mm", "90 x 75mm"].includes(p.sizeInch)
     );
     expect(tee90.map((p) => p.sizeInch).sort()).toEqual([

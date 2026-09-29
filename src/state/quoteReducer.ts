@@ -206,13 +206,19 @@ export function defaultDescription(row: PriceRow): string {
     bits.push(row.sizeInch);
   }
   if (row.spec) bits.push(row.spec);
-  // Colour only ever prints for the categories where it's a real pick (PPR,
-  // PPR_FITTING, HDPE_PLB — see categoryConfig.ts) — everywhere else Joint is
-  // either blank or a fixed reference value (e.g. MDPE_SADDLE's constant
-  // "BLUE") that's shown separately, never folded into the description.
+  // Colour only ever prints for the categories where it's a real pick (every
+  // PPR category, plus HDPE_PLB — see categoryConfig.ts) — everywhere else
+  // Joint is either blank or a fixed reference value (e.g. MDPE_SADDLE's
+  // constant "BLUE") that's shown separately, never folded into the
+  // description.
   if (
     row.joint &&
-    (row.category === "PPR" || row.category === "PPR_FITTING" || row.category === "HDPE_PLB")
+    (row.category === "PPR" ||
+      row.category === "PPR_FITTING" ||
+      row.category === "PPR_THREADED" ||
+      row.category === "PPR_REDUCING" ||
+      row.category === "PPR_SADDLE" ||
+      row.category === "HDPE_PLB")
   ) {
     bits.push(row.joint);
   }
@@ -788,18 +794,16 @@ export type Validation = {
 };
 
 /**
- * Generate is allowed only when name+address filled, >=1 line, signatory chosen. §5.8
+ * Generate is allowed once there's >=1 line and a signatory chosen. §5.8
  *
- * Pincode is deliberately not required. Plenty of real enquiries arrive without
- * one, and the printed quote already handles a blank pincode (the city/state
- * line just omits the " - 560034" suffix) — so blocking Generate over it only
- * ever meant a rep inventing a number to get past the banner.
+ * Nothing in the Customer block blocks Generate, including the name — a rep
+ * filling in a quote before the customer's details are settled shouldn't be
+ * stopped by the banner. Pincode/Mobile/GST/Date may still be left blank, but
+ * not left half-written: a 5-digit pincode or 9-digit mobile on a printed
+ * quote is worse than none.
  */
 export function validateForGenerate(state: QuoteState): Validation {
   const missing: string[] = [];
-  if (!state.customer.name.trim()) missing.push("Customer name");
-  // Optional fields may be left out, but not left half-written: a 5-digit
-  // pincode or 9-digit mobile on a printed quote is worse than none.
   if (pincodeProblem(state.customer.pincode)) missing.push("Pincode");
   if (mobileProblem(state.customer.mobile)) missing.push("Mobile");
   if (gstProblem(state.customer.gst)) missing.push("Customer GST");

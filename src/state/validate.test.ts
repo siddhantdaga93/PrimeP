@@ -33,13 +33,15 @@ describe("validateForGenerate", () => {
     expect(v.missing).toEqual([]);
   });
 
-  it("requires a customer name", () => {
+  it("does not require a customer name", () => {
+    // Nothing in the Customer block blocks Generate — a rep filling in a
+    // quote before the customer's details are settled shouldn't be stopped.
     const state = quoteReducer(validQuote(), {
       type: "SET_CUSTOMER",
       field: "name",
       value: "   ",
     });
-    expect(validateForGenerate(state).missing).toContain("Customer name");
+    expect(validateForGenerate(state).ok).toBe(true);
   });
 
   it("does not require an address", () => {
@@ -134,7 +136,6 @@ describe("validateForGenerate", () => {
     expect(v.ok).toBe(false);
     expect(v.missing).toEqual(
       expect.arrayContaining([
-        "Customer name",
         "At least one line item",
         "Signatory",
       ])
