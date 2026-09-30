@@ -139,8 +139,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (error) {
     const err = error as { status?: number; message?: string };
-    if (err.status === 429) return bad(res, 429, "Rate limited — wait a moment and retry.");
-    if (err.status === 529) return bad(res, 529, "The model is busy — retry shortly.");
+    if (err.status === 429) return bad(res, 429, "Rate limited. Wait a moment and retry.");
+    if (err.status === 529) return bad(res, 529, "The model is busy. Retry shortly.");
     // eslint-disable-next-line no-console
     console.error("parseTrading failed:", err.message ?? error);
     return bad(res, 502, err.message ?? "Parsing failed");

@@ -52,7 +52,7 @@ export async function parseTradingList(
         /* non-JSON error body — keep the status message */
       }
       if (response.status === 404) {
-        message = "Parsing isn't available here — run `vercel dev` instead of `npm run dev`.";
+        message = "Parsing isn't available here. Run `vercel dev` instead of `npm run dev`.";
       }
       return {
         ok: false,

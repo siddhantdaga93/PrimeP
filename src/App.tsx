@@ -1773,7 +1773,7 @@ export default function App() {
           </button>
         )}
         <HeaderMenu
-          hint="Add items from an enquiry or a supplier's price list"
+          hint="Add items from a customer enquiry or a supplier's price list"
           label={
             <>
               <span className="btn-ico" aria-hidden="true">✨</span> Import
@@ -1782,12 +1782,12 @@ export default function App() {
           items={[
             {
               label: "✨ From enquiry",
-              description: "Paste a customer's enquiry — the items are picked out for you",
+              description: "For a customer's enquiry. Item prices are picked from our catalogue.",
               onSelect: () => setMode("enquiry"),
             },
             {
               label: "📥 Trading data",
-              description: "Paste a supplier's price list — every priced row is added",
+              description: "For a supplier's price list. It prints exactly as uploaded.",
               onSelect: () => setMode("trading"),
             },
           ]}
@@ -1830,7 +1830,7 @@ export default function App() {
             Added {tradingSummary.lines.length} line
             {tradingSummary.lines.length === 1 ? "" : "s"} from the price list.
           </strong>{" "}
-          Each one carries the document's own wording and price — check them, and set
+          Each one keeps the document's own wording and price. Check them, and set
           any line's Disc % or Markup % below
           {tradingSummary.ignoredCount > 0 &&
             ` (${tradingSummary.ignoredCount} row${

@@ -82,7 +82,7 @@ export async function parseEnquiry(
       // 404 almost always means the app is running on `npm run dev`, where the
       // serverless function isn't served. Point at the fix rather than the symptom.
       if (response.status === 404) {
-        message = "Parsing isn't available here — run `vercel dev` instead of `npm run dev`.";
+        message = "Parsing isn't available here. Run `vercel dev` instead of `npm run dev`.";
       }
       return {
         ok: false,

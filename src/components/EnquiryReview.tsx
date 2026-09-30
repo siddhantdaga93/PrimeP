@@ -258,7 +258,7 @@ export default function EnquiryReview({
                 <div key={f.key} className={`review-field${f.wide ? " wide" : ""}`}>
                   <dt>{f.label}</dt>
                   <dd className={missing ? "missing" : f.value ? "" : "empty"}>
-                    {f.value || (missing ? "Missing — add in the editor" : "—")}
+                    {f.value || (missing ? "Missing. Add it in the editor" : "-")}
                   </dd>
                 </div>
               );
@@ -378,7 +378,7 @@ export default function EnquiryReview({
                         </select>
                       </>
                     ) : (
-                      <span className="review-plain">{options[0]?.label ?? "—"}</span>
+                      <span className="review-plain">{options[0]?.label ?? "-"}</span>
                     )}
                     {matchedRow && decision === "auto" && (
                       <button
@@ -386,7 +386,7 @@ export default function EnquiryReview({
                         className="link-btn review-leaveout-link"
                         onClick={() => decide(row.key, "skip")}
                       >
-                        Not this — leave out
+                        Not this, leave out
                       </button>
                     )}
                     {note && <div className="review-note">{note}</div>}
@@ -413,10 +413,10 @@ export default function EnquiryReview({
                     )}
                   </td>
                   <td className="num review-col-qty">
-                    {planned ? `${planned.qty} ${printedUnit(planned.unit, planned.qty)}` : row.qty > 0 ? row.qty : "—"}
+                    {planned ? `${planned.qty} ${printedUnit(planned.unit, planned.qty)}` : row.qty > 0 ? row.qty : "-"}
                   </td>
                   <td className="num review-col-amount">
-                    {planned ? money(amountOf(planned.row, planned.unit, planned.qty)) : "—"}
+                    {planned ? money(amountOf(planned.row, planned.unit, planned.qty)) : "-"}
                   </td>
                   <td className="review-col-flag">
                     {openNoteFor !== row.key && (
@@ -495,7 +495,7 @@ function rowNote(
 ): string {
   if (!resolution) return "The model read this as not our supply";
   if (decision.startsWith("use:") && chosen) {
-    return `Different from what they asked for — the quote will supply "${describeRow(chosen)}"`;
+    return `Different from what they asked for. The quote will supply "${describeRow(chosen)}"`;
   }
   if (resolution.status === "unavailable") return resolution.reason;
   if (resolution.notes.length > 0) return resolution.notes.join("; ");

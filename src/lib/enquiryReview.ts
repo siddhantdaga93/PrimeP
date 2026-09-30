@@ -178,12 +178,12 @@ export function decisionOptions(resolution: Resolution | null): DecisionOption[]
     // resolver fell back to searching everything.
     const spansCategories = new Set(resolution.candidates.map((c) => c.category)).size > 1;
     return [
-      { value: "", label: "— choose one —" },
+      { value: "", label: "Choose one" },
       ...resolution.candidates.map((row, i) => ({
         value: `cand:${i}`,
         label: optionLabel(row, spansCategories),
       })),
-      { value: "manual", label: "None of these — price by hand" },
+      { value: "manual", label: "None of these, price by hand" },
       { value: "skip", label: "Leave out" },
     ];
   }
@@ -333,7 +333,7 @@ export function consequenceText(s: ReviewSummary): string {
   if (s.byhand > 0) parts.push(`${s.byhand} to price by hand`);
   if (s.out > 0) parts.push(`${s.out} left out`);
   const unresolved = s.pick + s.confirm;
-  if (unresolved > 0) parts.push(`${unresolved} still undecided — will be left out`);
+  if (unresolved > 0) parts.push(`${unresolved} still undecided (will be left out)`);
   if (parts.length === 0) return "Nothing to add yet.";
   return parts.join(" · ");
 }

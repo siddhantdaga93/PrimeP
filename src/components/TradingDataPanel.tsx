@@ -96,7 +96,7 @@ export default function TradingDataPanel({ onApply, onCancel }: Props) {
       <h2>Import a trading / supplier price list</h2>
       <ul className="enquiry-points">
         <li>Paste or attach the supplier's price list.</li>
-        <li>Every priced row is added to the quote — nothing is left out.</li>
+        <li>Every priced row is added and prints exactly as uploaded.</li>
         <li>Set discounts or markup afterwards, in the quote itself.</li>
       </ul>
 
