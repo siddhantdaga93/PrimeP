@@ -5,6 +5,7 @@
 // keeping the client calls separate too means neither can quietly grow a
 // dependency on the other's shape.
 import type { TradingLine } from "./parseTypes";
+import { authHeaders } from "./authHeaders";
 import { fileToAttachment, type Attachment, type ParseUsage } from "./parseClient";
 
 export type { Attachment };
@@ -32,7 +33,7 @@ export async function parseTradingList(
   try {
     const response = await fetch(ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await authHeaders(),
       body: JSON.stringify({
         input,
         attachments: attachments.map(({ kind, mediaType, data }) => ({

@@ -14,6 +14,7 @@
 // alter this one.
 import Anthropic from "@anthropic-ai/sdk";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { requireSignedIn } from "./_auth.js";
 import { SYSTEM_PROMPT, PARSE_TOOL } from "./_prompts/trading.js";
 import { repairResult } from "./parse.js";
 
@@ -44,6 +45,9 @@ function bad(res: VercelResponse, status: number, message: string) {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return bad(res, 405, "Use POST");
 
+  const auth = await requireSignedIn(req);
+  if (!auth.ok) return bad(res, auth.status, auth.message);
+
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return bad(
@@ -51,11 +55,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       500,
       "ANTHROPIC_API_KEY is not set on the server. Add it in Vercel → Settings → Environment Variables."
     );
-  }
-
-  const sharedSecret = process.env.PARSE_SHARED_SECRET;
-  if (sharedSecret && req.headers["x-parse-key"] !== sharedSecret) {
-    return bad(res, 401, "Unauthorised");
   }
 
   const body = (req.body ?? {}) as ParseBody;

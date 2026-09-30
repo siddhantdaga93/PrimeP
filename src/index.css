@@ -3949,3 +3949,17 @@ td.q-note-cell {
     display: none;
   }
 }
+
+/* Shown only if a screen crashes while drawing (see ErrorBoundary.tsx). */
+.crash-page {
+  max-width: 420px;
+  margin: 15vh auto 0;
+  padding: 0 16px;
+  text-align: center;
+}
+.crash-page ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 20px;
+  color: var(--muted, #555);
+}

@@ -9,6 +9,7 @@
 // updated Google Sheet — without redeploying this function.
 import Anthropic from "@anthropic-ai/sdk";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { requireSignedIn } from "./_auth.js";
 // Extension required: Vercel compiles this file straight to plain Node ESM
 // rather than bundling, and this project's package.json has "type": "module",
 // so Node's native ESM resolver needs the real .js filename — an extension-less
@@ -91,6 +92,9 @@ export function repairResult(input: unknown): Record<string, unknown> | null {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return bad(res, 405, "Use POST");
 
+  const auth = await requireSignedIn(req);
+  if (!auth.ok) return bad(res, auth.status, auth.message);
+
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return bad(
@@ -98,13 +102,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       500,
       "ANTHROPIC_API_KEY is not set on the server. Add it in Vercel → Settings → Environment Variables."
     );
-  }
-
-  // Optional shared passphrase. Unset means open; set means the app must send a
-  // matching x-parse-key header. Lets access be tightened later without a code change.
-  const sharedSecret = process.env.PARSE_SHARED_SECRET;
-  if (sharedSecret && req.headers["x-parse-key"] !== sharedSecret) {
-    return bad(res, 401, "Unauthorised");
   }
 
   const body = (req.body ?? {}) as ParseBody;

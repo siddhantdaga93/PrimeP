@@ -6,6 +6,7 @@
 import type { PriceRow } from "../data/types";
 import type { ParsedRequest } from "./parseTypes";
 import { buildCatalogueDigest } from "./catalogueDigest";
+import { authHeaders } from "./authHeaders";
 
 export type Attachment = {
   kind: "image" | "pdf";
@@ -59,7 +60,7 @@ export async function parseEnquiry(
   try {
     const response = await fetch(ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await authHeaders(),
       body: JSON.stringify({
         digest: buildCatalogueDigest(prices),
         input,
