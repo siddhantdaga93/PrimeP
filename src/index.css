@@ -307,10 +307,84 @@ body {
   transition: opacity 0.12s ease, transform 0.12s ease;
 }
 .editor-panel-toggle:hover .editor-tip,
-.editor-panel-toggle:focus-visible .editor-tip {
+.editor-panel-toggle:focus-visible .editor-tip,
+.tip-host:hover > .editor-tip,
+.tip-host:focus-visible > .editor-tip {
   opacity: 1;
   transform: none;
   transition-delay: 0.35s;
+}
+.tip-host {
+  position: relative;
+}
+/* Open menu: the menu says it all, the tooltip steps aside. */
+.tip-host[aria-expanded="true"] > .editor-tip {
+  display: none;
+}
+/* Anchored to the right edge of its button and reaching left, for controls at
+   the right end of the header. */
+.editor-tip.tip-left {
+  right: 0;
+  left: auto;
+  white-space: normal;
+  width: max-content;
+  max-width: 260px;
+  font-weight: 500;
+}
+
+.editor-corner {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+}
+
+/* The quick look: the hidden column, floated open under its corner while the
+   pointer is there. Real and usable (the discount and terms are live), but a
+   guest — it leaves with the pointer unless the toggle is clicked. */
+.editor-toolbar[data-peek="true"] .editor-tip {
+  display: none;
+}
+.editor-peek-caption {
+  display: none;
+}
+.editor-side-inner.is-collapsed.is-peeking {
+  position: absolute;
+  top: 50px;
+  right: 32px;
+  z-index: 40;
+  width: 380px;
+  max-width: calc(100vw - 64px);
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow: 0 18px 48px rgba(15, 30, 50, 0.22), 0 2px 6px rgba(15, 30, 50, 0.08);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  animation: editor-peek-in 0.16s cubic-bezier(0.32, 0.72, 0, 1) both;
+  transition: none;
+}
+.editor-side-inner.is-collapsed.is-peeking .editor-peek-caption {
+  display: block;
+  margin: 0 2px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+@keyframes editor-peek-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* The column fades as it slides, and is out of reach (no tab stops, no clicks)
@@ -355,6 +429,7 @@ body {
   .layout-resizable .editor-columns-group > [data-panel],
   .editor-side-inner,
   .editor-side-inner.is-collapsed,
+  .editor-side-inner.is-collapsed.is-peeking,
   .editor-total-readout {
     transition: none !important;
     animation: none !important;
@@ -1764,7 +1839,7 @@ button.block {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  min-width: 170px;
+  min-width: 290px;
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -1778,11 +1853,27 @@ button.block {
   text-align: left;
   border: none;
   background: none;
-  border-radius: 6px;
-  padding: 7px 9px;
-  font-size: 12.5px;
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
+}
+.hdr-menu-label {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+}
+/* What each choice is for, one line, always visible — so nobody has to open
+   one to find out. */
+.hdr-menu-desc {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: normal;
+  line-height: 1.35;
 }
 .hdr-menu button:hover:not(:disabled) {
   background: #f2f5f8;
@@ -3148,6 +3239,21 @@ button.block {
     flex: 1 1 auto;
     min-width: max-content;
   }
+  /* The Import menu is wider than its button; on a phone it spans the header
+     rather than running off the screen, and hover tooltips (which a touch
+     screen can't show) stay out of the way. */
+  .app-header-actions .hdr-menu-wrap {
+    position: static;
+  }
+  .app-header-actions .hdr-menu {
+    left: 12px;
+    right: 12px;
+    min-width: 0;
+    top: calc(100% + 4px);
+  }
+  .tip-host > .editor-tip {
+    display: none;
+  }
   /* The little icons are what let four buttons share a phone-width row. */
   .app-header-actions .btn-ico {
     display: none;
@@ -3778,4 +3884,33 @@ td.q-note-cell {
   .doc-type-strip {
     display: none;
   }
+}
+
+/* ---------------- Import screens: the short version ---------------- */
+
+.enquiry-points {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.enquiry-points li {
+  position: relative;
+  padding-left: 22px;
+}
+.enquiry-points li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.5em;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--accent);
+  box-sizing: border-box;
 }

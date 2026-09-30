@@ -160,10 +160,11 @@ export default function EnquiryPanel({ prices, onApply, onCancel }: Props) {
     return (
       <div className="card enquiry-card">
         <h2>New quote from an enquiry</h2>
-        <p className="enquiry-intro">
-          Paste an email, WhatsApp list or BOQ, or attach a photo or PDF. You'll
-          check everything before it reaches the quote.
-        </p>
+        <ul className="enquiry-points">
+          <li>Paste an email, WhatsApp list or BOQ — or attach a photo or PDF.</li>
+          <li>The items are read and matched to our catalogue.</li>
+          <li>You check everything before it reaches the quote.</li>
+        </ul>
 
         <label className="field">
           <span className="cap">Customer enquiry</span>

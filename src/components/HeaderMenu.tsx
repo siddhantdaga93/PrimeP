@@ -6,15 +6,19 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 type Item = {
   label: string;
+  /** One short line saying what this choice is for. */
+  description?: string;
   onSelect: () => void;
 };
 
 type Props = {
   label: ReactNode;
   items: Item[];
+  /** Shown on hover, before the menu is opened — what this whole menu is for. */
+  hint?: string;
 };
 
-export default function HeaderMenu({ label, items }: Props) {
+export default function HeaderMenu({ label, items, hint }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -37,15 +41,21 @@ export default function HeaderMenu({ label, items }: Props) {
   return (
     <div className="hdr-menu-wrap" ref={wrapRef}>
       <button
-        className="ghost btn-sm hdr-menu-chip"
+        className="ghost btn-sm hdr-menu-chip tip-host"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-description={hint}
       >
         {label}
         <span className="hdr-menu-caret" aria-hidden>
           ▾
         </span>
+        {hint && (
+          <span className="editor-tip tip-left" role="tooltip">
+            {hint}
+          </span>
+        )}
       </button>
 
       {open && (
@@ -59,7 +69,8 @@ export default function HeaderMenu({ label, items }: Props) {
                 item.onSelect();
               }}
             >
-              {item.label}
+              <span className="hdr-menu-label">{item.label}</span>
+              {item.description && <span className="hdr-menu-desc">{item.description}</span>}
             </button>
           ))}
         </div>

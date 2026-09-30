@@ -1773,14 +1773,23 @@ export default function App() {
           </button>
         )}
         <HeaderMenu
+          hint="Add items from an enquiry or a supplier's price list"
           label={
             <>
               <span className="btn-ico" aria-hidden="true">✨</span> Import
             </>
           }
           items={[
-            { label: "✨ From enquiry", onSelect: () => setMode("enquiry") },
-            { label: "📥 Trading data", onSelect: () => setMode("trading") },
+            {
+              label: "✨ From enquiry",
+              description: "Paste a customer's enquiry — the items are picked out for you",
+              onSelect: () => setMode("enquiry"),
+            },
+            {
+              label: "📥 Trading data",
+              description: "Paste a supplier's price list — every priced row is added",
+              onSelect: () => setMode("trading"),
+            },
           ]}
         />
         <NewQuoteButton />

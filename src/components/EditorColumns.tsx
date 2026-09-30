@@ -14,6 +14,9 @@
 //    hidden, so nothing jumps when it is used.
 //  - Hidden, the column is properly gone — the divider and grip go with it —
 //    and the toolbar shows just the grand total beside the toggle.
+//  - Hovering that corner while it is hidden floats the summary open for a
+//    quick look (and it can be used — the discount and terms are live); it
+//    goes again when the pointer leaves. Only a click on the toggle keeps it.
 //  - Drag the divider (or focus it and use the arrow keys) to change the
 //    column's width; double-click it to snap back to the default.
 //  - The width and hidden/shown state are remembered per browser.
@@ -82,6 +85,12 @@ export default function EditorColumns({ main, side, summary }: Props) {
   // Motion is switched on once the remembered state has been applied, so a
   // column that was hidden last time doesn't visibly slide shut on page load.
   const [settled, setSettled] = useState(false);
+  // The quick look: the hidden column floated open while the pointer is over
+  // its corner. Never kept — a click on the toggle is what pins it open.
+  const [peek, setPeek] = useState(false);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const cornerRef = useRef<HTMLDivElement>(null);
   // Storage access can throw in a private window or with site data cleared —
   // never worth losing the whole editor over a remembered column width.
   const storage = useRef<Storage | undefined>(undefined);
@@ -118,12 +127,55 @@ export default function EditorColumns({ main, side, summary }: Props) {
     };
   }, [isDesktop, sidePanelRef]);
 
+  function openPeek() {
+    window.clearTimeout(closeTimer.current);
+    if (collapsed) setPeek(true);
+  }
+
+  /** After a beat, so the pointer can cross the gap between the corner and the peek. */
+  function closePeekSoon() {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      // Someone typing in it (or with a dropdown open) is not "gone".
+      if (innerRef.current?.contains(document.activeElement)) return;
+      setPeek(false);
+    }, 220);
+  }
+
   function toggleSide() {
     const panel = sidePanelRef.current;
     if (!panel) return;
+    window.clearTimeout(closeTimer.current);
+    setPeek(false);
     if (panel.isCollapsed()) panel.expand();
     else panel.collapse();
   }
+
+  // Not hidden any more (pinned open, or the width was dragged back): no peek.
+  useEffect(() => {
+    if (!collapsed) setPeek(false);
+  }, [collapsed]);
+
+  // Escape, or a click anywhere else, puts the quick look away.
+  useEffect(() => {
+    if (!peek) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPeek(false);
+    };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (innerRef.current?.contains(t) || cornerRef.current?.contains(t)) return;
+      setPeek(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [peek]);
+
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
   function resetWidth() {
     const panel = sidePanelRef.current;
@@ -147,7 +199,13 @@ export default function EditorColumns({ main, side, summary }: Props) {
       data-side-collapsed={collapsed ? "true" : "false"}
       data-animate={settled ? "true" : "false"}
     >
-      <div className="editor-toolbar no-print">
+      <div className="editor-toolbar no-print" data-peek={peek ? "true" : "false"}>
+        <div
+          className="editor-corner"
+          ref={cornerRef}
+          onMouseEnter={openPeek}
+          onMouseLeave={closePeekSoon}
+        >
         {collapsed && summary && (
           <div className="editor-total-readout" aria-live="polite">
             <span>Total</span>
@@ -158,6 +216,11 @@ export default function EditorColumns({ main, side, summary }: Props) {
           type="button"
           className="editor-panel-toggle"
           onClick={toggleSide}
+          onFocus={(e) => {
+            // Keyboard users get the quick look too — on focus, not on a mouse click.
+            if (e.currentTarget.matches(":focus-visible")) openPeek();
+          }}
+          onBlur={closePeekSoon}
           aria-label={collapsed ? "Show summary panel" : "Hide summary panel"}
           aria-expanded={!collapsed}
         >
@@ -166,6 +229,7 @@ export default function EditorColumns({ main, side, summary }: Props) {
             {collapsed ? "Show summary" : "Hide summary"}
           </span>
         </button>
+        </div>
       </div>
       <Group
         id={GROUP_ID}
@@ -198,7 +262,22 @@ export default function EditorColumns({ main, side, summary }: Props) {
           onResize={(size) => setCollapsed(size.inPixels < 1)}
           className="editor-columns-side"
         >
-          <div className={collapsed ? "editor-side-inner is-collapsed" : "editor-side-inner"}>{side}</div>
+          <div
+            ref={innerRef}
+            className={
+              "editor-side-inner" + (collapsed ? " is-collapsed" : "") + (collapsed && peek ? " is-peeking" : "")
+            }
+            onMouseEnter={openPeek}
+            onMouseLeave={closePeekSoon}
+            onBlur={closePeekSoon}
+          >
+            {collapsed && (
+              <div className="editor-peek-caption" aria-hidden={!peek}>
+                Quick look — click the icon above to keep it open
+              </div>
+            )}
+            {side}
+          </div>
         </Panel>
       </Group>
     </div>
