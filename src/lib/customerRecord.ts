@@ -288,7 +288,7 @@ export function customerProblems(
   } else if (removed) {
     out.name =
       `${removed.name}${removed.city ? `, ${removed.city}` : " (no city)"} was removed earlier — ` +
-      "restore it from Show removed instead of adding it again.";
+      "restore it from Removed instead of adding it again.";
   }
   const pin = pincodeProblem(c.pincode);
   if (pin) out.pincode = pin;
@@ -460,13 +460,13 @@ export function bulkOutcome(
   if (done.length === 1 && failed.length === 0) {
     notice =
       action === "remove"
-        ? `✓ ${done[0]} removed. It can be restored from Show removed for 6 months.`
+        ? `✓ ${done[0]} removed. It can be restored from Removed for 6 months.`
         : `✓ ${done[0]} restored — back in the list and in Customer Name suggestions.`;
   } else if (done.length > 0) {
     notice =
       action === "remove"
         ? `✓ ${done.length} customer${done.length === 1 ? "" : "s"} removed. ` +
-          "They can be restored from Show removed for 6 months."
+          "They can be restored from Removed for 6 months."
         : `✓ ${done.length} customer${done.length === 1 ? "" : "s"} restored.`;
   }
   if (failed.length === 0) return { notice, error: "" };

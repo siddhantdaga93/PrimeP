@@ -158,7 +158,7 @@ describe("customerProblems", () => {
 
   it("points a removed duplicate at Restore instead of adding it again", () => {
     const existing = [dir({ removedAt: "2026-09-30T11:00:00+00:00", removedBy: "MUKESH" })];
-    expect(customerProblems(rec(), existing).name).toMatch(/was removed earlier — restore it from Show removed/);
+    expect(customerProblems(rec(), existing).name).toMatch(/was removed earlier — restore it from Removed/);
   });
 
   it("prefers the live duplicate when there's a removed one too", () => {
@@ -369,7 +369,7 @@ describe("mergeWrittenHere", () => {
 describe("bulkOutcome", () => {
   it("names a single customer, and says how to undo a removal", () => {
     expect(bulkOutcome("remove", ["ABC"], [])).toEqual({
-      notice: "✓ ABC removed. It can be restored from Show removed for 6 months.",
+      notice: "✓ ABC removed. It can be restored from Removed for 6 months.",
       error: "",
     });
     expect(bulkOutcome("restore", ["ABC"], []).notice).toMatch(/^✓ ABC restored/);
@@ -377,7 +377,7 @@ describe("bulkOutcome", () => {
 
   it("counts several", () => {
     expect(bulkOutcome("remove", ["A", "B", "C"], []).notice).toBe(
-      "✓ 3 customers removed. They can be restored from Show removed for 6 months."
+      "✓ 3 customers removed. They can be restored from Removed for 6 months."
     );
     expect(bulkOutcome("restore", ["A", "B"], []).notice).toBe("✓ 2 customers restored.");
   });

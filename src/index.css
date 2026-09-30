@@ -176,9 +176,9 @@ body {
   min-width: 0;
 }
 
-/* The divider: a hairline with a grip pill that stays mid-screen while the
-   page scrolls, so it can always be found. The whole 14px strip is the drag
-   target; the line and pill are just the picture of it. */
+/* The divider: just a hairline. The whole 14px strip is the drag target, and
+   the line turns blue under the pointer so it is found when wanted, without
+   a handle sitting on the page the rest of the time. */
 .editor-columns-separator {
   position: relative;
   flex: 0 0 auto;
@@ -202,22 +202,6 @@ body {
   background: var(--border);
   transition: background 0.15s ease, width 0.15s ease;
 }
-.editor-columns-grip {
-  position: sticky;
-  top: calc(50vh - 20px);
-  z-index: 1;
-  width: 14px;
-  height: 34px;
-  margin-top: 120px;
-  border-radius: 7px;
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
-  /* Two columns of three dots. */
-  background: var(--panel)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='14' viewBox='0 0 8 14'%3E%3Cg fill='%235a6a78'%3E%3Ccircle cx='1.5' cy='2' r='1.1'/%3E%3Ccircle cx='6.5' cy='2' r='1.1'/%3E%3Ccircle cx='1.5' cy='7' r='1.1'/%3E%3Ccircle cx='6.5' cy='7' r='1.1'/%3E%3Ccircle cx='1.5' cy='12' r='1.1'/%3E%3Ccircle cx='6.5' cy='12' r='1.1'/%3E%3C/g%3E%3C/svg%3E")
-    center / 8px 14px no-repeat;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
 /* Hidden column: nothing left to drag; the tab above brings it back. */
 .layout-resizable[data-side-collapsed="true"] .editor-columns-separator {
   visibility: hidden;
@@ -230,12 +214,6 @@ body {
   background: var(--accent-blue);
   width: 2px;
   margin-left: -1px;
-}
-.editor-columns-separator:hover .editor-columns-grip,
-.editor-columns-separator[data-separator="active"] .editor-columns-grip,
-.editor-columns-separator:focus-visible .editor-columns-grip {
-  border-color: var(--accent-blue);
-  box-shadow: 0 0 0 3px rgba(16, 66, 138, 0.14);
 }
 
 /* The toolbar above both columns: one control, top-right, outside any card.
@@ -2996,21 +2974,43 @@ button.block {
   overflow-wrap: anywhere;
 }
 
-/* "Show removed" is a plain button styled as a chip — no dropdown behind it,
-   so no chevron, and even padding either side. */
-.filter-chip.removed-toggle {
-  padding: 0 14px;
-  font: inherit;
+/* "Removed" is not a filter and is rarely wanted, so it is not a chip: a small,
+   quiet text button at the far end of the toolbar. */
+.toolbar-row > button.removed-link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.toolbar-row > button.removed-link:hover:not(:disabled) {
+  background: #eaeef2;
   color: var(--ink);
+  box-shadow: none;
 }
-.filter-chip.removed-toggle::after {
-  display: none;
+/* Looking at removed customers is a different place, and says so. */
+.removed-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid #e7d493;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 12.5px;
 }
-.filter-chip.removed-toggle.is-on {
-  border-color: var(--accent-blue);
-  background: #eef3fb;
-  color: var(--accent-blue);
-  font-weight: 600;
+.removed-banner strong {
+  color: inherit;
 }
 
 .customer-notes-mark {

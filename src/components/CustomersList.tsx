@@ -266,20 +266,36 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
             options={CUSTOMER_SORT_OPTIONS}
             triggerClassName="filter-chip"
           />
-          <button
-            className={filters.showRemoved ? "filter-chip removed-toggle is-on" : "filter-chip removed-toggle"}
-            onClick={() => setFilter("showRemoved", !filters.showRemoved)}
-            aria-pressed={filters.showRemoved}
-          >
-            {filters.showRemoved ? "← Back to customers" : `Show removed${removedTotal ? ` (${removedTotal})` : ""}`}
-          </button>
           {filterCount > 0 && (
             <button className="clear-chip" onClick={clearFilters}>
               ✕ Clear ({filterCount})
             </button>
           )}
+          {/* Not a filter, and rarely wanted: a small, quiet control at the far
+              end, away from the chips, so it isn't opened by accident. Nothing
+              to show when nothing has been removed. */}
+          {(filters.showRemoved || removedTotal > 0) && (
+            <button
+              className="removed-link"
+              onClick={() => setFilter("showRemoved", !filters.showRemoved)}
+              title={
+                filters.showRemoved
+                  ? "Go back to the customer list"
+                  : "Customers that were removed. They are kept for 6 months."
+              }
+            >
+              {filters.showRemoved ? "← Back to customers" : `🗑 Removed (${removedTotal})`}
+            </button>
+          )}
         </div>
       </div>
+
+      {filters.showRemoved && (
+        <div className="removed-banner" role="status">
+          <strong>You're looking at removed customers.</strong>
+          <span>They are kept for 6 months, then deleted for good. Tick one to restore it.</span>
+        </div>
+      )}
 
       {/* What to do with the ticked rows. Always shown, so the actions are
           discoverable before anything is ticked. */}
@@ -506,7 +522,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
             (confirmRemove.length > 1 ? `${namesList(confirmRemove)}. ` : "") +
             (confirmRemove.length === 1 ? "It disappears" : "They disappear") +
             " from this list and from Customer Name suggestions. Past quotes aren't affected. " +
-            "Restore from Show removed within 6 months; after that it's deleted for good."
+            "Restore it from Removed within 6 months; after that it's deleted for good."
           }
           confirmLabel={confirmRemove.length === 1 ? "Remove" : `Remove (${confirmRemove.length})`}
           cancelLabel="Cancel"

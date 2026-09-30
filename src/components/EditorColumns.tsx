@@ -248,9 +248,7 @@ export default function EditorColumns({ main, side, summary }: Props) {
           className="editor-columns-separator no-print"
           onDoubleClick={resetWidth}
           title="Drag to resize · double-click to reset"
-        >
-          <span className="editor-columns-grip" aria-hidden="true" />
-        </Separator>
+        />
         <Panel
           id={SIDE_PANEL_ID}
           panelRef={sidePanelRef}
