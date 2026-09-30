@@ -4,16 +4,18 @@
 //
 // Desktop only. Below 980px the two simply stack, exactly as they always did:
 // there is no second column beside anything to resize against, a hairline
-// divider is a poor touch target, and hiding Totals on a phone would only
+// divider is a poor touch target, and hiding the summary on a phone would only
 // bury the figure a rep most needs to see. So there is no handle and no
-// collapse control there at all.
+// toggle there at all.
 //
 // On desktop:
+//  - A slim toolbar above both columns holds one control: the summary toggle,
+//    top-right, outside any card. It stays put whether the column is shown or
+//    hidden, so nothing jumps when it is used.
+//  - Hidden, the column is properly gone — the divider and grip go with it —
+//    and the toolbar shows just the grand total beside the toggle.
 //  - Drag the divider (or focus it and use the arrow keys) to change the
-//    right column's width; double-click it to snap back to the default.
-//  - The button in the right column's top-right corner hides it. Hidden, the
-//    same corner shows a small tab with the grand total, so the number that
-//    matters is never lost, and one click brings the column back.
+//    column's width; double-click it to snap back to the default.
 //  - The width and hidden/shown state are remembered per browser.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -77,6 +79,9 @@ export default function EditorColumns({ main, side, summary }: Props) {
   // True until the remembered hidden/shown choice has been applied on mount —
   // the layout changes that setup causes are not the rep choosing anything.
   const restoring = useRef(true);
+  // Motion is switched on once the remembered state has been applied, so a
+  // column that was hidden last time doesn't visibly slide shut on page load.
+  const [settled, setSettled] = useState(false);
   // Storage access can throw in a private window or with site data cleared —
   // never worth losing the whole editor over a remembered column width.
   const storage = useRef<Storage | undefined>(undefined);
@@ -106,7 +111,11 @@ export default function EditorColumns({ main, side, summary }: Props) {
       if (panel && readCollapsedPref() && !panel.isCollapsed()) panel.collapse();
       restoring.current = false;
     }, 0);
-    return () => window.clearTimeout(timer);
+    const settle = window.setTimeout(() => setSettled(true), 120);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(settle);
+    };
   }, [isDesktop, sidePanelRef]);
 
   function toggleSide() {
@@ -133,22 +142,31 @@ export default function EditorColumns({ main, side, summary }: Props) {
   }
 
   return (
-    <div className="layout layout-resizable" data-side-collapsed={collapsed ? "true" : "false"}>
-      {collapsed && (
-        <div className="editor-side-reopen-row no-print">
-          <button
-            type="button"
-            className="editor-side-reopen"
-            onClick={toggleSide}
-            title="Show totals & terms"
-            aria-label="Show totals and terms"
-          >
-            <PanelIcon open={false} />
-            <span className="editor-side-reopen-label">Totals &amp; terms</span>
-            {summary && <strong className="editor-side-reopen-total">{summary}</strong>}
-          </button>
-        </div>
-      )}
+    <div
+      className="layout layout-resizable"
+      data-side-collapsed={collapsed ? "true" : "false"}
+      data-animate={settled ? "true" : "false"}
+    >
+      <div className="editor-toolbar no-print">
+        {collapsed && summary && (
+          <div className="editor-total-readout" aria-live="polite">
+            <span>Total</span>
+            <strong>{summary}</strong>
+          </div>
+        )}
+        <button
+          type="button"
+          className="editor-panel-toggle"
+          onClick={toggleSide}
+          aria-label={collapsed ? "Show summary panel" : "Hide summary panel"}
+          aria-expanded={!collapsed}
+        >
+          <PanelIcon open={!collapsed} />
+          <span className="editor-tip" role="tooltip">
+            {collapsed ? "Show summary" : "Hide summary"}
+          </span>
+        </button>
+      </div>
       <Group
         id={GROUP_ID}
         orientation="horizontal"
@@ -180,18 +198,7 @@ export default function EditorColumns({ main, side, summary }: Props) {
           onResize={(size) => setCollapsed(size.inPixels < 1)}
           className="editor-columns-side"
         >
-          <div className="editor-side-inner" style={collapsed ? { visibility: "hidden" } : undefined}>
-            <button
-              type="button"
-              className="editor-side-collapse no-print"
-              onClick={toggleSide}
-              title="Hide totals & terms"
-              aria-label="Hide totals and terms"
-            >
-              <PanelIcon open />
-            </button>
-            {side}
-          </div>
+          <div className={collapsed ? "editor-side-inner is-collapsed" : "editor-side-inner"}>{side}</div>
         </Panel>
       </Group>
     </div>
