@@ -10,6 +10,7 @@ import {
   reviewSummary,
   rowOutcome,
   OUTCOME_ORDER,
+  OUTCOME_LABEL,
   type RowOutcome,
 } from "./enquiryReview";
 import type { Resolution } from "./resolve";
@@ -386,5 +387,35 @@ describe("buildReviewRows", () => {
   it("handles an enquiry that produced nothing at all", () => {
     expect(buildReviewRows([], [])).toEqual([]);
     expect(buildReviewRows([])).toEqual([]);
+  });
+});
+
+describe("Print as written", () => {
+  it("is the one plain choice beside Leave out for a line we cannot price", () => {
+    const labels = decisionOptions(null).map((o) => o.label);
+    expect(labels).toEqual(["Leave out", "Print as written"]);
+  });
+
+  it("no longer talks about manual lines or pricing by hand", () => {
+    const unavailable = { status: "unavailable", line: { raw: "GOLD TAP", qty: 1 }, reason: "Not in our catalogue", nearest: [] } as unknown as Resolution;
+    const labels = decisionOptions(unavailable).map((o) => o.label).join("|");
+    expect(labels).toContain("Print as written");
+    expect(labels).not.toMatch(/manual|by hand/i);
+  });
+
+  it("is what the status and the button's summary call it", () => {
+    expect(OUTCOME_LABEL.byhand).toBe("As written");
+    const text = consequenceText({ ready: 1, pick: 0, confirm: 0, byhand: 2, out: 0, total: 3 });
+    expect(text).toContain("2 printed as written");
+    expect(text).not.toMatch(/by hand/i);
+  });
+
+  it("uses no em dashes in anything a rep reads", () => {
+    const all = [
+      ...decisionOptions(null).map((o) => o.label),
+      ...Object.values(OUTCOME_LABEL),
+      consequenceText({ ready: 1, pick: 1, confirm: 1, byhand: 1, out: 1, total: 5 }),
+    ].join(" ");
+    expect(all).not.toContain("—");
   });
 });

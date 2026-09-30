@@ -32,7 +32,7 @@ import { money } from "./format";
  *   "auto"     quote the single row the resolver matched
  *   "cand:N"   quote candidate N of an ambiguous line
  *   "use:N"    quote near-match N instead of something we don't stock
- *   "manual"   add it as a manual line for the rep to price by hand
+ *   "manual"   print it exactly as the customer wrote it, for the rep to price
  *   "skip"     leave it off the quote entirely
  */
 export type DecisionValue = string;
@@ -161,7 +161,7 @@ export function decisionOptions(resolution: Resolution | null): DecisionOption[]
   if (!resolution) {
     return [
       { value: "skip", label: "Leave out" },
-      { value: "manual", label: "Add as a manual line" },
+      { value: "manual", label: PRINT_AS_WRITTEN },
     ];
   }
 
@@ -183,13 +183,13 @@ export function decisionOptions(resolution: Resolution | null): DecisionOption[]
         value: `cand:${i}`,
         label: optionLabel(row, spansCategories),
       })),
-      { value: "manual", label: "None of these, price by hand" },
+      { value: "manual", label: `None of these, ${PRINT_AS_WRITTEN.toLowerCase()}` },
       { value: "skip", label: "Leave out" },
     ];
   }
 
   return [
-    { value: "manual", label: "Add as a manual line" },
+    { value: "manual", label: PRINT_AS_WRITTEN },
     ...resolution.nearest.map((row, i) => ({
       value: `use:${i}`,
       label: `Supply instead: ${optionLabel(row, true)}`,
@@ -310,11 +310,19 @@ export function reviewSummary(outcomes: RowOutcome[]): ReviewSummary {
   };
 }
 
+/**
+ * The one name for "put the customer's own wording on the quote": what it does
+ * (prints as they wrote it) rather than how it is done. Same idea as a trading
+ * price list, where a line the catalogue can't match prints exactly as
+ * uploaded. There is no price to go with it, so it lands at ₹0 for the rep.
+ */
+export const PRINT_AS_WRITTEN = "Print as written";
+
 export const OUTCOME_LABEL: Record<RowOutcome, string> = {
   ready: "Ready",
   pick: "Pick one",
   confirm: "Confirm",
-  byhand: "By hand",
+  byhand: "As written",
   out: "Left out",
 };
 
@@ -330,7 +338,7 @@ export const OUTCOME_LABEL: Record<RowOutcome, string> = {
 export function consequenceText(s: ReviewSummary): string {
   const parts: string[] = [];
   if (s.ready > 0) parts.push(`${s.ready} priced`);
-  if (s.byhand > 0) parts.push(`${s.byhand} to price by hand`);
+  if (s.byhand > 0) parts.push(`${s.byhand} printed as written (you add the price)`);
   if (s.out > 0) parts.push(`${s.out} left out`);
   const unresolved = s.pick + s.confirm;
   if (unresolved > 0) parts.push(`${unresolved} still undecided (will be left out)`);

@@ -55,6 +55,7 @@ import {
   reviewSummary,
   rowOutcome,
   OUTCOME_LABEL,
+  PRINT_AS_WRITTEN,
   OUTCOME_ORDER,
   type DecisionValue,
   type RowOutcome,
@@ -92,7 +93,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "All lines" },
   { key: "pick", label: "Needs a pick" },
   { key: "confirm", label: "Needs confirming" },
-  { key: "byhand", label: "Price by hand" },
+  { key: "byhand", label: "Printed as written" },
   { key: "out", label: "Left out" },
   { key: "ready", label: "Ready" },
 ];
@@ -313,6 +314,20 @@ export default function EnquiryReview({
         </aside>
       </div>
 
+      {/* Two plain choices for anything we can't price from the catalogue, said
+          once, above the table where a newcomer reads before choosing. */}
+      {rows.some((r) => decisionOptions(r.resolution).some((o) => o.value === "manual")) && (
+        <div className="review-key">
+          <strong>Not in our catalogue?</strong>
+          <span>
+            <b>{PRINT_AS_WRITTEN}</b> keeps the customer's exact words on the quote, and you add the price.
+          </span>
+          <span>
+            <b>Leave out</b> drops the line.
+          </span>
+        </div>
+      )}
+
       <div className="review-table-wrap">
         <table className="lines-table review-table">
           <thead>
@@ -493,9 +508,18 @@ function rowNote(
   decision: DecisionValue,
   chosen: PriceRow | undefined
 ): string {
-  if (!resolution) return "The model read this as not our supply";
+  if (!resolution) {
+    return decision === "manual"
+      ? "Read as not our supply. Prints exactly as they wrote it. Add the price in the quote."
+      : "The model read this as not our supply";
+  }
   if (decision.startsWith("use:") && chosen) {
     return `Different from what they asked for. The quote will supply "${describeRow(chosen)}"`;
+  }
+  if (decision === "manual") {
+    const reason = resolution.status === "unavailable" ? resolution.reason.replace(/[.\s]+$/, "") : "";
+    const why = reason ? `${reason.charAt(0).toUpperCase()}${reason.slice(1)}. ` : "";
+    return `${why}Prints exactly as they wrote it. Add the price in the quote.`;
   }
   if (resolution.status === "unavailable") return resolution.reason;
   if (resolution.notes.length > 0) return resolution.notes.join("; ");
