@@ -159,7 +159,6 @@ body {
 .layout.layout-resizable {
   display: block;
   position: relative;
-  padding-top: 12px;
 }
 .editor-columns-group {
   gap: 0;
@@ -216,29 +215,6 @@ body {
   margin-left: -1px;
 }
 
-/* The toolbar above both columns: one control, top-right, outside any card.
-   The same row in both states, so nothing moves when the summary is toggled. */
-.editor-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  height: 30px;
-  margin-bottom: 10px;
-}
-.editor-total-readout {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 12.5px;
-  color: var(--muted);
-  animation: editor-fade-in 0.2s ease both;
-}
-.editor-total-readout strong {
-  font-size: 15px;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
 .editor-panel-toggle {
   position: relative;
   display: inline-flex;
@@ -310,30 +286,24 @@ body {
   font-weight: 500;
 }
 
-.editor-corner {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  height: 100%;
-}
-
 /* The quick look: the hidden column, floated open under its corner while the
    pointer is there. Real and usable (the discount and terms are live), but a
    guest — it leaves with the pointer unless the toggle is clicked. */
-.editor-toolbar[data-peek="true"] .editor-tip {
+.header-panel[data-peek="true"] .editor-tip {
   display: none;
 }
 .editor-peek-caption {
   display: none;
 }
 .editor-side-inner.is-collapsed.is-peeking {
-  position: absolute;
-  top: 50px;
-  right: 32px;
+  /* Fixed under the top bar (its top is set from the bar's real position), so
+     it is there however far the page is scrolled. */
+  position: fixed;
+  right: 24px;
   z-index: 40;
   width: 380px;
-  max-width: calc(100vw - 64px);
-  max-height: calc(100vh - 130px);
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 110px);
   overflow-y: auto;
   padding: 12px;
   border: 1px solid var(--border-strong);
@@ -408,7 +378,7 @@ body {
   .editor-side-inner,
   .editor-side-inner.is-collapsed,
   .editor-side-inner.is-collapsed.is-peeking,
-  .editor-total-readout {
+  .panel-total {
     transition: none !important;
     animation: none !important;
   }
@@ -3935,4 +3905,47 @@ td.q-note-cell {
 .review-key b {
   color: var(--ink);
   font-weight: 600;
+}
+
+/* ---------------- Summary toggle in the top bar ---------------- */
+
+.app-header-trailing {
+  display: flex;
+  align-items: center;
+}
+.header-panel {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Hidden, the grand total takes the summary's place beside the toggle. A small
+   caption over the amount says which total it is: the grand total, GST and
+   rounding included, not the sub total. */
+.panel-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  line-height: 1.1;
+  cursor: default;
+  animation: editor-fade-in 0.2s ease both;
+}
+.panel-total-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.panel-total-amount {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+/* Tight header: the amount steps aside before anything else does. */
+@media (max-width: 1180px) {
+  .panel-total {
+    display: none;
+  }
 }

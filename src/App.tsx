@@ -81,7 +81,7 @@ import AppHeader from "./components/AppHeader";
 import AccountMenu from "./components/AccountMenu";
 import RepPicker from "./components/RepPicker";
 import CustomersList from "./components/CustomersList";
-import EditorColumns from "./components/EditorColumns";
+import EditorColumns, { EditorPanelToggle, useEditorPanel } from "./components/EditorColumns";
 import DocTypeSelect from "./components/DocTypeSelect";
 import { useCustomerDirectory } from "./lib/useCustomerDirectory";
 import { customerFields } from "./lib/customerRecord";
@@ -276,6 +276,10 @@ export default function App() {
   // Which rep is at this browser. Held in state, not read from localStorage at
   // each call site, so the header updates the moment it changes.
   const [rep, setRep] = useState(() => getRepName());
+
+  // The summary column (Totals and Terms): its toggle is in the top bar, the
+  // column itself is in the editor, so the state lives up here.
+  const editorPanel = useEditorPanel();
 
   const offlineState = useOffline({
     hasSession: hasSession === true,
@@ -1752,6 +1756,11 @@ export default function App() {
       <AppHeader
         account={accountProps}
         lead={<StepIndicator current="edit" />}
+        trailing={
+          editorPanel.isDesktop ? (
+            <EditorPanelToggle panel={editorPanel} grandTotal={rupees(totals.grandTotal)} />
+          ) : undefined
+        }
         title={<DocTypeSelect value={state.docType ?? "quotation"} onChange={(docType) => dispatch({ type: "SET_DOC_TYPE", docType })} />}
       >
         {saveState === "error" && <span className="save-chip failed">Not saved</span>}
@@ -1866,7 +1875,7 @@ export default function App() {
       </div>
 
       <EditorColumns
-        summary={rupees(totals.grandTotal)}
+        panel={editorPanel}
         main={
         <div className="col-main">
           <div className="top-row">

@@ -13,6 +13,8 @@ type Props = {
   lead?: ReactNode;
   /** Replaces the plain "Quotation Generator" title — the editor makes it a choice. */
   title?: ReactNode;
+  /** Sits beside the account chip: the editor's summary toggle. */
+  trailing?: ReactNode;
   /** Omitted when there's no session to act on (e.g. Supabase not configured). */
   account?: {
     rep: string;
@@ -23,7 +25,7 @@ type Props = {
   };
 };
 
-export default function AppHeader({ children, lead, title, account }: Props) {
+export default function AppHeader({ children, lead, title, trailing, account }: Props) {
   return (
     <header className="app-header no-print">
       <img className="app-logo" src="/prime_logo.png" alt="Prime Pipes & Fittings" />
@@ -40,6 +42,7 @@ export default function AppHeader({ children, lead, title, account }: Props) {
           side or the account chip on the other — those are different zones,
           not more buttons in the same row. */}
       <div className="app-header-actions">{children}</div>
+      {trailing && <div className="app-header-trailing">{trailing}</div>}
       {account && (
         <AccountMenu
           rep={account.rep}

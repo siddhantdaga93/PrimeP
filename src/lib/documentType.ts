@@ -6,7 +6,7 @@
 // choice is saved with the quote.
 //
 // Quotes issued before the choice existed have none (null). They keep printing
-// exactly as they were issued — a saved document is never re-worded behind
+// exactly as they were issued, dot and all — a saved document is never re-worded behind
 // the customer's back — until someone edits one, which files it as a quotation.
 export type DocumentType = "quotation" | "proforma";
 
@@ -27,13 +27,13 @@ export const DOCUMENT_WORDING: Record<DocumentType, Wording> = {
   quotation: {
     generator: "Quotation Generator",
     short: "Quotation",
-    printTitle: "QUOTATION.",
+    printTitle: "QUOTATION",
     numberLabel: "Q N :",
   },
   proforma: {
     generator: "Proforma Invoice Generator",
     short: "Proforma invoice",
-    printTitle: "PROFORMA INVOICE.",
+    printTitle: "PROFORMA INVOICE",
     numberLabel: "P I :",
   },
 };

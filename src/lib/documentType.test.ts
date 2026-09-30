@@ -11,8 +11,8 @@ describe("documentType", () => {
   });
 
   it("gives each type one clear name, never both", () => {
-    expect(DOCUMENT_WORDING.quotation.printTitle).toBe("QUOTATION.");
-    expect(DOCUMENT_WORDING.proforma.printTitle).toBe("PROFORMA INVOICE.");
+    expect(DOCUMENT_WORDING.quotation.printTitle).toBe("QUOTATION");
+    expect(DOCUMENT_WORDING.proforma.printTitle).toBe("PROFORMA INVOICE");
     for (const t of DOCUMENT_TYPES) {
       expect(DOCUMENT_WORDING[t].printTitle).not.toMatch(/\//);
       expect(DOCUMENT_WORDING[t].numberLabel).not.toMatch(/--/);
