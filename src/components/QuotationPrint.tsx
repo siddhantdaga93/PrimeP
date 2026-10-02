@@ -94,6 +94,7 @@ export default function QuotationPrint({
   const pincode = customer.pincode.trim();
   const cityStateLine = cityState && pincode ? `${cityState} - ${pincode}` : cityState || pincode;
 
+  const companyName = customer.name.replace(/^\s*m\/s[.\s]*/i, "").trim();
   const kindAttnName = customer.kindAttnName.trim();
   const kindAttn = kindAttnName
     ? `${customer.kindAttnTitle ? customer.kindAttnTitle + ". " : ""}${kindAttnName}`
@@ -159,10 +160,13 @@ export default function QuotationPrint({
         <tbody>
           <tr>
             <td style={{ width: "60%" }}>
-              <div>
-                <span className="lbl">M/S </span>
-                {customer.name.replace(/^\s*m\/s[.\s]*/i, "")}
-              </div>
+              {/* No company typed, no "M/S" either: a lone label reads as a mistake. */}
+              {companyName && (
+                <div>
+                  <span className="lbl">M/S </span>
+                  {companyName}
+                </div>
+              )}
               {customer.address && <div>{customer.address}</div>}
               {cityStateLine && <div>{cityStateLine}</div>}
               {customer.mobile && <div>MOB: {customer.mobile}</div>}

@@ -205,9 +205,9 @@ export default function CustomerFormModal({
                 <span className="cap">Kind Attn</span>
                 <select value={draft.kindAttnTitle} onChange={(e) => set("kindAttnTitle")(e.target.value)}>
                   <option value="">—</option>
-                  <option value="Mr">Mr</option>
-                  <option value="Mrs">Mrs</option>
-                  <option value="Ms">Ms</option>
+                  <option value="Mr">MR</option>
+                  <option value="Mrs">MRS</option>
+                  <option value="Ms">MS</option>
                 </select>
               </label>
               <label className="field" style={{ flex: 1 }}>

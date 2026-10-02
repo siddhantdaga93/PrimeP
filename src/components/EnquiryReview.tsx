@@ -153,6 +153,7 @@ export default function EnquiryReview({
   const adding = summary.ready + summary.byhand;
 
   const missingKeys = new Set(missingFields.map((f) => f.key));
+  const hasCustomer = Object.values(parsed.customer).some((v) => typeof v === "string" && v.trim() !== "");
   const c = parsed.customer;
   const attn = [c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" ");
   const customerFields: { key: string; label: string; value: string; wide?: boolean }[] = [
@@ -274,13 +275,15 @@ export default function EnquiryReview({
           <div className="review-box-title">
             {rows.length} line{rows.length === 1 ? "" : "s"} read
           </div>
-          <div className={`review-progress${attention === 0 ? " done" : ""}`}>
-            {attention === 0
-              ? "✓ Every line decided"
-              : `${attention} line${attention === 1 ? "" : "s"} need${
-                  attention === 1 ? "s" : ""
-                } your attention`}
-          </div>
+          {rows.length > 0 && (
+            <div className={`review-progress${attention === 0 ? " done" : ""}`}>
+              {attention === 0
+                ? "✓ Every line decided"
+                : `${attention} line${attention === 1 ? "" : "s"} need${
+                    attention === 1 ? "s" : ""
+                  } your attention`}
+            </div>
+          )}
           <ul className="review-status-list">
             {FILTERS.filter((f) => f.key === "all" || counts[f.key] > 0).map((f) => (
               <li key={f.key}>
@@ -451,7 +454,9 @@ export default function EnquiryReview({
             {ordered.length === 0 && (
               <tr>
                 <td colSpan={6} className="review-empty">
-                  Nothing in this group.
+                  {rows.length === 0
+                    ? "No items found. Only the customer details will be added."
+                    : "Nothing in this group."}
                 </td>
               </tr>
             )}
@@ -482,14 +487,18 @@ export default function EnquiryReview({
         </button>
         {/* The count lives on the button itself: the consequence of pressing
             it stays at the point of decision without a sentence beside it. */}
+        {/* Customer details alone are worth adding: a pasted address or a
+            screenshot of a contact has no items, and shouldn't be refused. */}
         <button
           className="primary"
-          disabled={adding === 0}
+          disabled={adding === 0 && !hasCustomer}
           onClick={() => onConfirm(decisions, approvals)}
         >
-          {adding === 0
-            ? "Nothing to add yet"
-            : `Add ${adding} line${adding === 1 ? "" : "s"} to quote →`}
+          {adding > 0
+            ? `Add ${adding} line${adding === 1 ? "" : "s"} to quote →`
+            : hasCustomer
+              ? "Add customer details to quote →"
+              : "Nothing to add yet"}
         </button>
       </div>
     </div>

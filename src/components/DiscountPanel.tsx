@@ -108,9 +108,10 @@ export default function DiscountPanel({
               })}
             </tbody>
           </table>
-          <p className="disc-help">
-            Applies to all lines in a category. A line&apos;s own Disc %/Markup % overrides it.
-          </p>
+          <ul className="disc-help">
+            <li>Applies to every line in a category.</li>
+            <li>A line&apos;s own Disc % or Markup % overrides it.</li>
+          </ul>
         </>
       )}
     </div>

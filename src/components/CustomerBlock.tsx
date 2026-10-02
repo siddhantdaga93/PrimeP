@@ -132,9 +132,9 @@ export default function CustomerBlock({
               onChange={(e) => onChange("kindAttnTitle", e.target.value)}
             >
               <option value="">—</option>
-              <option value="Mr">Mr</option>
-              <option value="Mrs">Mrs</option>
-              <option value="Ms">Ms</option>
+              <option value="Mr">MR</option>
+              <option value="Mrs">MRS</option>
+              <option value="Ms">MS</option>
             </select>
           </label>
           <label className="field" style={{ flex: 1 }}>
