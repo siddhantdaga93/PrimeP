@@ -4,7 +4,7 @@
 // this is the part worth unit-testing, and importing the client would drag a
 // websocket runtime into the test process for no benefit.
 import type { PersistedQuote } from "../state/quoteReducer";
-import { COMPANIES } from "./companies";
+import { COMPANIES, PRINT_LAYOUT } from "./companies";
 import { DEFAULT_DOCUMENT_TYPE } from "./documentType";
 
 export type SaveQuoteResult = { id: string; updatedAt: string };
@@ -78,7 +78,10 @@ export function toQuotePayload(
     round_off: totals.roundOff,
     grand_total: totals.grandTotal,
     // The letterhead it's issued on is kept with it (see QuoteState.letterhead).
-    letterhead: quote.letterhead ?? COMPANIES[quote.company],
+    // Only a quote being issued now is stamped with today's layout. One that
+    // already has a stored letterhead (an edit of an issued quote) keeps it
+    // exactly as it was, stamp or no stamp.
+    letterhead: quote.letterhead ?? { ...COMPANIES[quote.company], layout: PRINT_LAYOUT },
     // Quotation or proforma invoice. An older draft with no choice files as a
     // quotation — what the editor was showing.
     document_type: quote.docType ?? DEFAULT_DOCUMENT_TYPE,

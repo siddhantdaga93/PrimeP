@@ -35,7 +35,23 @@ export type CompanyInfo = {
   bank: { name: string; bank: string; branch: string; acc: string; ifsc: string };
   footerCompanyLine: string; // "For X Private Limited"
   footerNote?: string[]; // Rishi's tagline + ISO clause; nobody else has one
+  /**
+   * Which print layout this quote was issued with (see PRINT_LAYOUT). Only ever
+   * present on a letterhead stored with a saved quote. A stored letterhead
+   * without it was issued before layout 2 and must keep printing exactly as it
+   * went out.
+   */
+  layout?: number;
 };
+
+/**
+ * The printed quote's layout version. Bump it when the printed arrangement
+ * changes, and gate the change on it in QuotationPrint: a quote already issued
+ * is the record of what was sent, so it keeps its own layout forever.
+ *   1 (no stamp): M/S label always shown; Kind Attn after the address block.
+ *   2: M/S only with a company name; Kind Attn directly under the company.
+ */
+export const PRINT_LAYOUT = 2;
 
 export const COMPANIES: Record<CompanyKey, CompanyInfo> = {
   PPF: {

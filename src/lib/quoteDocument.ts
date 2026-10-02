@@ -5,7 +5,7 @@
 // editor. Both go through here so a downloaded PDF can't drift from what the
 // preview prints.
 import type { Totals } from "./pricing";
-import { COMPANIES, type CompanyInfo } from "./companies";
+import { COMPANIES, PRINT_LAYOUT, type CompanyInfo } from "./companies";
 import { printedQuoteNumber } from "./revision";
 import { parseDocumentType, type DocumentType } from "./documentType";
 import {
@@ -27,6 +27,8 @@ export type QuoteDocument = {
   notes: string;
   /** null = issued before the choice existed: prints its original wording. */
   docType: DocumentType | null;
+  /** True for a quote issued before the current print layout: print it as it was sent. */
+  legacyLayout: boolean;
 };
 
 export function quoteDocument(q: PersistedQuote): QuoteDocument {
@@ -52,6 +54,7 @@ export function quoteDocument(q: PersistedQuote): QuoteDocument {
     quoteNumber: q.quoteNumber ?? "",
     notes: q.notes ?? "",
     docType: parseDocumentType(q.docType),
+    legacyLayout: isLegacyLayout(q.letterhead),
   };
 }
 
@@ -76,4 +79,12 @@ export function downloadFileName(
   }
   const date = today.toISOString().slice(0, 10);
   return `Quotations (${quotes.length}) ${date}`;
+}
+
+/**
+ * A stored letterhead with no layout stamp was issued before layout 2. A quote
+ * with no stored letterhead is not issued yet, so it gets the current layout.
+ */
+export function isLegacyLayout(letterhead: CompanyInfo | null | undefined): boolean {
+  return letterhead != null && letterhead.layout !== PRINT_LAYOUT;
 }

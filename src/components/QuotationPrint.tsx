@@ -39,6 +39,11 @@ type Props = {
    * an old document reprints exactly as it was sent.
    */
   docType?: DocumentType | null;
+  /**
+   * Issued before the current print layout (see PRINT_LAYOUT): printed exactly
+   * as it was sent. A past quote is the record of what the customer received.
+   */
+  legacyLayout?: boolean;
   /** Free-text note printed below the item table. Blank prints nothing. */
   notes?: string;
   /**
@@ -82,6 +87,7 @@ export default function QuotationPrint({
   signatoryName,
   quoteNumber,
   docType = null,
+  legacyLayout = false,
   notes,
   onUpdateLine,
 }: Props) {
@@ -99,6 +105,12 @@ export default function QuotationPrint({
   const kindAttn = kindAttnName
     ? `${customer.kindAttnTitle ? customer.kindAttnTitle + ". " : ""}${kindAttnName}`
     : "";
+  const kindAttnBlock = kindAttn ? (
+    <div>
+      <span className="lbl">KIND ATT: </span>
+      {kindAttn}
+    </div>
+  ) : null;
 
   // Built as a list rather than inline JSX so a note (below) can attach a single
   // cell spanning every one of these rows — same set of lines as before, laid
@@ -160,23 +172,26 @@ export default function QuotationPrint({
         <tbody>
           <tr>
             <td style={{ width: "60%" }}>
-              {/* No company typed, no "M/S" either: a lone label reads as a mistake. */}
-              {companyName && (
+              {legacyLayout ? (
                 <div>
                   <span className="lbl">M/S </span>
-                  {companyName}
+                  {customer.name.replace(/^\s*m\/s[.\s]*/i, "")}
                 </div>
+              ) : (
+                /* No company typed, no "M/S" either: a lone label reads as a mistake. */
+                companyName && (
+                  <div>
+                    <span className="lbl">M/S </span>
+                    {companyName}
+                  </div>
+                )
               )}
+              {!legacyLayout && kindAttnBlock}
               {customer.address && <div>{customer.address}</div>}
               {cityStateLine && <div>{cityStateLine}</div>}
               {customer.mobile && <div>MOB: {customer.mobile}</div>}
               {customer.gst && <div>GST: {customer.gst}</div>}
-              {kindAttn && (
-                <div>
-                  <span className="lbl">KIND ATT: </span>
-                  {kindAttn}
-                </div>
-              )}
+              {legacyLayout && kindAttnBlock}
             </td>
             <td>
               <div>

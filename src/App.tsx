@@ -88,6 +88,7 @@ import { customerFields } from "./lib/customerRecord";
 import StepIndicator from "./components/StepIndicator";
 import HeaderMenu from "./components/HeaderMenu";
 import { COMPANIES } from "./lib/companies";
+import { isLegacyLayout } from "./lib/quoteDocument";
 import {
   newQuoteNeedsConfirm,
   restorableMode,
@@ -1686,6 +1687,7 @@ export default function App() {
         <div className="preview-stage">
           <QuotationPrint
             letterhead={state.letterhead ?? COMPANIES[state.company]}
+            legacyLayout={isLegacyLayout(state.letterhead)}
             customer={state.customer}
             lines={state.lines}
             totals={totals}
