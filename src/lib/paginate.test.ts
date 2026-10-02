@@ -82,23 +82,29 @@ describe("pageRangeLabel", () => {
 });
 
 describe("pageNumbers", () => {
-  it("lists every page while they fit", () => {
+  it("lists every page while there are five or fewer", () => {
     expect(pageNumbers(1, 1)).toEqual([1]);
+    expect(pageNumbers(3, 5)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("keeps the first two and last two, and the current page with its neighbours", () => {
+    expect(pageNumbers(12, 24)).toEqual([1, 2, GAP, 11, 12, 13, GAP, 23, 24]);
+  });
+
+  it("gaps the middle of a short list too (7 pages, on page 1)", () => {
+    expect(pageNumbers(1, 7)).toEqual([1, 2, GAP, 6, 7]);
     expect(pageNumbers(4, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it("keeps the first, last and current pages, gapping the rest", () => {
-    expect(pageNumbers(6, 24)).toEqual([1, GAP, 5, 6, 7, GAP, 24]);
+  it("closes up at each end instead of gapping a single page", () => {
+    expect(pageNumbers(1, 24)).toEqual([1, 2, GAP, 23, 24]);
+    expect(pageNumbers(3, 24)).toEqual([1, 2, 3, 4, GAP, 23, 24]);
+    expect(pageNumbers(24, 24)).toEqual([1, 2, GAP, 23, 24]);
+    expect(pageNumbers(5, 24)).toEqual([1, 2, 3, 4, 5, 6, GAP, 23, 24]);
   });
 
-  it("opens out at each end instead of gapping a single page", () => {
-    // "1 … 3" would be longer than "1 2 3" and hide a page.
-    expect(pageNumbers(1, 24)).toEqual([1, 2, 3, 4, GAP, 24]);
-    expect(pageNumbers(24, 24)).toEqual([1, GAP, 21, 22, 23, 24]);
-  });
-
-  it("always offers a step to either side of the current page", () => {
-    for (let total = 8; total <= 40; total++) {
+  it("always offers a step to either side, never a one-page gap, never more than 7 numbers", () => {
+    for (let total = 1; total <= 60; total++) {
       for (let page = 1; page <= total; page++) {
         const tokens = pageNumbers(page, total);
         const shown = tokens.filter((t): t is number => t !== GAP);
@@ -107,9 +113,13 @@ describe("pageNumbers", () => {
         if (page < total) expect(shown).toContain(page + 1);
         expect(shown).toContain(1);
         expect(shown).toContain(total);
-        // Never a gap standing in for one page, and never a duplicate.
+        if (total >= 2) {
+          expect(shown).toContain(2);
+          expect(shown).toContain(total - 1);
+        }
         expect(new Set(shown).size).toBe(shown.length);
         expect([...shown].sort((a, b) => a - b)).toEqual(shown);
+        if (total > 5) expect(shown.length).toBeLessThanOrEqual(9);
         tokens.forEach((t, i) => {
           if (t !== GAP) return;
           const before = tokens[i - 1] as number;

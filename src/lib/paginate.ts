@@ -48,30 +48,31 @@ export const GAP = "gap" as const;
 export type PageToken = number | typeof GAP;
 
 /**
- * The page buttons to show: always the first and last page, always the current
- * one and its neighbours, with gaps for the rest.
+ * The page buttons to show: the first two and last two pages, the current one
+ * with a step either side, and a gap wherever pages are left out.
  *
- * `1 … 5 [6] 7 … 24` rather than 24 buttons — the far pages are reachable but
- * don't crowd out the ones a rep is actually moving between.
+ *   1 2 … 11 [12] 13 … 23 24      (at most eight numbers and two gaps)
+ *
+ * The usual pattern for a long list: the ends stay one click away, and the
+ * middle shows only where the rep is. Five pages or fewer are all listed. A gap
+ * is only used for two or more pages; one missing page is shown instead,
+ * because "…" would be no shorter and would hide a place to click.
  */
 export function pageNumbers(current: number, total: number): PageToken[] {
   const safe = clampPage(current, total, 1);
-  // Up to seven fit comfortably, and listing them all beats any gap: with a gap
-  // the row would be no shorter, just harder to read.
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
 
-  const tokens: PageToken[] = [1];
-  let from = Math.max(2, Math.min(safe - 1, total - 3));
-  let to = Math.min(total - 1, Math.max(safe + 1, 4));
-  // A gap standing in for one page is worse than the page: "1 … 3" is wider
-  // than "1 2 3" and reaches one place fewer. Absorb it at either end.
-  if (from === 3) from = 2;
-  if (to === total - 2) to = total - 1;
+  const shown = new Set<number>([1, 2, total - 1, total, safe - 1, safe, safe + 1]);
+  const pages = [...shown].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
 
-  if (from > 2) tokens.push(GAP);
-  for (let p = from; p <= to; p++) tokens.push(p);
-  if (to < total - 1) tokens.push(GAP);
-
-  tokens.push(total);
+  const tokens: PageToken[] = [];
+  pages.forEach((p, i) => {
+    const prev = pages[i - 1];
+    if (prev !== undefined) {
+      if (p - prev === 2) tokens.push(prev + 1); // one page missing: show it
+      else if (p - prev > 2) tokens.push(GAP);
+    }
+    tokens.push(p);
+  });
   return tokens;
 }
