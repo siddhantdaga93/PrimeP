@@ -14,6 +14,7 @@ import ConfirmModal from "./ConfirmModal";
 import Pager from "./Pager";
 import CustomerFormModal from "./CustomerFormModal";
 import { formatDate } from "../lib/format";
+import { kindAttnText } from "../lib/kindAttn";
 import { PAGE_SIZE, clampPage, pageCount, pageRangeLabel, pageSlice } from "../lib/paginate";
 import {
   CUSTOMER_SORT_OPTIONS,
@@ -467,7 +468,7 @@ export default function CustomersList({ customers, status, rep, onRefresh, onUps
                       </div>
                     </td>
                     <td className="col-attn">
-                      {[c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" ") || dash}
+                      {kindAttnText(c.kindAttnTitle, c.kindAttnName) || dash}
                     </td>
                     <td className="col-city">{c.city || dash}</td>
                     <td className="col-state">{c.state || dash}</td>

@@ -7,6 +7,7 @@ import { money, rupees } from "../lib/format";
 import type { CompanyInfo } from "../lib/companies";
 import { UNIT_OPTION_LABEL, UNIT_ORDER } from "../lib/units";
 import { printedQuoteNumber } from "../lib/revision";
+import { titleCaps } from "../lib/kindAttn";
 import { DOCUMENT_WORDING, LEGACY_NUMBER_LABEL, type DocumentType } from "../lib/documentType";
 import NumberField from "./NumberField";
 
@@ -103,7 +104,13 @@ export default function QuotationPrint({
   const companyName = customer.name.replace(/^\s*m\/s[.\s]*/i, "").trim();
   const kindAttnName = customer.kindAttnName.trim();
   const kindAttn = kindAttnName
-    ? `${customer.kindAttnTitle ? customer.kindAttnTitle + ". " : ""}${kindAttnName}`
+    ? `${
+        customer.kindAttnTitle
+          ? // Layout 2 prints the title in capitals like the rest of the quote; a quote
+            // issued before that keeps the "Mr." it went out with.
+            (legacyLayout ? customer.kindAttnTitle : titleCaps(customer.kindAttnTitle)) + ". "
+          : ""
+      }${kindAttnName}`
     : "";
   const kindAttnBlock = kindAttn ? (
     <div>

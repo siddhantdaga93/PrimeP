@@ -18,6 +18,7 @@ import {
   type SaveQuoteResult,
 } from "./quotePayload";
 import { ServerError, withTimeout } from "./connectivity";
+import { kindAttnText } from "./kindAttn";
 import { parseDocumentType, type DocumentType } from "./documentType";
 
 // Mirrors the quotes_status_check constraint — keep the two in step.
@@ -30,6 +31,11 @@ export type QuoteSummary = {
   company: CompanyKey;
   status: QuoteStatus;
   customerName: string;
+  /**
+   * The contact person ("MR G S GANALINGAMURTHY"), for a quote filed with no company
+   * name. The list shows it in place of the blank, never in place of a name.
+   */
+  contactName: string;
   customerCity: string;
   grandTotal: number;
   createdBy: string;
@@ -177,7 +183,8 @@ export async function saveQuote(input: SaveQuoteInput): Promise<SaveQuoteResult>
 export const LIST_LIMIT = 1000;
 
 const LIST_COLUMNS =
-  "id,quote_number,company,status,customer_name,customer_city,grand_total,created_by,created_at,updated_at";
+  "id,quote_number,company,status,customer_name,customer_kind_attn_title,customer_kind_attn_name," +
+  "customer_city,grand_total,created_by,created_at,updated_at";
 
 export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
   const client = requireClient();
@@ -191,7 +198,9 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
     if (term) {
       // Match either the customer or the quote number, so a rep can search by
       // whichever they happen to remember.
-      query = query.or(`customer_name.ilike.%${term}%,quote_number.ilike.%${term}%`);
+      query = query.or(
+        `customer_name.ilike.%${term}%,customer_kind_attn_name.ilike.%${term}%,quote_number.ilike.%${term}%`
+      );
     }
     return query;
   };
@@ -209,6 +218,8 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
     company: string;
     status: string;
     customer_name: string;
+    customer_kind_attn_title?: string | null;
+    customer_kind_attn_name?: string | null;
     customer_city: string;
     grand_total: number | string;
     created_by: string;
@@ -223,6 +234,7 @@ export async function listQuotes(search = ""): Promise<QuoteSummary[]> {
     company: r.company as CompanyKey,
     status: r.status as QuoteStatus,
     customerName: r.customer_name,
+    contactName: kindAttnText(r.customer_kind_attn_title, r.customer_kind_attn_name),
     customerCity: r.customer_city,
     grandTotal: Number(r.grand_total),
     createdBy: r.created_by,

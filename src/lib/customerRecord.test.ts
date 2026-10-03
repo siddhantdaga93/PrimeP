@@ -285,7 +285,7 @@ describe("changedFields", () => {
 
   it("shows Kind Attn as one line, title and name together", () => {
     const out = changedFields(rec({ kindAttnTitle: "Mr", kindAttnName: "RAVI" }), rec({ kindAttnTitle: "Ms", kindAttnName: "RAVI" }));
-    expect(out).toEqual([{ key: "kindAttn", label: "Kind Attn", from: "Mr RAVI", to: "Ms RAVI" }]);
+    expect(out).toEqual([{ key: "kindAttn", label: "Kind Attn", from: "MR RAVI", to: "MS RAVI" }]);
   });
 });
 
@@ -393,5 +393,15 @@ describe("bulkOutcome", () => {
         { name: "B", message: "other" },
       ]).error
     ).toBe("2 customers (A, B) couldn't be restored: already in the list");
+  });
+});
+
+describe("title capitals in the change history", () => {
+  it("shows a Kind Attn title change as MR / MS", () => {
+    const e = fromHistoryRow({
+      id: 2, action: "edited", changed_by: "RIYA", changed_at: "2026-10-03T10:45:00+00:00",
+      changes: { kind_attn_title: { from: "Mr", to: "Ms" } },
+    });
+    expect(describeHistoryEntry(e)).toBe("Kind Attn title: MR → MS");
   });
 });

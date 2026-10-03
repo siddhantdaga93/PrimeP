@@ -67,6 +67,22 @@ describe("a new quote (layout 2)", () => {
   }
 });
 
+describe("the contact title on the printed quote", () => {
+  it("is MR. in capitals on a new quote", () => {
+    expect(html(quote(FULL, true))).toContain("MR. G P SINGH");
+    expect(html(quote(FULL, null))).toContain("MR. G P SINGH");
+  });
+  it("stays exactly as issued (Mr.) on a quote issued before", () => {
+    const out = html(quote(FULL, false));
+    expect(out).toContain("Mr. G P SINGH");
+    expect(out).not.toContain("MR. G P SINGH");
+  });
+  it("covers Mrs and Ms as well on a new quote", () => {
+    expect(html(quote({ ...FULL, kindAttnTitle: "Mrs" }, true))).toContain("MRS. G P SINGH");
+    expect(html(quote({ ...FULL, kindAttnTitle: "Ms" }, true))).toContain("MS. G P SINGH");
+  });
+});
+
 describe("which layout a quote gets", () => {
   it("not issued yet (no stored letterhead) is new", () => expect(isLegacyLayout(null)).toBe(false));
   it("stored without a stamp is legacy", () => expect(isLegacyLayout({ ...COMPANIES.PPF })).toBe(true));

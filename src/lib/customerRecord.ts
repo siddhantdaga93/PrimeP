@@ -5,6 +5,7 @@
 //
 // Pure on purpose — no Supabase client in here — so all of it is tested
 // directly; customersRepo.ts only moves rows over the wire.
+import { kindAttnText, titleCaps } from "./kindAttn";
 import type { SavedCustomer } from "./customerHistory";
 import { cleanGst, cleanMobile, cleanPincode, gstProblem, mobileProblem, pincodeProblem } from "./fieldFormat";
 import { MS_PREFIX, compactName } from "./customerSearch";
@@ -341,7 +342,7 @@ export const CUSTOMER_ROWS: readonly { key: string; label: string; value: (c: Cu
   {
     key: "kindAttn",
     label: "Kind Attn",
-    value: (c) => [c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" "),
+    value: (c) => kindAttnText(c.kindAttnTitle, c.kindAttnName),
   },
   { key: "address", label: "Address", value: (c) => c.address },
   { key: "city", label: "City", value: (c) => c.city },
@@ -419,8 +420,10 @@ const HISTORY_LABELS: Record<string, string> = {
 
 const HISTORY_VALUE_MAX = 40;
 
-function historyValue(v: string | null): string {
-  const s = (v ?? "").replace(/\s+/g, " ").trim();
+function historyValue(v: string | null, col = ""): string {
+  const raw = (v ?? "").replace(/\s+/g, " ").trim();
+  // The log keeps the stored "Mr"; people read the capitals the app shows everywhere.
+  const s = col === "kind_attn_title" ? titleCaps(raw) : raw;
   if (!s) return "(blank)";
   return s.length > HISTORY_VALUE_MAX ? `${s.slice(0, HISTORY_VALUE_MAX - 1)}…` : s;
 }
@@ -435,7 +438,7 @@ export function describeHistoryEntry(e: CustomerHistoryEntry): string {
     .sort((a, b) => order.indexOf(a) - order.indexOf(b))
     .map((col) => {
       const ch = e.changes[col];
-      return `${HISTORY_LABELS[col] ?? col}: ${historyValue(ch.from)} → ${historyValue(ch.to)}`;
+      return `${HISTORY_LABELS[col] ?? col}: ${historyValue(ch.from, col)} → ${historyValue(ch.to, col)}`;
     });
   return parts.length ? parts.join("; ") : "Edited";
 }

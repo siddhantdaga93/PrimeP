@@ -17,6 +17,8 @@ export type FilterableQuote = {
   company: string;
   status: string;
   customerName: string;
+  /** The contact person, used when there is no company name. */
+  contactName?: string;
   createdBy: string;
   createdAt: string;
   grandTotal: number;
@@ -117,6 +119,10 @@ export function activeFilterCount(f: QuoteFilters): number {
  * separate entries in the dropdown, each finding only half the quotes. The
  * printed quote shows names in capitals anyway.
  */
+export function customerLabel(r: { customerName: string; contactName?: string }): string {
+  return r.customerName.trim() || (r.contactName ?? "").trim();
+}
+
 export function customerKey(name: string): string {
   return name.replace(/\s+/g, " ").trim().toUpperCase();
 }
@@ -125,7 +131,7 @@ export function customerKey(name: string): string {
 export function distinctCustomers(rows: FilterableQuote[]): string[] {
   const seen = new Set<string>();
   for (const r of rows) {
-    const name = customerKey(r.customerName);
+    const name = customerKey(customerLabel(r));
     if (name) seen.add(name);
   }
   return Array.from(seen).sort((a, b) => a.localeCompare(b));
@@ -158,7 +164,7 @@ export function applyQuoteFilters<T extends FilterableQuote>(
   const out = rows.filter((r) => {
     if (f.rep.length && !f.rep.includes(r.createdBy)) return false;
     if (f.company.length && !f.company.includes(r.company)) return false;
-    if (f.customer.length && !f.customer.includes(customerKey(r.customerName))) return false;
+    if (f.customer.length && !f.customer.includes(customerKey(customerLabel(r)))) return false;
     if (f.status.length && !f.status.includes(r.status)) return false;
     if (f.type.length && !f.type.includes(r.documentType ?? "quotation")) return false;
     if (cutoff) {

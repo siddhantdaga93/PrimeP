@@ -3,6 +3,7 @@
 // Everything here uploads by itself; this list is for reprinting one, or for
 // the rare quote that needs a decision (someone else changed the same quote
 // while this one was offline).
+import { kindAttnText } from "../lib/kindAttn";
 import { useState } from "react";
 import type { OutboxItem } from "../lib/outbox";
 import { formatDateTime, rupees } from "../lib/format";
@@ -52,7 +53,10 @@ export default function OutboxModal({ items, offline, onOpen, onDiscard, onKeepM
           <ul className="outbox-list">
             {items.map((item) => {
               const note = attentionText(item);
-              const who = item.quote.customer?.name?.trim() || "(no customer name)";
+              const who =
+                item.quote.customer?.name?.trim() ||
+                kindAttnText(item.quote.customer?.kindAttnTitle, item.quote.customer?.kindAttnName) ||
+                "(no customer name)";
               return (
                 <li key={item.clientRef} className={note ? "needs-attention" : ""}>
                   <div className="outbox-main">

@@ -31,6 +31,7 @@ import {
   type QuoteFilters,
   type DatePeriod,
   type SortKey,
+  customerLabel,
 } from "../lib/quoteFilters";
 
 type Props = {
@@ -460,7 +461,7 @@ export default function QuotesList({
                   </td>
                   <td className="nowrap">{formatDate(row.createdAt)}</td>
                   <td>
-                    {row.customerName || <span className="muted">—</span>}
+                    {customerLabel(row) || <span className="muted">—</span>}
                     {row.customerCity && <div className="parse-reason">{row.customerCity}</div>}
                   </td>
                   <td className="nowrap">{DOCUMENT_WORDING[row.documentType ?? "quotation"].short}</td>
@@ -516,7 +517,7 @@ export default function QuotesList({
         <ConfirmModal
           title="Delete this quote?"
           message={`${confirmDelete.quoteNumber || "This quote"} — ${
-            confirmDelete.customerName || "no customer"
+            customerLabel(confirmDelete) || "no customer"
           } will be permanently deleted. This can't be undone, and it can't be recovered from Past quotes afterwards.`}
           confirmLabel="Delete permanently"
           cancelLabel="Cancel"

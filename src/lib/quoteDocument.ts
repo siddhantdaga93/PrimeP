@@ -64,7 +64,7 @@ export function quoteDocument(q: PersistedQuote): QuoteDocument {
  * in a file name is either rejected or silently mangled.
  */
 export function downloadFileName(
-  quotes: { quoteNumber: string; customerName: string }[],
+  quotes: { quoteNumber: string; customerName: string; contactName?: string }[],
   today = new Date()
 ): string {
   const clean = (s: string) =>
@@ -73,7 +73,7 @@ export function downloadFileName(
     const [q] = quotes;
     // Named as printed — the customer sees the file name too.
     return (
-      clean([printedQuoteNumber(q.quoteNumber), q.customerName].filter(Boolean).join(" ")) ||
+      clean([printedQuoteNumber(q.quoteNumber), q.customerName.trim() || (q.contactName ?? "")].filter(Boolean).join(" ")) ||
       "Quotation"
     );
   }

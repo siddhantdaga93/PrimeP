@@ -41,6 +41,7 @@
 // what the row's own control already said in color and shape (an amber select
 // means "pick one" whether or not a pill next to it repeats that) — keeping
 // both was the redundancy, not the fix.
+import { kindAttnText } from "../lib/kindAttn";
 import { useMemo, useState } from "react";
 import type { PriceRow } from "../data/types";
 import type { ParsedRequest } from "../lib/parseTypes";
@@ -155,7 +156,7 @@ export default function EnquiryReview({
   const missingKeys = new Set(missingFields.map((f) => f.key));
   const hasCustomer = Object.values(parsed.customer).some((v) => typeof v === "string" && v.trim() !== "");
   const c = parsed.customer;
-  const attn = [c.kindAttnTitle, c.kindAttnName].filter(Boolean).join(" ");
+  const attn = kindAttnText(c.kindAttnTitle, c.kindAttnName);
   const customerFields: { key: string; label: string; value: string; wide?: boolean }[] = [
     { key: "name", label: "Name", value: c.name ?? "" },
     { key: "kindAttn", label: "Kind attn", value: attn },
