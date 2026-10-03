@@ -3966,3 +3966,15 @@ td.q-note-cell {
   margin: 12px 0 20px;
   color: var(--muted, #555);
 }
+
+/* Number boxes are typed into, never nudged: no spinner arrows to click or
+   scroll (the wheel and Up/Down are also blocked in lib/inputGuards.ts). */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
