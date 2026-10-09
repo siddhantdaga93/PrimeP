@@ -5,7 +5,7 @@
 //
 // Pure on purpose — no Supabase client in here — so all of it is tested
 // directly; customersRepo.ts only moves rows over the wire.
-import { kindAttnText, titleCaps } from "./kindAttn";
+import { kindAttnText, tidyKindAttn, titleCaps } from "./kindAttn";
 import type { SavedCustomer } from "./customerHistory";
 import { cleanGst, cleanMobile, cleanPincode, gstProblem, mobileProblem, pincodeProblem } from "./fieldFormat";
 import { MS_PREFIX, compactName } from "./customerSearch";
@@ -209,7 +209,9 @@ const tidyText = (v: string) => v.replace(/\s+/g, " ").trim().toUpperCase();
  * Email goes in lower case; Notes keep the rep's own case and line breaks,
  * since they're read by the team, never printed.
  */
-export function normalizeCustomer(c: CustomerRecord): CustomerRecord {
+export function normalizeCustomer(input: CustomerRecord): CustomerRecord {
+  // A title typed into the name ("MR VISHAL") belongs in the title box.
+  const c = tidyKindAttn(input);
   return {
     name: tidyText(stripMsPrefix(c.name)),
     kindAttnTitle: canonicalTitle(c.kindAttnTitle),

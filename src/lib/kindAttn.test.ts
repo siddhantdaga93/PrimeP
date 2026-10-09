@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { kindAttnText, titleCaps } from "./kindAttn";
+import { kindAttnText, titleCaps, splitLeadingTitle, tidyKindAttn } from "./kindAttn";
 import { customerLabel, distinctCustomers, applyQuoteFilters, NO_FILTERS } from "./quoteFilters";
 import { downloadFileName } from "./quoteDocument";
 
@@ -41,5 +41,27 @@ describe("a quote filed with no company name is listed by its contact", () => {
     expect(downloadFileName([{ quoteNumber: "PPF/479/2026-27", customerName: "", contactName: "MR G S X" }])).toBe(
       "PPF-479-2026-27 MR G S X"
     );
+  });
+});
+
+describe("a title typed into the contact name (Mr. MR VISHAL)", () => {
+  it("is split back out of the name", () => {
+    expect(splitLeadingTitle("MR VISHAL")).toEqual({ title: "Mr", rest: "VISHAL" });
+    expect(splitLeadingTitle("Mrs. Rekha Rao")).toEqual({ title: "Mrs", rest: "Rekha Rao" });
+    expect(splitLeadingTitle("ms ANITA")).toEqual({ title: "Ms", rest: "ANITA" });
+  });
+  it("leaves names that only begin with those letters, or a bare title, alone", () => {
+    for (const n of ["MRUTHYUNJAYA", "MSV PRASAD", "MR", "MR.", "", "G S MRS"]) {
+      expect(splitLeadingTitle(n)).toEqual({ title: "", rest: n });
+    }
+  });
+  it("moves it to the title box, whichever title was picked", () => {
+    expect(tidyKindAttn({ kindAttnTitle: "Mr", kindAttnName: "MR VISHAL" })).toEqual({ kindAttnTitle: "Mr", kindAttnName: "VISHAL" });
+    expect(tidyKindAttn({ kindAttnTitle: "", kindAttnName: "MRS RAO" })).toEqual({ kindAttnTitle: "Mrs", kindAttnName: "RAO" });
+    const same = { kindAttnTitle: "Mr", kindAttnName: "VISHAL" };
+    expect(tidyKindAttn(same)).toBe(same);
+  });
+  it("never shows the title twice in a list", () => {
+    expect(kindAttnText("Mr", "MR VISHAL")).toBe("MR VISHAL");
   });
 });

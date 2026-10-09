@@ -31,6 +31,7 @@ describe("an issued quote (stored letterhead, no layout stamp) prints exactly as
     ["blank spaces as name", { ...FULL, name: "   " }],
     ["name with M/s prefix", { ...FULL, name: "M/S SKYWAY" }],
     ["no kind attn", { ...FULL, kindAttnName: "", kindAttnTitle: "" }],
+    ["title already in the contact name", { ...FULL, kindAttnName: "MR VISHAL" }],
   ] as const) {
     it(`is identical to the original print: ${label}`, () => {
       const q = quote(c, false);
@@ -80,6 +81,18 @@ describe("the contact title on the printed quote", () => {
   it("covers Mrs and Ms as well on a new quote", () => {
     expect(html(quote({ ...FULL, kindAttnTitle: "Mrs" }, true))).toContain("MRS. G P SINGH");
     expect(html(quote({ ...FULL, kindAttnTitle: "Ms" }, true))).toContain("MS. G P SINGH");
+  });
+});
+
+describe("the title is never printed twice", () => {
+  const doubled = { ...FULL, kindAttnTitle: "Mr", kindAttnName: "MR VISHAL" };
+  it("on a new quote: MR. VISHAL", () => {
+    const out = html(quote(doubled, true));
+    expect(out).toContain("MR. VISHAL");
+    expect(out).not.toContain("MR. MR");
+  });
+  it("on a quote issued before: exactly as it was sent", () => {
+    expect(html(quote(doubled, false))).toContain("Mr. MR VISHAL");
   });
 });
 

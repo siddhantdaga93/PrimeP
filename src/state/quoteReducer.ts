@@ -10,6 +10,7 @@ import {
 } from "../lib/pricing";
 import { todayDDMMYYYY } from "../lib/format";
 import { printedUnit } from "../lib/units";
+import { tidyKindAttn } from "../lib/kindAttn";
 import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
 import { applyCompanyTerms, type CompanyInfo, type CompanyKey } from "../lib/companies";
 import { getCategoryConfig } from "../data/categoryConfig";
@@ -537,13 +538,15 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
     case "SET_CUSTOMER":
       return {
         ...state,
-        customer: { ...state.customer, ...upperCustomer({ [action.field]: action.value }) },
+        // A title typed into the name box ("MR VISHAL") moves to the title box, so
+        // the printed quote can't say it twice.
+        customer: tidyKindAttn({ ...state.customer, ...upperCustomer({ [action.field]: action.value }) }),
       };
 
     case "SET_CUSTOMER_BULK":
       return {
         ...state,
-        customer: { ...state.customer, ...upperCustomer(action.patch) },
+        customer: tidyKindAttn({ ...state.customer, ...upperCustomer(action.patch) }),
       };
 
     case "ADD_LINE": {

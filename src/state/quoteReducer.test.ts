@@ -6,6 +6,8 @@
 import { describe, it, expect } from "vitest";
 import {
   CUSTOM_TOKEN,
+  makeInitialState,
+  quoteReducer,
   resolvedFreight,
   resolvedPayment,
   resolvedSignatory,
@@ -65,5 +67,23 @@ describe("resolvedSignatory", () => {
 
   it("prints the custom text, trimmed, when the choice is custom", () => {
     expect(resolvedSignatory({ choice: CUSTOM_TOKEN, custom: "  Someone  " })).toBe("Someone");
+  });
+});
+
+describe("a title typed into the Kind Attn name", () => {
+  it("moves to the title box as it is typed", () => {
+    let s = makeInitialState();
+    s = quoteReducer(s, { type: "SET_CUSTOMER", field: "kindAttnTitle", value: "Mr" });
+    s = quoteReducer(s, { type: "SET_CUSTOMER", field: "kindAttnName", value: "mr v" });
+    expect(s.customer.kindAttnTitle).toBe("Mr");
+    expect(s.customer.kindAttnName).toBe("V");
+  });
+  it("applies to an enquiry or a picked customer too", () => {
+    const s = quoteReducer(makeInitialState(), {
+      type: "SET_CUSTOMER_BULK",
+      patch: { kindAttnTitle: "", kindAttnName: "Mrs Rao" },
+    });
+    expect(s.customer.kindAttnTitle).toBe("Mrs");
+    expect(s.customer.kindAttnName).toBe("RAO");
   });
 });
