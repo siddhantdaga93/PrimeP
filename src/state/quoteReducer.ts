@@ -588,9 +588,12 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         qty: 1,
         unit: "NOS",
         listPrice: 0,
-        // Legacy default: if the rep manually switches this to LENGTH, it behaves
-        // like the original hardcoded ×6 (custom lines have no catalogue basis).
-        priceUnitBasis: "PER_LENGTH_6M",
+        // The price a rep types is the price for one unit, whatever the unit
+        // says. This used to default to PER_LENGTH_6M, which silently multiplied
+        // the typed price by 6 as soon as the unit was set to LENGTH (PPF/549:
+        // 3,544 became 21,264, on 5-metre pipe). Lengths are mentioned in the
+        // description or the note instead.
+        priceUnitBasis: "PER_PIECE",
         discountPct: state.discountByCategory[group] ?? 0,
         markupPct: state.markupByCategory[group] ?? 0,
         ...action.patch,
@@ -618,8 +621,7 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         qty: coerceQty(qty),
         unit,
         listPrice,
-        // PER_PIECE, not ADD_CUSTOM_LINE's legacy PER_LENGTH_6M default: the
-        // price came off a document and is already final per unit, so a
+        // The price came off a document and is already final per unit, so a
         // LENGTH line must not be multiplied by six (see lengthFactor).
         priceUnitBasis: "PER_PIECE",
         discountPct: 0,
@@ -666,6 +668,10 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
         if (l.id !== action.id) return l;
         const before = state.lines.find((b) => b.id === l.id) ?? l;
         const next = { ...l, ...patch };
+        // A custom line saved before that default changed can still carry
+        // PER_LENGTH_6M. The moment a rep picks a unit on it, it joins every
+        // other line: the typed price is the price for one unit.
+        if (next.isCustom && next.unit !== before.unit) next.priceUnitBasis = "PER_PIECE";
         if (next.qty !== before.qty || next.unit !== before.unit) {
           next.unitLabel = printedUnit(next.unit, next.qty);
         }
