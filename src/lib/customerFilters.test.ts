@@ -72,8 +72,14 @@ describe("applyCustomerFilters", () => {
     expect(applyCustomerFilters(rows, f({ showRemoved: true })).map((r) => r.name)).toEqual(["GONE LTD"]);
   });
 
+  it("opens in customer number order, so the No. column reads 1, 2, 3", () => {
+    const nums = [c({ name: "B", customerNo: 7 }), c({ name: "A", customerNo: null }), c({ name: "C", customerNo: 2 })];
+    expect(NO_CUSTOMER_FILTERS.sort).toBe("number");
+    expect(applyCustomerFilters(nums, f()).map((r) => r.customerNo)).toEqual([2, 7, null]);
+  });
+
   it("sorts by name with nameless customers last", () => {
-    expect(applyCustomerFilters(rows, f()).map((r) => r.name)).toEqual(["ALPHA TRADERS", "ZETA PIPES", ""]);
+    expect(applyCustomerFilters(rows, f({ sort: "name" })).map((r) => r.name)).toEqual(["ALPHA TRADERS", "ZETA PIPES", ""]);
   });
 
   it("sorts by customer number, unnumbered last", () => {

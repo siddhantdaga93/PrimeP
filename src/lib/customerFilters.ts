@@ -41,7 +41,10 @@ export const NO_CUSTOMER_FILTERS: CustomerFilters = {
   state: [],
   addedBy: [],
   showRemoved: false,
-  sort: "name",
+  // The No. column is a customer's permanent number, not a row count, so it
+  // can't be renumbered to suit a sort. Opening in number order keeps it
+  // reading 1, 2, 3 until someone picks another order.
+  sort: "number",
 };
 
 export const CUSTOMER_SORT_OPTIONS: { value: CustomerSortKey; label: string }[] = [
