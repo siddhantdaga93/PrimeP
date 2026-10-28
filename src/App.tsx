@@ -1570,7 +1570,6 @@ export default function App() {
           number={state.quoteNumber}
           fromLabel={companyLabel(state.company)}
           toLabel={companyLabel(companyPrompt)}
-          reason={companyLockedReason(intentKind)}
           onCopy={() => makeCopyUnder(companyPrompt)}
           onKeep={() => setCompanyPrompt(null)}
         />
