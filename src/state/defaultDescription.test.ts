@@ -192,11 +192,12 @@ describe("defaultDescription — never says a word twice", () => {
       )
     ).sort(compareSizesInOrder);
     // Ascending by the pipe size throughout — 25 before 32 before 40 ...
-    // before 200 — and within one pipe size, ascending by outlet too (20
+    // before 160 — and within one pipe size, ascending by outlet too (20
     // before 25 before 32), never left in whatever order the catalogue
-    // happened to list a tie in.
+    // happened to list a tie in. (160 x 110mm is the largest the price list
+    // has; a 200 x 160mm used to be here but that column is empty on the sheet.)
     expect(socket.slice(0, 6)).toEqual(["25 x 20mm", "32 x 20mm", "32 x 25mm", "40 x 20mm", "40 x 25mm", "40 x 32mm"]);
-    expect(socket[socket.length - 1]).toBe("200 x 160mm");
+    expect(socket[socket.length - 1]).toBe("160 x 110mm");
   });
 
   it("PPR Reducing Fitting never offers a combined size — each outlet is its own row", () => {
