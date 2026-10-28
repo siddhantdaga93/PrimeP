@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Customer } from "../state/quoteReducer";
 import { dateProblem, gstProblem, mobileProblem, pincodeProblem } from "../lib/fieldFormat";
 import { useTypedField } from "../lib/useTypedField";
@@ -10,6 +10,14 @@ import {
 import { customerCandidates } from "../lib/customerSearch";
 import { customerFields, type DirectoryCustomer } from "../lib/customerRecord";
 import CustomerNameInput from "./CustomerNameInput";
+import type { CompanyKey } from "../lib/companies";
+import {
+  buildQuoteNumber,
+  COMPANY_PREFIX,
+  currentFy,
+  numberMatchesCompany,
+  parseQuoteNumber,
+} from "../lib/quoteNumbering";
 
 type Props = {
   customer: Customer;
@@ -20,6 +28,13 @@ type Props = {
   directory?: DirectoryCustomer[];
   quoteNumber: string;
   quoteNumberPlaceholder: string;
+  /** The company on screen: it decides the number's prefix. */
+  company: CompanyKey;
+  /**
+   * Set once the quote's number is final (generated, queued, or a revision).
+   * The number then shows as plain read-only text with this as its reason.
+   */
+  quoteNumberFinalNote?: string;
   /**
    * Working offline: the number is set on Generate from this computer's own
    * series, so it can't be typed — a typed one can't be checked for clashes.
@@ -37,13 +52,32 @@ export default function CustomerBlock({
   directory = [],
   quoteNumber,
   quoteNumberPlaceholder,
+  company,
+  quoteNumberFinalNote,
   quoteNumberLockedNote,
   onQuoteNumber,
   errors,
 }: Props) {
   // The suggestion is a real number ("PPF/467/2026-27") once the database has
   // answered; before that it's just a bare counter that would flash and change.
-  const nextIsReal = quoteNumberPlaceholder.includes("/");
+  // It must also belong to the company on screen: right after a company change
+  // the old company's suggestion is still here until the new one arrives.
+  const nextIsReal = quoteNumberPlaceholder.includes("/") && numberMatchesCompany(quoteNumberPlaceholder, company);
+
+  // The structured Quote No. field: the sequence the database suggests, the
+  // year it belongs to, and whether the rep has typed a different sequence.
+  const suggested = nextIsReal ? parseQuoteNumber(quoteNumberPlaceholder) : null;
+  const suggestedSeq = suggested?.seq ?? null;
+  const suggestedFy = suggested?.fy ?? currentFy();
+  const chosen = quoteNumber ? parseQuoteNumber(quoteNumber) : null;
+  const chosenDigits = chosen?.seq != null ? String(chosen.seq) : "";
+  // What the box shows: what the rep is typing, else the number they chose,
+  // else the next free number. A draft keeps a half-cleared box from snapping
+  // back to the suggestion before they've typed the new digits.
+  const [draft, setDraft] = useState<string | null>(null);
+  const digitsRef = useRef<HTMLInputElement>(null);
+  const shownDigits =
+    draft ?? (chosenDigits !== "" ? chosenDigits : suggestedSeq !== null ? String(suggestedSeq) : "");
 
   const typed = useTypedField();
 
@@ -223,29 +257,51 @@ export default function CustomerBlock({
             />
             {gstProblemShown && <span className="field-hint">{gstProblemShown}</span>}
           </label>
-          <label className="field">
+          <div className="field">
             <span className="cap">Quote No.</span>
-            <input
-              value={
-                quoteNumberLockedNote
-                  ? quoteNumberPlaceholder
-                  : quoteNumber || (nextIsReal ? quoteNumberPlaceholder : "")
-              }
-              onChange={(e) => {
-                const v = e.target.value;
-                // Typing back the suggested number is the same as leaving it
-                // to be assigned: Generate then asks for the number free at
-                // that moment, so two reps can't collide on it.
-                onQuoteNumber(v.trim() === quoteNumberPlaceholder ? "" : v);
-              }}
-              // Selects the whole number on entry, so typing replaces it; click
-              // into the middle to change just a part.
-              onFocus={(e) => e.currentTarget.select()}
-              readOnly={Boolean(quoteNumberLockedNote)}
-              placeholder={`Next: ${quoteNumberPlaceholder}`}
-            />
-            {quoteNumberLockedNote && <span className="field-note">{quoteNumberLockedNote}</span>}
-          </label>
+            {quoteNumberFinalNote ? (
+              // Generated: the number is final. Plain text, and the reason why.
+              <>
+                <input className="number-final" value={quoteNumber} readOnly aria-readonly="true" />
+                <span className="field-info">{quoteNumberFinalNote}</span>
+              </>
+            ) : quoteNumberLockedNote ? (
+              // Working offline: this computer's own series, set on Generate.
+              <>
+                <input value={quoteNumberPlaceholder} readOnly placeholder={`Next: ${quoteNumberPlaceholder}`} />
+                <span className="field-note">{quoteNumberLockedNote}</span>
+              </>
+            ) : (
+              // A new quote: the company and the year are fixed text; only the
+              // sequence can be changed, and it comes filled in with the next
+              // free number. Clicking anywhere in the field types into it.
+              <div className="number-parts" onClick={() => digitsRef.current?.focus()}>
+                <span>{COMPANY_PREFIX[company]} /</span>
+                <input
+                  ref={digitsRef}
+                  inputMode="numeric"
+                  aria-label="Quote sequence number"
+                  value={shownDigits}
+                  size={Math.max(shownDigits.length, 2)}
+                  placeholder="…"
+                  onChange={(e) => {
+                    const d = e.target.value.replace(/\D/g, "").slice(0, 6);
+                    setDraft(d);
+                    // Empty, or the suggestion itself, means "take the next
+                    // free number when Generate is pressed".
+                    if (d === "" || (suggestedSeq !== null && Number(d) === suggestedSeq)) {
+                      onQuoteNumber("");
+                    } else {
+                      onQuoteNumber(buildQuoteNumber(company, Number(d), suggestedFy));
+                    }
+                  }}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onBlur={() => setDraft(null)}
+                />
+                <span>/ {suggestedFy}</span>
+              </div>
+            )}
+          </div>
           <label className="field">
             <span className="cap">Date</span>
             <input

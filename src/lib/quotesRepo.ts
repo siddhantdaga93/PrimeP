@@ -15,6 +15,8 @@ import {
   toQuotePayload,
   parseSaveResult,
   QuoteNumberTakenError,
+  QuoteIdentityLockedError,
+  QuoteNumberCompanyError,
   type SaveQuoteResult,
 } from "./quotePayload";
 import { ServerError, withTimeout } from "./connectivity";
@@ -92,7 +94,12 @@ function serverError(error: { message: string; code?: string }, status?: number)
 
 // Re-exported so callers have one place to import archive concerns from, while
 // the pure mapping stays free of the Supabase client (see quotePayload.ts).
-export { QuoteConflictError, QuoteNumberTakenError } from "./quotePayload";
+export {
+  QuoteConflictError,
+  QuoteNumberTakenError,
+  QuoteIdentityLockedError,
+  QuoteNumberCompanyError,
+} from "./quotePayload";
 export type { SaveQuoteResult } from "./quotePayload";
 
 function requireClient() {
@@ -162,6 +169,10 @@ export async function saveQuote(input: SaveQuoteInput): Promise<SaveQuoteResult>
     // Nothing was written: the constraint fires on the first statement of the
     // function, so the whole transaction rolls back.
     if (error.code === "23505") throw new QuoteNumberTakenError(quote.quoteNumber);
+    // The database's own guards (see the numbering migrations), named by a
+    // marker in the message so each can be explained in plain words.
+    if (/QUOTE_NUMBER_LOCKED/.test(error.message)) throw new QuoteIdentityLockedError();
+    if (/NUMBER_COMPANY_MISMATCH/.test(error.message)) throw new QuoteNumberCompanyError(quote.quoteNumber);
     throw serverError(error, httpStatus);
   }
 
@@ -402,6 +413,25 @@ export async function quoteNumbersStartingWith(base: string): Promise<string[]> 
   const pattern = base.trim().replace(/[\\%_]/g, (c) => `\\${c}`) + "%";
   const { data, error, status } = await withTimeout(
     async () => await client.from("quotes").select("quote_number").ilike("quote_number", pattern),
+    10_000
+  );
+  if (error) throw serverError(error, status);
+  return (data ?? []).map((r) => r.quote_number as string);
+}
+
+/**
+ * Every existing number that carries this sequence for this company, in
+ * whatever spelling it was typed ("RISHI/380/…", "RISHI /380/…", "…/380/… REVISED").
+ *
+ * Read by what the number itself says, not by the company column, so a number
+ * filed under the wrong company still counts as taken. The caller drops any
+ * that belong to another financial year (see checkChosenNumber).
+ */
+export async function numbersWithSequence(prefixes: string[], seq: number): Promise<string[]> {
+  const client = requireClient();
+  const pattern = `^\\s*(${prefixes.join("|")})[\\s/]*0*${seq}\\s*/`;
+  const { data, error, status } = await withTimeout(
+    async () => await client.from("quotes").select("quote_number").filter("quote_number", "imatch", pattern),
     10_000
   );
   if (error) throw serverError(error, status);

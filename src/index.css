@@ -3978,3 +3978,65 @@ input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
+
+/* ---------------- Quote number: structured field and its dialogs ---------------- */
+
+.number-parts {
+  /* Looks like any other input: the prefix and year are plain text around the
+     digits, and a click anywhere in it types into the digits. */
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  cursor: text;
+  white-space: nowrap;
+}
+.number-parts:focus-within {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -1px;
+}
+.number-parts input {
+  width: auto;
+  min-width: 2ch;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+}
+input.number-final {
+  background: #f1f4f6;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: not-allowed;
+}
+.field-info {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.modal.modal-number {
+  max-width: 480px;
+}
+.modal.modal-number p {
+  margin: 0 0 12px;
+}
+.modal-actions.modal-actions-stack {
+  flex-wrap: wrap;
+}
+.number-warning {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fdf3f3;
+  color: var(--accent);
+  font-weight: 600;
+}
+button.danger-strong {
+  color: var(--accent);
+  border-color: var(--accent);
+}

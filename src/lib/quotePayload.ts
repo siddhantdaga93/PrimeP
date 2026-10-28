@@ -43,6 +43,32 @@ export class QuoteNumberTakenError extends Error {
   }
 }
 
+/**
+ * The database refused to change a saved quote's number or company. They are
+ * final once a quote is generated; the editor stops this before it gets here,
+ * so seeing it means an older copy of the app was open.
+ */
+export class QuoteIdentityLockedError extends Error {
+  constructor() {
+    super(
+      "A saved quote keeps its number and company, so this change wasn't saved. " +
+        "To issue it under another company, use Duplicate. To re-issue it, use Revise."
+    );
+    this.name = "QuoteIdentityLockedError";
+  }
+}
+
+/** The number's prefix (PPF, RISHI, PTEL) isn't the company's own. */
+export class QuoteNumberCompanyError extends Error {
+  constructor(quoteNumber: string) {
+    super(
+      `The number ${quoteNumber ? `"${quoteNumber.trim()}" ` : ""}belongs to a different company than the one chosen, ` +
+        "so it wasn't saved. Change the company, or let the app give the next number."
+    );
+    this.name = "QuoteNumberCompanyError";
+  }
+}
+
 /** The whole quote — header, sections and lines — as one jsonb payload. */
 export function toQuotePayload(
   quote: PersistedQuote,

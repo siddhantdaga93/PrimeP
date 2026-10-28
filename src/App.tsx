@@ -31,6 +31,15 @@ import {
 import { callWithTimeout } from "./lib/retry";
 import { isValidRep, signatoryAfterRepSwitch, signatoryForRestoredDraft } from "./lib/repName";
 import { isRevision, printedQuoteNumber, reviseQuote, revisionBase } from "./lib/revision";
+import {
+  checkChosenNumber,
+  companyLockedReason,
+  companyPrefixes,
+  identityIsFinal,
+  numberForRestoredDraft,
+  parseQuoteNumber,
+  type NumberCheck,
+} from "./lib/quoteNumbering";
 import { quoteSnapshot } from "./lib/quoteSnapshot";
 import { rupees, todayDDMMYYYY } from "./lib/format";
 import { cleanGst, cleanMobile, cleanPincode, dateProblem, gstProblem, mobileProblem, pincodeProblem } from "./lib/fieldFormat";
@@ -43,6 +52,7 @@ import {
   QuoteConflictError,
   QuoteNumberTakenError,
   quoteNumbersStartingWith,
+  numbersWithSequence,
 } from "./lib/quotesRepo";
 import { isUnreachable, TimeoutError } from "./lib/connectivity";
 import {
@@ -69,6 +79,8 @@ import LineBuilder from "./components/LineBuilder";
 import LinesTable from "./components/LinesTable";
 import TermsPanel from "./components/TermsPanel";
 import CompanySelect from "./components/CompanySelect";
+import NumberCheckModal from "./components/NumberCheckModal";
+import CompanyCopyModal from "./components/CompanyCopyModal";
 import DiscountPanel from "./components/DiscountPanel";
 import Totals from "./components/Totals";
 import ConfirmModal from "./components/ConfirmModal";
@@ -87,7 +99,7 @@ import { useCustomerDirectory } from "./lib/useCustomerDirectory";
 import { customerFields } from "./lib/customerRecord";
 import StepIndicator from "./components/StepIndicator";
 import HeaderMenu from "./components/HeaderMenu";
-import { COMPANIES } from "./lib/companies";
+import { COMPANIES, COMPANY_OPTIONS, type CompanyKey } from "./lib/companies";
 import { isLegacyLayout } from "./lib/quoteDocument";
 import {
   newQuoteNeedsConfirm,
@@ -151,6 +163,11 @@ export default function App() {
       // stored figures, which a spread would have left undefined.
       ...quoteReducer(base, { type: "RESTORE", payload: restored.quote }),
       config: cfg,
+      // A number left in a draft by a failed Generate, or one for another
+      // company, is dropped so Generate takes the next free one.
+      quoteNumber: numberForRestoredDraft(restored.quote.quoteNumber, restored.quote.company, {
+        savedQuoteId: restored.savedQuoteId,
+      }),
       // A signatory left over from a stale draft — an earlier tab, a reload,
       // a shift change on a shared computer — must not silently carry over
       // as whoever was last signed in. See signatoryForRestoredDraft.
@@ -234,6 +251,21 @@ export default function App() {
   const [generating, setGenerating] = useState(false);
   const generatingRef = useRef(false);
   const [confirmNewQuote, setConfirmNewQuote] = useState(false);
+  /**
+   * The number the rep chose isn't the next free one. Asked when they press
+   * Review, and again at Generate only if something has changed since.
+   */
+  const [numberCheck, setNumberCheck] = useState<{
+    check: Exclude<NumberCheck, { kind: "auto" } | { kind: "ok" }>;
+    typed: string;
+    company: CompanyKey;
+    stage: "review" | "generate";
+  } | null>(null);
+  /** A skip or gap the rep has already said yes to at Review: not asked twice. */
+  const acknowledgedNumber = useRef<{ typed: string; suggested: string } | null>(null);
+  const checkingNumberRef = useRef(false);
+  /** The Company was changed on a quote whose number is final: offer a copy instead. */
+  const [companyPrompt, setCompanyPrompt] = useState<CompanyKey | null>(null);
   const [saveError, setSaveError] = useState("");
   /** Set when another rep saved this quote while it was open. */
   const [conflict, setConflict] = useState<{ by: string; at: string } | null>(null);
@@ -652,11 +684,24 @@ export default function App() {
   }
 
   /** Edit → Review: check the quote is complete, then show it as it will print. */
-  function goToReview() {
+  async function goToReview() {
     if (!validation.ok) {
       showMissingFields();
       return;
     }
+    if (checkingNumberRef.current) return;
+    checkingNumberRef.current = true;
+    try {
+      // A number the rep changed is put to them now, before they look over the
+      // printout, rather than after they have decided it is right.
+      if (await numberNeedsConfirming("review")) return;
+    } finally {
+      checkingNumberRef.current = false;
+    }
+    openReview();
+  }
+
+  function openReview() {
     setMode("preview");
     window.scrollTo({ top: 0 });
   }
@@ -668,7 +713,9 @@ export default function App() {
    * and can press Generate again — a quote is never shown as done, or
    * offered for printing, while it's missing from Past quotes.
    */
-  async function handleGenerate(opts: { offline?: boolean } = {}) {
+  async function handleGenerate(
+    opts: { offline?: boolean; forceAuto?: boolean; numberConfirmed?: boolean } = {}
+  ) {
     if (generatingRef.current) return;
     if (!validation.ok) {
       showMissingFields();
@@ -682,18 +729,27 @@ export default function App() {
         await generateOffline();
         return;
       }
+      // A number the rep chose on a quote nobody holds yet is checked before
+      // anything is saved: is it the next one, and has it been used? Anything
+      // out of the ordinary is put to them first (see NumberCheckModal).
+      if (!opts.forceAuto && !opts.numberConfirmed && (await numberNeedsConfirming("generate"))) return;
+
       // A blank Quote No. takes the next free number, asked for fresh right
       // now: the suggestion on screen may be minutes old, and another rep may
       // have used it since. The number goes on the quote itself too, so the
       // printout carries the number Past quotes files it under.
-      const auto = !state.quoteNumber.trim();
-      let number = state.quoteNumber.trim();
+      const auto = opts.forceAuto || !state.quoteNumber.trim();
+      let number = opts.forceAuto ? "" : state.quoteNumber.trim();
       let quote = persistedQuote(state);
       let outcome: SaveOutcome = "failed";
       // Two reps pressing Generate at the same moment can both be offered the
       // same next number; the database takes one and refuses the other. When
       // the number was picked automatically, nobody chose it and nothing has
       // been printed, so the refused one simply takes the next.
+      //
+      // The number is only written into the quote once the save has worked.
+      // Put there earlier, a failed Generate left it behind, and a later change
+      // of company then kept a number that belonged to the first company.
       for (let attempt = 0; attempt < 3; attempt++) {
         if (auto) {
           number = quoteNumberPlaceholder;
@@ -705,22 +761,37 @@ export default function App() {
                 outcome = "unreachable";
                 break;
               }
+              // The server answered, but not with a number. Saving with the
+              // suggestion on screen, which may be hours old, is how a stale
+              // number got filed — so nothing is saved.
+              setSaveState("error");
+              setSaveError(
+                "Couldn't get the next quote number from the server, so nothing was saved. " +
+                  `Try again. (${err instanceof Error ? err.message : String(err)})`
+              );
+              outcome = "failed";
+              break;
             }
           }
         }
         quote = { ...persistedQuote(state), quoteNumber: number };
-        if (number !== state.quoteNumber) dispatch({ type: "SET_QUOTE_NUMBER", value: number });
         outcome = await persistQuote(quote);
         if (!(outcome === "taken" && auto)) break;
       }
       if (outcome === "unreachable") {
-        // Nothing's printed yet, so the number isn't final: leave it blank, as
-        // the rep did, for whichever way they go next.
-        if (auto) dispatch({ type: "SET_QUOTE_NUMBER", value: "" });
+        // Nothing's printed yet and nothing was written to the quote, so the
+        // number isn't final: the rep goes whichever way they choose next.
         setOfferOffline(true);
         return;
       }
+      if (outcome === "taken" && !auto) {
+        // A number the rep chose was taken in the moment between the check and
+        // the save. Say so and offer the next free one.
+        await showTakenNumber(number);
+        return;
+      }
       if (outcome !== "saved") return;
+      if (number !== state.quoteNumber) dispatch({ type: "SET_QUOTE_NUMBER", value: number });
       setGeneratedSnapshot(quoteSnapshot(quote));
       setHistory(saveCustomer(state.customer)); // remember for repeat customers
       commitQuoteNumber(number); // keep the local fallback in step
@@ -734,6 +805,77 @@ export default function App() {
       generatingRef.current = false;
       setGenerating(false);
     }
+  }
+
+  /**
+   * Is the number on a new quote one the rep chose, and does it need their
+   * say-so? Returns true (and opens the dialog) when Generate must stop here.
+   *
+   * Only for a quote nobody has been given yet: a saved quote's number is
+   * final and never reaches this, and a revision's number is made by Revise.
+   */
+  async function numberNeedsConfirming(stage: "review" | "generate"): Promise<boolean> {
+    const typed = state.quoteNumber.trim();
+    if (!typed || savedQuoteId || !signedIn || !supabaseConfigured) return false;
+    if (editIntent?.kind === "revise") return false;
+    const parsed = parseQuoteNumber(typed);
+    if (parsed && (parsed.offline || parsed.revised)) return false;
+
+    let suggested = quoteNumberPlaceholder;
+    try {
+      suggested = await dbNextQuoteNumber(state.company);
+      setQuoteNumberPlaceholder(suggested);
+    } catch {
+      // Can't ask: the normal save will say if the server is unreachable, and
+      // the database refuses a duplicate either way.
+      return false;
+    }
+    let sameSequence: string[] = [];
+    if (parsed?.seq != null) {
+      try {
+        sameSequence = await numbersWithSequence(companyPrefixes(state.company), parsed.seq);
+      } catch {
+        sameSequence = [];
+      }
+    }
+    const check = checkChosenNumber({
+      company: state.company,
+      typedNumber: typed,
+      suggestedNumber: suggested,
+      sameSequence,
+    });
+    if (check.kind === "ok" || check.kind === "auto") return false;
+    // Said yes to this skip or gap at Review, and nothing has moved since:
+    // don't ask the same question again.
+    const ack = acknowledgedNumber.current;
+    if (
+      (check.kind === "skip" || check.kind === "gap") &&
+      ack &&
+      ack.typed === typed &&
+      ack.suggested === check.suggested
+    ) {
+      return false;
+    }
+    setNumberCheck({ check, typed, company: state.company, stage });
+    return true;
+  }
+
+  /** A chosen number was taken at the last moment: offer the next free one. */
+  async function showTakenNumber(typed: string) {
+    let suggested = quoteNumberPlaceholder;
+    try {
+      suggested = await dbNextQuoteNumber(state.company);
+      setQuoteNumberPlaceholder(suggested);
+    } catch {
+      /* the suggestion on screen will do */
+    }
+    const seq = parseQuoteNumber(typed)?.seq ?? 0;
+    setNumberCheck({
+      check: { kind: "used", usedBy: typed, suggested, seq },
+      typed,
+      company: state.company,
+      stage: "generate",
+    });
   }
 
   /**
@@ -1346,6 +1488,43 @@ export default function App() {
     );
   }
 
+  // --- the number and company of a quote that has been given a number --------
+  //
+  // Once a quote is generated (saved, or queued offline) or is a revision, its
+  // number and company are final: the customer may hold the printout. The
+  // editor shows the number as plain text, and a change of company is offered
+  // as a copy under the other company instead (see CompanyCopyModal).
+  const intentKind = editIntent?.kind ?? null;
+  const identityFinal = identityIsFinal({
+    savedQuoteId,
+    queued: saveState === "queued",
+    intent: intentKind,
+  });
+  const companyLabel = (c: CompanyKey) => COMPANY_OPTIONS.find((o) => o.key === c)?.label ?? c;
+
+  /** The Company drop-down: free on a new quote, a question once the number is final. */
+  function requestCompanyChange(company: CompanyKey) {
+    if (company === state.company) return;
+    if (identityFinal) {
+      setCompanyPrompt(company);
+      return;
+    }
+    dispatch({ type: "SET_COMPANY", company });
+  }
+
+  /**
+   * "Make a copy under …": the quote as it is on screen, changes included,
+   * becomes a new quote under the other company. The original is never
+   * touched, so nothing already issued changes.
+   */
+  function makeCopyUnder(to: CompanyKey) {
+    const quote = { ...persistedQuote(state), company: to };
+    setCompanyPrompt(null);
+    startDuplicate(quote);
+    // Brings in the new company's terms.
+    dispatch({ type: "SET_COMPANY", company: to });
+  }
+
   const modals = (
     <>
       <OfflineBar
@@ -1356,6 +1535,46 @@ export default function App() {
         onOpenOutbox={() => setOutboxOpen(true)}
         onSignInAgain={() => void doSignOut()}
       />
+      {numberCheck && (
+        <NumberCheckModal
+          check={numberCheck.check}
+          typed={numberCheck.typed}
+          companyLabel={companyLabel(numberCheck.company)}
+          busy={generating}
+          onUseSuggested={() => {
+            const { stage } = numberCheck;
+            setNumberCheck(null);
+            dispatch({ type: "SET_QUOTE_NUMBER", value: "" });
+            if (stage === "review") openReview();
+            else void handleGenerate({ forceAuto: true });
+          }}
+          onKeep={() => {
+            const { stage, typed, check } = numberCheck;
+            setNumberCheck(null);
+            if (stage === "review") {
+              if ("suggested" in check) acknowledgedNumber.current = { typed, suggested: check.suggested };
+              openReview();
+            } else {
+              void handleGenerate({ numberConfirmed: true });
+            }
+          }}
+          onChange={() => {
+            setNumberCheck(null);
+            setMode("edit");
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      )}
+      {companyPrompt && (
+        <CompanyCopyModal
+          number={state.quoteNumber}
+          fromLabel={companyLabel(state.company)}
+          toLabel={companyLabel(companyPrompt)}
+          reason={companyLockedReason(intentKind)}
+          onCopy={() => makeCopyUnder(companyPrompt)}
+          onKeep={() => setCompanyPrompt(null)}
+        />
+      )}
       {outboxOpen && (
         <OutboxModal
           items={offlineState.outbox}
@@ -1817,7 +2036,9 @@ export default function App() {
       {editIntent?.kind === "edit" && (
         <div className="banner info no-print" style={{ marginTop: 12 }}>
           <strong>Editing {editIntent.quoteNumber || "a saved quote"}.</strong> When you generate
-          it, your changes are saved to this same quote — same number, same date.
+          it, your changes are saved to this same quote, with the same number and company. To
+          issue it under another company, change the Company and make a copy. To re-issue it
+          dated today, use Revise from the saved quote.
         </div>
       )}
       {editIntent?.kind === "revise" && (
@@ -1890,6 +2111,14 @@ export default function App() {
               history={history}
               directory={directory.active}
               quoteNumber={state.quoteNumber}
+              company={state.company}
+              quoteNumberFinalNote={
+                identityFinal
+                  ? intentKind === "revise"
+                    ? "A revision's number is set for you: its original's, plus REVISED."
+                    : "A saved quote keeps its number."
+                  : undefined
+              }
               quoteNumberPlaceholder={
                 offline && takesOfflineNumber
                   ? offlineNumberPreview ?? "set when the server is back"
@@ -1906,7 +2135,8 @@ export default function App() {
             <div className="stack">
               <CompanySelect
                 company={state.company}
-                onChange={(company) => dispatch({ type: "SET_COMPANY", company })}
+                onChange={requestCompanyChange}
+                lockedNote={identityFinal ? companyLockedReason(intentKind) : undefined}
               />
               <DiscountPanel
                 lines={state.lines}

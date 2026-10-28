@@ -16,6 +16,7 @@ import { applyCompanyTerms, type CompanyInfo, type CompanyKey } from "../lib/com
 import { getCategoryConfig } from "../data/categoryConfig";
 import { DEFAULT_DOCUMENT_TYPE, parseDocumentType, type DocumentType } from "../lib/documentType";
 import { discountGroupKey } from "../lib/discountGroups";
+import { retargetNumber } from "../lib/quoteNumbering";
 
 export type Customer = {
   name: string;
@@ -476,6 +477,11 @@ export function quoteReducer(state: QuoteState, action: Action): QuoteState {
       return {
         ...state,
         company: action.company,
+        // A number the rep chose follows the company ("PPF/587" becomes
+        // "RISHI/587"), so a quote can't end up with one company's number and
+        // another's name. A blank (automatic) number is left blank, and
+        // anything already saved never reaches here: see identityIsFinal.
+        quoteNumber: retargetNumber(state.quoteNumber, state.company, action.company),
         terms: applyCompanyTerms(action.company, termsFromConfig(state.config)),
         // A stored letterhead belongs to the company it was issued under.
         letterhead: action.company === state.company ? state.letterhead : null,
